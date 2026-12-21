@@ -8,59 +8,18 @@
 </head>
 <body>
   <div id="app">
-    <!-- 左側固定資訊欄（寬度 280px：任務/REC、狀態燈、進度、垂直隊員卡與操作提示） -->
+    <!-- 左側固定資訊欄（任務摘要、Boss 血條、垂直隊員卡與操作提示） -->
     <aside id="hud-bottom" class="hud-sidebar hidden" aria-label="戰術監控左側資訊欄">
       <div class="sidebar-top">
-        <div class="sidebar-rec-row">
-          <div class="rec-cluster">
-            <span class="rec-dot"></span>
-            <span class="rec-tag">REC</span>
-            <span id="timer-badge" class="rec-time">T+00:00.0</span>
-          </div>
-          <div class="sidebar-actions">
-            <button id="btn-mute" class="term-btn" type="button">AUDIO</button>
-            <button id="btn-restart" class="term-btn" type="button">RESET</button>
-          </div>
-        </div>
-
         <div class="sidebar-mission">
           <span id="mission-code" class="mission-code">FILE // SEC-00</span>
           <span id="mission-title" class="mission-title">建築異常收容戰</span>
-        </div>
-
-        <div class="meter-strip sidebar-meters">
-          <div class="meter-box">
-            <div class="meter-head"><span class="m-dot amber"></span>SQUAD</div>
-            <div id="meter-squad" class="meter-cells"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head"><span class="m-dot red"></span>THREAT</div>
-            <div id="meter-threat" class="meter-cells"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head"><span class="m-dot green"></span>LINK</div>
-            <div id="meter-link" class="meter-cells"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head"><span class="m-dot blue"></span>SIGNAL</div>
-            <div id="meter-signal" class="meter-cells"></div>
-          </div>
         </div>
 
         <div id="hud-top" class="sidebar-status hidden">
           <div class="telemetry-row sidebar-telemetry">
             <span id="squad-alive-label" class="alive-badge">一隊存活 3/3</span>
             <span id="phase-hint" class="phase-hint">搜索隔間並接觸異常體</span>
-          </div>
-
-          <div id="progress-slot" class="progress-slot hidden">
-            <div class="progress-slot-head">
-              <span id="progress-label" class="progress-label">階段進度</span>
-              <span id="progress-steps" class="progress-steps">I / III</span>
-            </div>
-            <div class="progress-track">
-              <div id="progress-fill" class="progress-fill"></div>
-            </div>
           </div>
 
           <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
@@ -92,15 +51,61 @@
       </div>
     </aside>
 
-    <!-- 右側置中獨立監控螢幕（鎖定緊湊比例 4:3、max-width: 960px，外圍 #050608 包裹） -->
+    <!-- 右側置中獨立監控終端外殼（上 REC＋進度條 ➔ 中主畫布＋角標刻度尺 ➔ 下磨砂 LED 燈條面板） -->
     <main id="viewport-pane" class="viewport-pane">
-      <div id="monitor-bezel" class="monitor-bezel">
-        <canvas id="game-canvas" aria-label="零號現場處置員戰術監控畫面"></canvas>
-        <!-- 頂部緊湊半透明細條提示（浮於監控螢幕上方中央，不遮蔽中央祭壇與墮天使） -->
-        <div id="tactical-toast" class="tactical-toast floating-toast hidden">
-          <span id="tactical-toast-title" class="toast-title"></span>
-          <span id="tactical-toast-sub" class="toast-sub"></span>
+      <div id="monitor-shell" class="monitor-shell">
+        <header id="monitor-top-bar" class="monitor-top-bar hidden">
+          <div class="rec-cluster">
+            <span class="rec-dot"></span>
+            <span class="rec-tag">REC</span>
+            <span id="timer-badge" class="rec-time">T+00:00.0</span>
+          </div>
+
+          <div id="progress-slot" class="progress-slot monitor-progress hidden">
+            <div class="progress-slot-head">
+              <span id="progress-label" class="progress-label">階段進度</span>
+              <span id="progress-steps" class="progress-steps">I / III</span>
+            </div>
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="sidebar-actions">
+            <button id="btn-mute" class="term-btn" type="button">AUDIO</button>
+            <button id="btn-restart" class="term-btn" type="button">RESET</button>
+          </div>
+        </header>
+
+        <div id="monitor-bezel" class="monitor-bezel">
+          <canvas id="game-canvas" aria-label="零號現場處置員戰術監控畫面"></canvas>
+          <!-- 頂部緊湊半透明細條提示（浮於監控螢幕上方中央，不遮蔽中央祭壇與墮天使） -->
+          <div id="tactical-toast" class="tactical-toast floating-toast hidden">
+            <span id="tactical-toast-title" class="toast-title"></span>
+            <span id="tactical-toast-sub" class="toast-sub"></span>
+          </div>
         </div>
+
+        <footer id="monitor-led-panel" class="monitor-led-panel hidden" aria-label="終端狀態 LED 燈條">
+          <div class="meter-strip monitor-meters">
+            <div class="meter-box">
+              <div class="meter-head"><span class="m-dot amber"></span>SQUAD</div>
+              <div id="meter-squad" class="meter-cells"></div>
+            </div>
+            <div class="meter-box">
+              <div class="meter-head"><span class="m-dot red"></span>THREAT</div>
+              <div id="meter-threat" class="meter-cells"></div>
+            </div>
+            <div class="meter-box">
+              <div class="meter-head"><span class="m-dot green"></span>LINK</div>
+              <div id="meter-link" class="meter-cells"></div>
+            </div>
+            <div class="meter-box">
+              <div class="meter-head"><span class="m-dot blue"></span>SIGNAL</div>
+              <div id="meter-signal" class="meter-cells"></div>
+            </div>
+          </div>
+        </footer>
       </div>
     </main>
 

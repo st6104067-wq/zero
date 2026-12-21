@@ -238,21 +238,30 @@ ui.renderStageList(STAGE_REGISTRY);
 ui.syncState(flow.state);
 
 function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
   const pane = canvas.parentElement;
   const rect = pane ? pane.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
-  view.cssW = Math.max(320, Math.floor(rect.width || window.innerWidth));
-  view.cssH = Math.max(320, Math.floor(rect.height || window.innerHeight));
-  canvas.width = Math.floor(view.cssW * dpr);
-  canvas.height = Math.floor(view.cssH * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  view.cssW = Math.max(320, rect.width || window.innerWidth);
+  view.cssH = Math.max(240, rect.height || window.innerHeight);
+  const targetW = Math.max(1, Math.round(view.cssW * dpr));
+  const targetH = Math.max(1, Math.round(view.cssH * dpr));
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  ctx.setTransform(canvas.width / view.cssW, 0, 0, canvas.height / view.cssH, 0, 0);
 
-  // 右側主畫面以 Fit to Height 為基準（確保祭壇 III 到前廳完整入鏡不被上下裁切）
+  // 右側主畫面以 Fit to Container 為基準（確保縱向運鏡與外殼比例不裁切）
   const scaleX = view.cssW / WORLD_WIDTH;
   const scaleY = view.cssH / WORLD_HEIGHT;
   view.scale = Math.min(scaleX, scaleY);
   view.offsetX = (view.cssW - WORLD_WIDTH * view.scale) / 2;
   view.offsetY = (view.cssH - WORLD_HEIGHT * view.scale) / 2;
+}
+
+if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+  const bezelObserver = new ResizeObserver(() => resizeCanvas());
+  bezelObserver.observe(canvas.parentElement);
 }
 
 function updateMouseWorld() {

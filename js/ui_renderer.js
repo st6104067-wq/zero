@@ -1228,7 +1228,7 @@ export class TacticalRenderer {
     ctx.restore();
   }
 
-  // 通用監控終端外框：掃描線、暗角與四角黃橘色錄影框線 ┌ ┐ └ ┘
+  // 通用監控終端外框：掃描線、暗角、四角暗金取景標 ┌ ┐ └ ┘ 與下緣建築刻度尺（Ruler Ticks）
   _drawTerminalFrame(ctx) {
     ctx.save();
     ctx.fillStyle = this._ensureScanlinePattern(ctx);
@@ -1240,14 +1240,14 @@ export class TacticalRenderer {
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
-    ctx.strokeStyle = 'rgba(245, 183, 49, 0.25)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(200, 160, 72, 0.22)';
+    ctx.lineWidth = 1;
     ctx.strokeRect(10, 10, WORLD_WIDTH - 20, WORLD_HEIGHT - 20);
 
     const pad = 16;
-    const len = 36;
-    ctx.strokeStyle = 'rgba(245, 183, 49, 0.92)';
-    ctx.lineWidth = 2.8;
+    const len = 34;
+    ctx.strokeStyle = 'rgba(200, 160, 72, 0.86)';
+    ctx.lineWidth = 2.4;
     const corners = [
       [pad, pad, 1, 1],
       [WORLD_WIDTH - pad, pad, -1, 1],
@@ -1260,6 +1260,36 @@ export class TacticalRenderer {
       ctx.lineTo(cx, cy);
       ctx.lineTo(cx, cy + dy * len);
       ctx.stroke();
+    }
+
+    // 下緣建築刻度尺（Ruler Ticks）
+    const rulerY = WORLD_HEIGHT - 16;
+    const rulerStartX = 68;
+    const rulerEndX = WORLD_WIDTH - 68;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rulerStartX, rulerY);
+    ctx.lineTo(rulerEndX, rulerY);
+    ctx.stroke();
+
+    ctx.font = '600 8px "Consolas", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    let majorIdx = 0;
+    for (let rx = rulerStartX; rx <= rulerEndX; rx += 16) {
+      const isMajor = (rx - rulerStartX) % 80 === 0;
+      const tickH = isMajor ? 7 : 3.5;
+      ctx.strokeStyle = isMajor ? 'rgba(200, 160, 72, 0.62)' : 'rgba(148, 163, 184, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(rx + 0.5, rulerY);
+      ctx.lineTo(rx + 0.5, rulerY - tickH);
+      ctx.stroke();
+      if (isMajor) {
+        ctx.fillStyle = 'rgba(200, 160, 72, 0.52)';
+        ctx.fillText(String(majorIdx * 5).padStart(2, '0'), rx, rulerY - 8.5);
+        majorIdx++;
+      }
     }
     ctx.restore();
   }
@@ -1317,6 +1347,8 @@ export class TacticalTerminalUI {
 
     this.hudTop = document.getElementById('hud-top');
     this.hudBottom = document.getElementById('hud-bottom');
+    this.monitorTopBar = document.getElementById('monitor-top-bar');
+    this.monitorLedPanel = document.getElementById('monitor-led-panel');
     this.missionTitleEl = document.getElementById('mission-title');
     this.missionCodeEl = document.getElementById('mission-code');
     this.progressSlotEl = document.getElementById('progress-slot');
@@ -1436,6 +1468,8 @@ export class TacticalTerminalUI {
     const showHud = state === 'STATE_RECON' || state === 'STATE_DISPOSAL';
     this.hudTop?.classList.toggle('hidden', !showHud);
     this.hudBottom?.classList.toggle('hidden', !showHud);
+    this.monitorTopBar?.classList.toggle('hidden', !showHud);
+    this.monitorLedPanel?.classList.toggle('hidden', !showHud);
   }
 
   showStamp({ text, theme = 'orange', subtext = '' }) {
