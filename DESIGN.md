@@ -7,8 +7,8 @@
 ## 一、實際專案架構
 
 ### 根目錄與輔助檔案
-- `index.html`（195 行）：頁面骨架。採雙欄監控台佈局——左側固定資訊欄 `#hud-bottom`（含 `REC T+00:00.0`、`AUDIO` / `RESET`、任務標題、`SQUAD / THREAT / LINK / SIGNAL` 四組分段燈、存活／階段提示、`progress-slot`、`boss-bar-wrap`、垂直 `#squad-cards`、按鍵提示）＋右側 `#viewport-pane > #monitor-bezel > #game-canvas` 與上方細條 `#tactical-toast`。另含 `#overlay-select`、`#stamp-overlay`、`#overlay-briefing`（REVIEW / EQUIPMENT）、`#overlay-report`（CAST 結算表）。透過 `<script type="module" src="./js/main.js">` 啟動。
-- `styles.css`（1503 行）：全域樣式與低調監控室覆寫層（第 1192–1503 行）。目前實際值：背景 `#050608`、左側欄 `.hud-sidebar` 寬度 `240px`、無圓角深底 `#0a0c10`；右側 `.monitor-bezel` 高度 `94vh`、`aspect-ratio: 4 / 3`、`max-width: calc(100vw - 264px)`、`1px` 邊框與內陰影暗角（`inset 0 0 64px`）。
+- `index.html`：頁面骨架。電腦版定案採「純左右雙欄戰術台（方案 A）」——左側為主監控畫布區 `#viewport-pane > #monitor-bezel > #game-canvas`（滿高約 `96vh`、左上角極細半透明浮動 `#rec-floating`、底部刻度尺上緣 2.5 秒自動淡出 `#tactical-toast`）＋右側固定寬度集中戰術控台 `#hud-bottom`（含任務編號／標題、`AUDIO` / `RESET`、存活／階段提示、`progress-slot`、`boss-bar-wrap`、`SQUAD / THREAT / LINK / SIGNAL` 2×2 分段 LED 燈條、垂直 `#squad-cards`、極簡按鍵提示）。另含 `#overlay-select`、`#stamp-overlay`、`#overlay-briefing`（REVIEW / EQUIPMENT）、`#overlay-report`（CAST 結算表）。透過 `<script type="module" src="./js/main.js">` 啟動。
+- `styles.css`：全域樣式與低調監控室覆寫層。背景 `#050608`、左側 `.monitor-bezel` 滿高 `96vh` 無上下厚外殼條；右側 `.hud-sidebar` 寬度 `272px`、無圓角深底 `#0a0c10`、內陰影暗角（`inset 0 0 64px`）。
 - `serve.ps1`：本地 HTTP 開發伺服器腳本（解決 ES Modules 在 `file://` 被瀏覽器阻擋的問題）。
 - `.gitignore`：Git 忽略清單。
 

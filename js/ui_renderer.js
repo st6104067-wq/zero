@@ -263,12 +263,12 @@ export class TacticalRenderer {
       mctx.arc(0, 0, ez.radius, 0, Math.PI * 2);
       mctx.stroke();
       mctx.setLineDash([]);
-      mctx.fillStyle = 'rgba(245, 183, 49, 0.09)';
+      mctx.fillStyle = 'rgba(200, 160, 72, 0.07)';
       mctx.fill();
-      mctx.fillStyle = 'rgba(253, 224, 71, 0.8)';
-      mctx.font = '800 10px "Consolas", "Microsoft JhengHei", monospace';
+      mctx.fillStyle = 'rgba(212, 168, 72, 0.42)';
+      mctx.font = '700 9px "Consolas", "Microsoft JhengHei", monospace';
       mctx.textAlign = 'center';
-      mctx.fillText('ENTRY / 撤離', 0, 3);
+      mctx.fillText('ENTRY / 撤離', 0, 24);
       mctx.restore();
     }
 
@@ -555,7 +555,7 @@ export class TacticalRenderer {
     }
 
     // 9.5 關卡專屬實體渲染插槽（如：三座祭壇、結界門、墮天使）
-    stage?.drawStageEntities?.(ctx, time, flow, squad, enemyMgr);
+    stage?.drawStageEntities?.(ctx, time, flow, squad, enemyMgr, input);
 
     // 10. 幹員圓環＋身邊緊貼 HUD（代號、彈藥、極細理智條）
     for (const op of squad.operatives) {
@@ -1240,11 +1240,11 @@ export class TacticalRenderer {
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
-    ctx.strokeStyle = 'rgba(200, 160, 72, 0.22)';
+    ctx.strokeStyle = 'rgba(200, 160, 72, 0.2)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(10, 10, WORLD_WIDTH - 20, WORLD_HEIGHT - 20);
+    ctx.strokeRect(8, 8, WORLD_WIDTH - 16, WORLD_HEIGHT - 16);
 
-    const pad = 16;
+    const pad = 12;
     const len = 34;
     ctx.strokeStyle = 'rgba(200, 160, 72, 0.86)';
     ctx.lineWidth = 2.4;
@@ -1262,11 +1262,11 @@ export class TacticalRenderer {
       ctx.stroke();
     }
 
-    // 下緣建築刻度尺（Ruler Ticks）
-    const rulerY = WORLD_HEIGHT - 16;
-    const rulerStartX = 68;
-    const rulerEndX = WORLD_WIDTH - 68;
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    // 下緣建築刻度尺（Ruler Ticks，直接貼齊畫布底邊）
+    const rulerY = WORLD_HEIGHT - 12;
+    const rulerStartX = 64;
+    const rulerEndX = WORLD_WIDTH - 64;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(rulerStartX, rulerY);
@@ -1286,7 +1286,7 @@ export class TacticalRenderer {
       ctx.lineTo(rx + 0.5, rulerY - tickH);
       ctx.stroke();
       if (isMajor) {
-        ctx.fillStyle = 'rgba(200, 160, 72, 0.52)';
+        ctx.fillStyle = 'rgba(200, 160, 72, 0.54)';
         ctx.fillText(String(majorIdx * 5).padStart(2, '0'), rx, rulerY - 8.5);
         majorIdx++;
       }
@@ -1347,8 +1347,7 @@ export class TacticalTerminalUI {
 
     this.hudTop = document.getElementById('hud-top');
     this.hudBottom = document.getElementById('hud-bottom');
-    this.monitorTopBar = document.getElementById('monitor-top-bar');
-    this.monitorLedPanel = document.getElementById('monitor-led-panel');
+    this.recFloating = document.getElementById('rec-floating');
     this.missionTitleEl = document.getElementById('mission-title');
     this.missionCodeEl = document.getElementById('mission-code');
     this.progressSlotEl = document.getElementById('progress-slot');
@@ -1414,17 +1413,23 @@ export class TacticalTerminalUI {
     }
   }
 
-  // 上方邊緣半透明緊湊細條提示（取代大型中央黑框橫幅，保留中央祭壇與墮天使完整視線）
+  // 畫布底部刻度尺上緣短暫提示（2.5 秒自動淡出隱藏，不遮擋祭壇與密室）
   updateToast(banner) {
     if (!this.toastEl) return;
     if (!banner || !banner.text) {
       this.toastEl.classList.add('hidden');
       return;
     }
-    const progress = 1 - banner.timer / Math.max(0.01, banner.maxTimer);
+    const maxShow = Math.min(2.5, Math.max(0.01, banner.maxTimer));
+    const elapsed = Math.max(0, banner.maxTimer - banner.timer);
+    if (elapsed >= maxShow) {
+      this.toastEl.classList.add('hidden');
+      return;
+    }
+    const progress = elapsed / maxShow;
     let alpha = 1;
     if (progress < 0.1) alpha = progress / 0.1;
-    else if (progress > 0.82) alpha = (1 - progress) / 0.18;
+    else if (progress > 0.78) alpha = (1 - progress) / 0.22;
 
     this.toastEl.classList.remove('hidden');
     this.toastEl.style.opacity = `${Math.max(0, Math.min(1, alpha)).toFixed(2)}`;
@@ -1468,8 +1473,7 @@ export class TacticalTerminalUI {
     const showHud = state === 'STATE_RECON' || state === 'STATE_DISPOSAL';
     this.hudTop?.classList.toggle('hidden', !showHud);
     this.hudBottom?.classList.toggle('hidden', !showHud);
-    this.monitorTopBar?.classList.toggle('hidden', !showHud);
-    this.monitorLedPanel?.classList.toggle('hidden', !showHud);
+    this.recFloating?.classList.toggle('hidden', !showHud);
   }
 
   showStamp({ text, theme = 'orange', subtext = '' }) {

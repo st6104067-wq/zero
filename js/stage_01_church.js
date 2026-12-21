@@ -249,6 +249,17 @@ function drawPillLabel(ctx, text, x, y, borderColor, textColor, fontSize = 9) {
   ctx.restore();
 }
 
+function isNearOrHovered(x, y, squad, input, opRadius = 115, hoverRadius = 56) {
+  if (input?.mouseInitialized && Math.hypot(input.mouseX - x, input.mouseY - y) <= hoverRadius) {
+    return true;
+  }
+  return Boolean(
+    squad?.operatives?.some(
+      (o) => (o.status === 'alive' || o.status === 'downed_buffer') && Math.hypot(o.x - x, o.y - y) <= opRadius
+    )
+  );
+}
+
 // 加粗高對比血條／理智條（5～6px 深色底槽＋1px 邊框；血量依百分比切換暖綠／琥珀黃／亮紅）
 function drawEnhancedBar(ctx, cx, y, w, h, ratio, mode = 'hp') {
   const clamped = clamp(ratio, 0, 1);
@@ -687,7 +698,7 @@ export function createStage01Church() {
 
     getCameraConfig() {
       return {
-        zoom: 1.3,
+        zoom: 1.48,
         mode: 'follow',
         smoothing: 6.5,
         zoomSmoothing: 4.5,
@@ -1795,7 +1806,7 @@ export function createStage01Church() {
     // ============================================================
     // 關卡專屬程式化美術渲染（《聖骸教堂》風格）
     // ============================================================
-    drawStageEntities(ctx, time, _flow, squad, enemyMgr) {
+    drawStageEntities(ctx, time, _flow, squad, enemyMgr, input) {
       // 0) 疊加離屏快取美術：暖暗棕紅中央矩形地磚、牆體 45° 斜線紋理、壁龕與對稱石棺
       ctx.drawImage(this._ensureArtCache(), 0, 0);
 
@@ -1857,24 +1868,21 @@ export function createStage01Church() {
         drawCandleCluster(ctx, l.x, l.y, 6, time, !l.destroyed, 20 + i);
         if (!l.destroyed) {
           drawEnhancedBar(ctx, l.x, l.y + 18, 34, 5.5, l.hp / l.maxHp, 'lamp');
-          const nearOp = squad.operatives.some(
-            (o) => o.status === 'alive' && Math.hypot(o.x - l.x, o.y - l.y) <= 145
-          );
-          if (nearOp) {
+          if (isNearOrHovered(l.x, l.y, squad, input, 115, 50)) {
             drawPillLabel(ctx, '指引燈', l.x, l.y - 24, '#C8963E', '#FDE68A', 8.5);
           }
         }
       }
 
-      // 5) 祭壇密室結界線與深色底標籤
+      // 5) 祭壇密室結界線與深色底標籤（僅靠近或懸停時顯示）
       if (!this.altars[2]?.destroyed) {
         const barrierOpen = this.jiaoziVesselTriggered || Boolean(this.droppedHammer) || (this.hammerHolderId && this.hammerHolderId !== 'jiaozi');
         ctx.save();
         const pulse = 0.55 + Math.sin(time * 6) * 0.25;
         ctx.strokeStyle = barrierOpen
           ? `rgba(74, 222, 128, ${pulse})`
-          : `rgba(239, 68, 68, ${pulse + 0.15})`;
-        ctx.lineWidth = 4;
+          : `rgba(184, 66, 66, ${pulse + 0.15})`;
+        ctx.lineWidth = 3.5;
         ctx.setLineDash([10, 6]);
         ctx.lineDashOffset = -time * 24;
         ctx.beginPath();
@@ -1882,15 +1890,17 @@ export function createStage01Church() {
         ctx.lineTo(710, 213);
         ctx.stroke();
         ctx.setLineDash([]);
-        drawPillLabel(
-          ctx,
-          barrierOpen ? '結界已開放' : '僅母體可入（餃子）',
-          640,
-          213,
-          barrierOpen ? '#4ADE80' : '#EF4444',
-          barrierOpen ? '#86EFAC' : '#FCA5A5',
-          9.5
-        );
+        if (isNearOrHovered(640, 213, squad, input, 125, 68)) {
+          drawPillLabel(
+            ctx,
+            barrierOpen ? '結界已開放' : '僅母體可入（餃子）',
+            640,
+            213,
+            barrierOpen ? '#4ADE80' : '#B84242',
+            barrierOpen ? '#86EFAC' : '#FCA5A5',
+            8.5
+          );
+        }
         ctx.restore();
       }
 
@@ -1925,6 +1935,7 @@ export function createStage01Church() {
 
       // 7) 三座祭壇（祭壇 III 升級為帶金色微光與十字光芒的矩形發光祭壇）
       for (const a of this.altars) {
+        const showAltarLabel = isNearOrHovered(a.x, a.y, squad, input, 130, 60);
         ctx.save();
         ctx.translate(a.x, a.y);
 
@@ -1943,8 +1954,10 @@ export function createStage01Church() {
           ctx.moveTo(7, -7);
           ctx.lineTo(-7, 7);
           ctx.stroke();
-          const ly = a.labelPos === 'below' ? a.radius + 14 : -a.radius - 13;
-          drawPillLabel(ctx, `${a.label} 已摧毀`, 0, ly, '#64748B', '#CBD5E1', 8.5);
+          if (showAltarLabel) {
+            const ly = a.labelPos === 'below' ? a.radius + 14 : -a.radius - 13;
+            drawPillLabel(ctx, `${a.label} 已摧毀`, 0, ly, '#64748B', '#CBD5E1', 8.5);
+          }
           ctx.restore();
           continue;
         }
@@ -1980,15 +1993,17 @@ export function createStage01Church() {
           ctx.stroke();
 
           drawEnhancedBar(ctx, 0, 20, 50, 6, a.hp / a.maxHp, 'hp');
-          drawPillLabel(
-            ctx,
-            a.chargePct > 0 ? `祭壇 III [充能 ${a.chargePct}%]` : '祭壇 III',
-            0,
-            37,
-            a.chargePct > 0 ? '#C96D3B' : '#D4A848',
-            '#FEF08A',
-            8.5
-          );
+          if (showAltarLabel || a.chargePct > 0) {
+            drawPillLabel(
+              ctx,
+              a.chargePct > 0 ? `祭壇 III [充能 ${a.chargePct}%]` : '祭壇 III',
+              0,
+              37,
+              a.chargePct > 0 ? '#C96D3B' : '#D4A848',
+              '#FEF08A',
+              8.5
+            );
+          }
           ctx.restore();
           continue;
         }
@@ -2032,17 +2047,19 @@ export function createStage01Church() {
 
         drawEnhancedBar(ctx, 0, a.radius + 5, 48, 6, a.hp / a.maxHp, 'hp');
 
-        const labelText = a.chargePct > 0 ? `${a.label} [充能 ${a.chargePct}%]` : a.label;
-        const labelY = a.labelPos === 'below' ? a.radius + 20 : -a.radius - 13;
-        drawPillLabel(
-          ctx,
-          labelText,
-          0,
-          labelY,
-          a.chargePct > 0 ? '#F97316' : '#F43F5E',
-          a.chargePct > 0 ? '#FED7AA' : '#FDE68A',
-          9
-        );
+        if (showAltarLabel || a.chargePct > 0) {
+          const labelText = a.chargePct > 0 ? `${a.label} [充能 ${a.chargePct}%]` : a.label;
+          const labelY = a.labelPos === 'below' ? a.radius + 20 : -a.radius - 13;
+          drawPillLabel(
+            ctx,
+            labelText,
+            0,
+            labelY,
+            a.chargePct > 0 ? '#C96D3B' : '#B84255',
+            a.chargePct > 0 ? '#FED7AA' : '#FDE68A',
+            8.5
+          );
+        }
         ctx.restore();
       }
 

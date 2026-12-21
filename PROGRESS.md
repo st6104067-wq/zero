@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-21 / `feat/stage2-shell-and-dpi`（第 2 份終端外殼、刻度尺與高 DPI 對齊）
-- 目前已完成的內容（對照四階段路線）：核心狀態機／AI／戰鬥／教堂關卡與雙欄監控台已可運行。對標四階段：第 1 份核心對齊完成；第 2 份完成（重構為上方精簡 `REC`＋進度條 ➔ 中央主畫布＋四角暗金取景標＋下緣建築刻度尺 Ruler Ticks ➔ 下方磨砂深黑 `SQUAD / THREAT / LINK / SIGNAL` LED 燈條面板；修正 `94vh` 下 `resizeCanvas()` 高 DPI `devicePixelRatio` 與 `ResizeObserver` 對齊；確認 `camera.js` 運鏡與區域淡字浮水印；移除未使用舊檔 `js/civilian.js`）；第 3 份部分完成（彈道、火花、碎石、裂痕）；第 4 份基礎完成（印章、REVIEW/EQUIPMENT 駁回印章、CAST 表）。
-- 上次更動的關鍵檔案：`index.html`、`styles.css`、`js/ui_renderer.js`、`js/main.js`、`PROGRESS.md`（並刪除 `js/civilian.js`）。
+- 最後更新日期與分支：2026-12-21 / `feat/stage2-shell-and-dpi`（方案 A 純左右雙欄＋標籤與運鏡精修）
+- 目前已完成的內容（對照四階段路線）：核心狀態機／AI／戰鬥／教堂關卡與雙欄監控台已可運行。對標四階段：第 1 份核心對齊完成；第 2 份完成（電腦版定案為方案 A 純左右雙欄：左主畫布 `96vh`＋左上浮動 `REC`＋四角暗金角標＋貼底建築刻度尺 Ruler Ticks＋底部 2.5s 自動淡出 toast；右集中控台 `272px` 整合任務/按鈕/進度條/2×2 LED 燈條/幹員卡；教堂 `祭壇 I/II/III`、`指引燈`、`僅母體可入（餃子）` 改為僅靠近或滑鼠懸停顯示，`ENTRY / 撤離` 下移減淡；教堂鏡頭預設 `zoom: 1.48`；高 DPI `resizeCanvas()` 與 `ResizeObserver` 對齊；移除 `js/civilian.js`）；第 3 份部分完成；第 4 份基礎完成。
+- 上次更動的關鍵檔案：`index.html`、`styles.css`、`js/ui_renderer.js`、`js/stage_01_church.js`、`js/main.js`、`DESIGN.md`、`PROGRESS.md`（並刪除 `js/civilian.js`）。
 - 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
 - 下一步單一任務：執行第 3 份戰鬥 VFX 升級（細化曳光彈道、火花、細線警戒／鎖定波紋環、破壞衝擊波與碎石表現）。
