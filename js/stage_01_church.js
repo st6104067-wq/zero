@@ -227,24 +227,37 @@ function churchGetDoorForZone(zone, doorways) {
   return doorways.find((d) => d.room === zone) || null;
 }
 
-function drawPillLabel(ctx, text, x, y, borderColor, textColor, fontSize = 9.5) {
+function drawPillLabel(ctx, text, x, y, borderColor, textColor, fontSize = 9) {
   ctx.save();
-  ctx.font = `800 ${fontSize}px "Microsoft JhengHei", monospace`;
-  const padX = 7;
-  const h = fontSize + 6;
+  ctx.font = `700 ${fontSize}px "Microsoft JhengHei", monospace`;
+  const padX = 4.5;
+  const h = fontSize + 3.5;
   const w = ctx.measureText(text).width + padX * 2;
-  ctx.fillStyle = 'rgba(7, 11, 17, 0.9)';
-  ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 1.2;
+  ctx.fillStyle = 'rgba(6, 9, 14, 0.78)';
   ctx.beginPath();
-  ctx.roundRect(x - w / 2, y - h / 2, w, h, 3);
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, 1.5);
   ctx.fill();
+  ctx.globalAlpha = 0.65;
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 0.85;
   ctx.stroke();
+  ctx.globalAlpha = 0.92;
   ctx.fillStyle = textColor;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y + 0.5);
   ctx.restore();
+}
+
+function isNearOrHovered(x, y, squad, input, opRadius = 115, hoverRadius = 56) {
+  if (input?.mouseInitialized && Math.hypot(input.mouseX - x, input.mouseY - y) <= hoverRadius) {
+    return true;
+  }
+  return Boolean(
+    squad?.operatives?.some(
+      (o) => (o.status === 'alive' || o.status === 'downed_buffer') && Math.hypot(o.x - x, o.y - y) <= opRadius
+    )
+  );
 }
 
 // 加粗高對比血條／理智條（5～6px 深色底槽＋1px 邊框；血量依百分比切換暖綠／琥珀黃／亮紅）
@@ -527,6 +540,33 @@ function buildChurchArtCache() {
   c.height = WORLD_HEIGHT;
   const ctx = c.getContext('2d');
 
+  // 0) 牆外無效區：#0c1015 配極淡 45° 斜線剖面線，並挖空室內房間與門洞讓棋盤格石磚透出
+  const extHatchTile = document.createElement('canvas');
+  extHatchTile.width = 14;
+  extHatchTile.height = 14;
+  const ehctx = extHatchTile.getContext('2d');
+  ehctx.strokeStyle = 'rgba(148, 184, 224, 0.055)';
+  ehctx.lineWidth = 1;
+  ehctx.beginPath();
+  ehctx.moveTo(-2, 14);
+  ehctx.lineTo(14, -2);
+  ehctx.moveTo(0, 16);
+  ehctx.lineTo(16, 0);
+  ehctx.stroke();
+  const extHatchPattern = ctx.createPattern(extHatchTile, 'repeat');
+
+  ctx.fillStyle = '#0c1015';
+  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.fillStyle = extHatchPattern;
+  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+  for (const room of CHURCH_ROOMS) {
+    ctx.clearRect(room.x, room.y, room.w, room.h);
+  }
+  for (const door of CHURCH_DOORWAYS) {
+    ctx.clearRect(door.x - door.w / 2, door.y - door.h / 2, door.w, door.h);
+  }
+
   // 1) 中央主區：低飽和暖暗棕紅色矩形交錯地磚（帶微弱接縫線）
   const warmZones = [
     { x: 298, y: 34, w: 684, h: 170 }, // 祭壇密室全區
@@ -658,7 +698,7 @@ export function createStage01Church() {
 
     getCameraConfig() {
       return {
-        zoom: 1.3,
+        zoom: 1.48,
         mode: 'follow',
         smoothing: 6.5,
         zoomSmoothing: 4.5,
@@ -1766,7 +1806,7 @@ export function createStage01Church() {
     // ============================================================
     // 關卡專屬程式化美術渲染（《聖骸教堂》風格）
     // ============================================================
-    drawStageEntities(ctx, time, _flow, squad, enemyMgr) {
+    drawStageEntities(ctx, time, _flow, squad, enemyMgr, input) {
       // 0) 疊加離屏快取美術：暖暗棕紅中央矩形地磚、牆體 45° 斜線紋理、壁龕與對稱石棺
       ctx.drawImage(this._ensureArtCache(), 0, 0);
 
@@ -1828,19 +1868,21 @@ export function createStage01Church() {
         drawCandleCluster(ctx, l.x, l.y, 6, time, !l.destroyed, 20 + i);
         if (!l.destroyed) {
           drawEnhancedBar(ctx, l.x, l.y + 18, 34, 5.5, l.hp / l.maxHp, 'lamp');
-          drawPillLabel(ctx, '指引燈', l.x, l.y - 24, '#F59E0B', '#FEF08A', 8.5);
+          if (isNearOrHovered(l.x, l.y, squad, input, 115, 50)) {
+            drawPillLabel(ctx, '指引燈', l.x, l.y - 24, '#C8963E', '#FDE68A', 8.5);
+          }
         }
       }
 
-      // 5) 祭壇密室結界線與深色底標籤
+      // 5) 祭壇密室結界線與深色底標籤（僅靠近或懸停時顯示）
       if (!this.altars[2]?.destroyed) {
         const barrierOpen = this.jiaoziVesselTriggered || Boolean(this.droppedHammer) || (this.hammerHolderId && this.hammerHolderId !== 'jiaozi');
         ctx.save();
         const pulse = 0.55 + Math.sin(time * 6) * 0.25;
         ctx.strokeStyle = barrierOpen
           ? `rgba(74, 222, 128, ${pulse})`
-          : `rgba(239, 68, 68, ${pulse + 0.15})`;
-        ctx.lineWidth = 4;
+          : `rgba(184, 66, 66, ${pulse + 0.15})`;
+        ctx.lineWidth = 3.5;
         ctx.setLineDash([10, 6]);
         ctx.lineDashOffset = -time * 24;
         ctx.beginPath();
@@ -1848,15 +1890,17 @@ export function createStage01Church() {
         ctx.lineTo(710, 213);
         ctx.stroke();
         ctx.setLineDash([]);
-        drawPillLabel(
-          ctx,
-          barrierOpen ? '結界已開放' : '僅母體可入（餃子）',
-          640,
-          213,
-          barrierOpen ? '#4ADE80' : '#EF4444',
-          barrierOpen ? '#86EFAC' : '#FCA5A5',
-          9.5
-        );
+        if (isNearOrHovered(640, 213, squad, input, 125, 68)) {
+          drawPillLabel(
+            ctx,
+            barrierOpen ? '結界已開放' : '僅母體可入（餃子）',
+            640,
+            213,
+            barrierOpen ? '#4ADE80' : '#B84242',
+            barrierOpen ? '#86EFAC' : '#FCA5A5',
+            8.5
+          );
+        }
         ctx.restore();
       }
 
@@ -1891,6 +1935,7 @@ export function createStage01Church() {
 
       // 7) 三座祭壇（祭壇 III 升級為帶金色微光與十字光芒的矩形發光祭壇）
       for (const a of this.altars) {
+        const showAltarLabel = isNearOrHovered(a.x, a.y, squad, input, 130, 60);
         ctx.save();
         ctx.translate(a.x, a.y);
 
@@ -1909,8 +1954,10 @@ export function createStage01Church() {
           ctx.moveTo(7, -7);
           ctx.lineTo(-7, 7);
           ctx.stroke();
-          const ly = a.labelPos === 'below' ? a.radius + 14 : -a.radius - 13;
-          drawPillLabel(ctx, `${a.label} 已摧毀`, 0, ly, '#64748B', '#CBD5E1', 8.5);
+          if (showAltarLabel) {
+            const ly = a.labelPos === 'below' ? a.radius + 14 : -a.radius - 13;
+            drawPillLabel(ctx, `${a.label} 已摧毀`, 0, ly, '#64748B', '#CBD5E1', 8.5);
+          }
           ctx.restore();
           continue;
         }
@@ -1927,9 +1974,9 @@ export function createStage01Church() {
           ctx.fill();
 
           ctx.fillStyle = a.hurtFlash > 0 ? '#FFFFFF' : '#261A0C';
-          ctx.strokeStyle = a.chargePct > 0 ? '#F97316' : '#FACC15';
-          ctx.shadowColor = '#FACC15';
-          ctx.shadowBlur = a.glowTimer > 0 ? 22 : 12;
+          ctx.strokeStyle = a.chargePct > 0 ? '#C96D3B' : '#D4A848';
+          ctx.shadowColor = '#D4A848';
+          ctx.shadowBlur = a.glowTimer > 0 ? 8 : 4;
           ctx.lineWidth = 2.4;
           ctx.fillRect(-27, -15, 54, 30);
           ctx.strokeRect(-27, -15, 54, 30);
@@ -1946,21 +1993,23 @@ export function createStage01Church() {
           ctx.stroke();
 
           drawEnhancedBar(ctx, 0, 20, 50, 6, a.hp / a.maxHp, 'hp');
-          drawPillLabel(
-            ctx,
-            a.chargePct > 0 ? `祭壇 III [充能 ${a.chargePct}%]` : '祭壇 III',
-            0,
-            37,
-            a.chargePct > 0 ? '#F97316' : '#FACC15',
-            '#FEF08A',
-            9
-          );
+          if (showAltarLabel || a.chargePct > 0) {
+            drawPillLabel(
+              ctx,
+              a.chargePct > 0 ? `祭壇 III [充能 ${a.chargePct}%]` : '祭壇 III',
+              0,
+              37,
+              a.chargePct > 0 ? '#C96D3B' : '#D4A848',
+              '#FEF08A',
+              8.5
+            );
+          }
           ctx.restore();
           continue;
         }
 
-        const glowBoost = a.glowTimer > 0 ? 18 + Math.sin(time * 24) * 8 : 8 + a.chargePct * 0.14;
-        const rimColor = a.glowTimer > 0 ? '#FF2A5F' : a.chargePct >= 30 ? '#F97316' : '#F43F5E';
+        const glowBoost = a.glowTimer > 0 ? 7 + Math.sin(time * 24) * 2 : 3 + a.chargePct * 0.04;
+        const rimColor = a.glowTimer > 0 ? '#D4425E' : a.chargePct >= 30 ? '#C96D3B' : '#B84255';
 
         if (a.chargePct > 0 || a.glowTimer > 0) {
           ctx.strokeStyle = rimColor;
@@ -1998,17 +2047,19 @@ export function createStage01Church() {
 
         drawEnhancedBar(ctx, 0, a.radius + 5, 48, 6, a.hp / a.maxHp, 'hp');
 
-        const labelText = a.chargePct > 0 ? `${a.label} [充能 ${a.chargePct}%]` : a.label;
-        const labelY = a.labelPos === 'below' ? a.radius + 20 : -a.radius - 13;
-        drawPillLabel(
-          ctx,
-          labelText,
-          0,
-          labelY,
-          a.chargePct > 0 ? '#F97316' : '#F43F5E',
-          a.chargePct > 0 ? '#FED7AA' : '#FDE68A',
-          9
-        );
+        if (showAltarLabel || a.chargePct > 0) {
+          const labelText = a.chargePct > 0 ? `${a.label} [充能 ${a.chargePct}%]` : a.label;
+          const labelY = a.labelPos === 'below' ? a.radius + 20 : -a.radius - 13;
+          drawPillLabel(
+            ctx,
+            labelText,
+            0,
+            labelY,
+            a.chargePct > 0 ? '#C96D3B' : '#B84255',
+            a.chargePct > 0 ? '#FED7AA' : '#FDE68A',
+            8.5
+          );
+        }
         ctx.restore();
       }
 
@@ -2034,9 +2085,9 @@ export function createStage01Church() {
         const wingFlap = Math.sin(time * (this.angelAwake ? 5.4 : 2.2)) * 4;
         ctx.save();
         ctx.fillStyle = 'rgba(24, 10, 18, 0.94)';
-        ctx.strokeStyle = this.angelAwake ? '#F43F5E' : '#BE123C';
-        ctx.shadowColor = '#F43F5E';
-        ctx.shadowBlur = this.angelAwake ? 18 : 10;
+        ctx.strokeStyle = this.angelAwake ? '#B84255' : '#9F1239';
+        ctx.shadowColor = '#B84255';
+        ctx.shadowBlur = this.angelAwake ? 6 : 3;
         ctx.lineWidth = 2.2;
         for (const side of [-1, 1]) {
           ctx.beginPath();
@@ -2052,9 +2103,9 @@ export function createStage01Church() {
         }
         ctx.restore();
 
-        ctx.strokeStyle = '#FF2A5F';
-        ctx.shadowColor = '#FF2A5F';
-        ctx.shadowBlur = 14;
+        ctx.strokeStyle = '#C93B5B';
+        ctx.shadowColor = '#C93B5B';
+        ctx.shadowBlur = 5;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.ellipse(0, -16, 20, 6, 0, 0, Math.PI * 2);
@@ -2063,7 +2114,7 @@ export function createStage01Church() {
         if (boss.invulnerable) {
           ctx.save();
           ctx.rotate(-time * 0.9);
-          ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
+          ctx.strokeStyle = 'rgba(184, 66, 85, 0.72)';
           ctx.lineWidth = 2;
           ctx.setLineDash([12, 8]);
           ctx.beginPath();
@@ -2074,7 +2125,7 @@ export function createStage01Church() {
         }
 
         ctx.fillStyle = '#3B0714';
-        ctx.strokeStyle = '#FB7185';
+        ctx.strokeStyle = '#C96A7E';
         ctx.lineWidth = 2.8;
         ctx.beginPath();
         ctx.arc(0, 0, boss.radius, 0, Math.PI * 2);
@@ -2088,9 +2139,9 @@ export function createStage01Church() {
         ctx.shadowBlur = 0;
 
         const badgeText = boss.invulnerable ? '墮天使 [祭壇護盾]' : '墮天使 [解除護盾]';
-        const badgeColor = boss.invulnerable ? '#F43F5E' : '#FACC15';
+        const badgeColor = boss.invulnerable ? '#B84255' : '#D4A848';
         const badgeTextCol = boss.invulnerable ? '#FECDD3' : '#FEF08A';
-        drawPillLabel(ctx, badgeText, 0, -boss.radius - 13, badgeColor, badgeTextCol, 9.5);
+        drawPillLabel(ctx, badgeText, 0, -boss.radius - 13, badgeColor, badgeTextCol, 9);
         // 墮天使頭頂血條：只讀取墮天使自身的 hp / maxHp
         if (!boss.invulnerable) {
           drawEnhancedBar(ctx, 0, boss.radius + 8, 56, 6, boss.hp / Math.max(1, boss.maxHp), 'boss');
@@ -2103,24 +2154,24 @@ export function createStage01Church() {
         if (op.status !== 'insane') continue;
         ctx.save();
         ctx.translate(op.x, op.y);
-        ctx.strokeStyle = '#EF4444';
-        ctx.shadowColor = '#EF4444';
-        ctx.shadowBlur = 12;
+        ctx.strokeStyle = '#B84242';
+        ctx.shadowColor = '#B84242';
+        ctx.shadowBlur = 4;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.arc(0, 0, op.radius + 6, 0, Math.PI * 2);
         ctx.stroke();
         ctx.shadowBlur = 0;
-        drawPillLabel(ctx, '[失控]', 0, -op.radius - 19, '#EF4444', '#FECACA', 8);
+        drawPillLabel(ctx, '[失控]', 0, -op.radius - 19, '#B84242', '#FECACA', 8);
         ctx.restore();
       }
 
       // 10) [失控] 叛變隊員發射的紅色子彈
       for (const b of this.insaneBullets) {
         ctx.save();
-        ctx.fillStyle = '#FF4D6D';
-        ctx.shadowColor = '#EF4444';
-        ctx.shadowBlur = 8;
+        ctx.fillStyle = '#D9536A';
+        ctx.shadowColor = '#B84242';
+        ctx.shadowBlur = 3;
         ctx.beginPath();
         ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
         ctx.fill();

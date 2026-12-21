@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-21 / `main`（`docs: keep stage 01 church sanity mechanic exception`）
-- 目前已完成的內容（對照四階段路線）：核心狀態機／AI／戰鬥／教堂關卡與雙欄監控台已可運行。對標四階段：第 1 份進行中（已有暖暗紅磚、燭台群、暗角、紅地毯與實心牆斜線）；第 2 份部分完成（`camera.js` 平滑跟隨、`zoom: 1.3`）；第 3 份部分完成（彈道、火花、碎石、裂痕）；第 4 份基礎完成（印章、REVIEW/EQUIPMENT 駁回印章、CAST 表）。
-- 上次更動的關鍵檔案：`DESIGN.md`、`PROGRESS.md`（此前已更動 `index.html`、`styles.css`、`js/ui_renderer.js`、`js/stage_01_church.js`）。
-- 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值；(2) `js/civilian.js` 為未使用舊檔待清；(3) 場內仍有多處 `shadowBlur` 過亮與常駐膠囊文字標籤，牆外剖面與下緣刻度尺／下方 LED 外殼未對齊；(4) `94vh` 放大後 `resizeCanvas()` 高 DPI 解析度待重新確認。
-- 下一步單一任務：執行第 1 份視覺對齊修正（保留教堂理智機制）：壓低 `config.js` 霓虹色、降 `ui_renderer.js` `shadowBlur`、`stage_01_church.js` 牆外補 45° 剖面斜線與精簡 `drawPillLabel`。
+- 最後更新日期與分支：2026-12-21 / `feat/stage2-shell-and-dpi`（方案 A 純左右雙欄＋標籤與運鏡精修）
+- 目前已完成的內容（對照四階段路線）：核心狀態機／AI／戰鬥／教堂關卡與雙欄監控台已可運行。對標四階段：第 1 份核心對齊完成；第 2 份完成（電腦版定案為方案 A 純左右雙欄：左主畫布 `96vh`＋左上浮動 `REC`＋四角暗金角標＋貼底建築刻度尺 Ruler Ticks＋底部 2.5s 自動淡出 toast；右集中控台 `272px` 整合任務/按鈕/進度條/2×2 LED 燈條/幹員卡；教堂 `祭壇 I/II/III`、`指引燈`、`僅母體可入（餃子）` 改為僅靠近或滑鼠懸停顯示，`ENTRY / 撤離` 下移減淡；教堂鏡頭預設 `zoom: 1.48`；高 DPI `resizeCanvas()` 與 `ResizeObserver` 對齊；移除 `js/civilian.js`）；第 3 份部分完成；第 4 份基礎完成。
+- 上次更動的關鍵檔案：`index.html`、`styles.css`、`js/ui_renderer.js`、`js/stage_01_church.js`、`js/main.js`、`DESIGN.md`、`PROGRESS.md`（並刪除 `js/civilian.js`）。
+- 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
+- 下一步單一任務：執行第 3 份戰鬥 VFX 升級（細化曳光彈道、火花、細線警戒／鎖定波紋環、破壞衝擊波與碎石表現）。

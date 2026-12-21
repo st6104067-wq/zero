@@ -263,12 +263,12 @@ export class TacticalRenderer {
       mctx.arc(0, 0, ez.radius, 0, Math.PI * 2);
       mctx.stroke();
       mctx.setLineDash([]);
-      mctx.fillStyle = 'rgba(245, 183, 49, 0.09)';
+      mctx.fillStyle = 'rgba(200, 160, 72, 0.07)';
       mctx.fill();
-      mctx.fillStyle = 'rgba(253, 224, 71, 0.8)';
-      mctx.font = '800 10px "Consolas", "Microsoft JhengHei", monospace';
+      mctx.fillStyle = 'rgba(212, 168, 72, 0.42)';
+      mctx.font = '700 9px "Consolas", "Microsoft JhengHei", monospace';
       mctx.textAlign = 'center';
-      mctx.fillText('ENTRY / 撤離', 0, 3);
+      mctx.fillText('ENTRY / 撤離', 0, 24);
       mctx.restore();
     }
 
@@ -324,7 +324,7 @@ export class TacticalRenderer {
       // 牆體與八角石柱周圍環境遮蔽暗影（AO）
       mctx.save();
       mctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-      mctx.shadowBlur = 22;
+      mctx.shadowBlur = 10;
       mctx.fillStyle = 'rgba(2, 4, 8, 0.45)';
       for (const w of layout.walls || []) {
         mctx.fillRect(w.x, w.y, w.w, w.h);
@@ -370,9 +370,9 @@ export class TacticalRenderer {
       // 柔和地面陰影增加厚重與立體感
       wctx.save();
       wctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-      wctx.shadowBlur = 14;
+      wctx.shadowBlur = 8;
       wctx.shadowOffsetX = 0;
-      wctx.shadowOffsetY = 5;
+      wctx.shadowOffsetY = 4;
       wctx.fillStyle = theme.wallCore || '#0C121B';
       for (const w of layout.walls || []) {
         wctx.fillRect(w.x, w.y, w.w, w.h);
@@ -414,13 +414,13 @@ export class TacticalRenderer {
         wctx.fillRect(w.x, w.y, w.w, w.h);
       }
       wctx.shadowColor = theme.wallGlow;
-      wctx.shadowBlur = 10;
+      wctx.shadowBlur = 3;
       wctx.strokeStyle = theme.wallOuterLine;
       wctx.lineWidth = 2;
       for (const w of layout.walls || []) {
         wctx.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
       }
-      wctx.shadowBlur = 2;
+      wctx.shadowBlur = 0;
       wctx.strokeStyle = theme.wallInnerLine;
       wctx.lineWidth = 1.1;
       for (const w of layout.walls || []) {
@@ -555,7 +555,7 @@ export class TacticalRenderer {
     }
 
     // 9.5 關卡專屬實體渲染插槽（如：三座祭壇、結界門、墮天使）
-    stage?.drawStageEntities?.(ctx, time, flow, squad, enemyMgr);
+    stage?.drawStageEntities?.(ctx, time, flow, squad, enemyMgr, input);
 
     // 10. 幹員圓環＋身邊緊貼 HUD（代號、彈藥、極細理智條）
     for (const op of squad.operatives) {
@@ -628,9 +628,9 @@ export class TacticalRenderer {
 
     if (isKia) {
       // 陣亡原地保留紅色 ✕ 標記
-      ctx.strokeStyle = '#EF4444';
-      ctx.shadowColor = '#EF4444';
-      ctx.shadowBlur = 10;
+      ctx.strokeStyle = '#B84242';
+      ctx.shadowColor = '#B84242';
+      ctx.shadowBlur = 3;
       ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.moveTo(-9, -9);
@@ -639,7 +639,7 @@ export class TacticalRenderer {
       ctx.lineTo(-9, 9);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      this._drawCallsignBadge(ctx, `${op.name} KIA`, -24, '#EF4444', '#FCA5A5');
+      this._drawCallsignBadge(ctx, `${op.name} KIA`, -24, '#B84242', '#FCA5A5');
       ctx.restore();
       return;
     }
@@ -664,9 +664,9 @@ export class TacticalRenderer {
     if (op.id === 'panshi' && op.status === 'alive') {
       ctx.save();
       ctx.rotate(op.aimAngle);
-      ctx.strokeStyle = op.bashVisualTimer > 0 ? '#FFFFFF' : '#7DD3FC';
+      ctx.strokeStyle = op.bashVisualTimer > 0 ? '#FFFFFF' : '#7BA6C7';
       ctx.shadowColor = op.color;
-      ctx.shadowBlur = op.bashVisualTimer > 0 ? 12 : 6;
+      ctx.shadowBlur = op.bashVisualTimer > 0 ? 5 : 2;
       ctx.lineWidth = op.bashVisualTimer > 0 ? 4.8 : 3.2;
       ctx.beginPath();
       ctx.arc(0, 0, op.bashVisualTimer > 0 ? 26 : 18, -0.82, 0.82);
@@ -689,7 +689,7 @@ export class TacticalRenderer {
     ctx.save();
     ctx.fillStyle = 'rgba(8, 13, 20, 0.9)';
     ctx.shadowColor = color;
-    ctx.shadowBlur = isActive ? 10 : 6;
+    ctx.shadowBlur = isActive ? 4 : 0;
     ctx.strokeStyle = color;
     ctx.lineWidth = isActive ? 2.4 : 2.0;
     ctx.beginPath();
@@ -724,7 +724,7 @@ export class TacticalRenderer {
 
     // 極細理智條（數值降低時變色告警：綠→琥珀→紅）
     const sanity = Math.max(0, Math.min(100, op.sanity ?? 100));
-    const sanColor = sanity > 65 ? '#22C55E' : sanity > 35 ? '#F5B731' : '#EF4444';
+    const sanColor = sanity > 65 ? '#22C55E' : sanity > 35 ? '#C8963E' : '#B84242';
     const sw = 24;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     ctx.fillRect(-sw / 2, r + 3.5, sw, 2.4);
@@ -767,9 +767,9 @@ export class TacticalRenderer {
     for (const m of markers) {
       ctx.save();
       ctx.translate(m.x, m.y);
-      ctx.strokeStyle = '#EF4444';
-      ctx.shadowColor = '#EF4444';
-      ctx.shadowBlur = 10;
+      ctx.strokeStyle = '#B84242';
+      ctx.shadowColor = '#B84242';
+      ctx.shadowBlur = 3;
       ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.moveTo(-8, -8);
@@ -778,7 +778,7 @@ export class TacticalRenderer {
       ctx.lineTo(-8, 8);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      this._drawCallsignBadge(ctx, `${m.name} KIA`, -22, '#EF4444', '#FCA5A5');
+      this._drawCallsignBadge(ctx, `${m.name} KIA`, -22, '#B84242', '#FCA5A5');
       ctx.restore();
     }
   }
@@ -882,7 +882,7 @@ export class TacticalRenderer {
     ctx.save();
     ctx.fillStyle = t.hurtFlash > 0 ? 'rgba(255,255,255,0.35)' : 'rgba(54, 8, 18, 0.9)';
     ctx.shadowColor = color;
-    ctx.shadowBlur = enemyMgr.berserk ? 22 : 14;
+    ctx.shadowBlur = enemyMgr.berserk ? 8 : 4;
     ctx.strokeStyle = color;
     ctx.lineWidth = 3.2;
     ctx.beginPath();
@@ -931,7 +931,7 @@ export class TacticalRenderer {
     // 撤離提示移至撤離圈下方並加上深色半透明底膠囊，避免壓到向北推進的隊員
     const ezText = inZone ? `撤離中 ${Math.max(0, 1 - flow.extractHoldTimer).toFixed(1)}s / 按 F` : '退回撤離區';
     ctx.globalAlpha = 0.96;
-    this._drawCallsignBadge(ctx, ezText, ez.radius + 14, inZone ? '#22C55E' : '#F5B731', inZone ? '#86EFAC' : '#FEF08A');
+    this._drawCallsignBadge(ctx, ezText, ez.radius + 14, inZone ? '#22C55E' : '#C8963E', inZone ? '#86EFAC' : '#FEF08A');
     ctx.restore();
   }
 
@@ -979,8 +979,8 @@ export class TacticalRenderer {
       ctx.save();
       ctx.globalAlpha = tr.life / tr.maxLife;
       ctx.strokeStyle = tr.color;
-      ctx.shadowColor = '#FACC15';
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = '#D4A848';
+      ctx.shadowBlur = 2;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(tr.x1, tr.y1);
@@ -997,8 +997,8 @@ export class TacticalRenderer {
       ctx.translate(mf.x, mf.y);
       ctx.rotate(mf.angle);
       ctx.fillStyle = '#FEF9C3';
-      ctx.shadowColor = '#FACC15';
-      ctx.shadowBlur = 14;
+      ctx.shadowColor = '#D4A848';
+      ctx.shadowBlur = 4;
       ctx.beginPath();
       ctx.moveTo(14, 0);
       ctx.lineTo(-2, -6);
@@ -1013,7 +1013,7 @@ export class TacticalRenderer {
   _drawCaptureBeam(ctx, jiaozi, boss, time) {
     const frac = Math.min(1, jiaozi.captureTimer / jiaozi.captureDuration);
     ctx.save();
-    ctx.strokeStyle = '#EF4444';
+    ctx.strokeStyle = '#B84242';
     ctx.lineWidth = 3 + Math.sin(time * 20);
     ctx.setLineDash([10, 6]);
     ctx.beginPath();
@@ -1021,7 +1021,7 @@ export class TacticalRenderer {
     ctx.lineTo(boss.x, boss.y);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = '#FDE047';
+    ctx.strokeStyle = '#D4A848';
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(boss.x, boss.y, boss.radius + 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
@@ -1037,9 +1037,9 @@ export class TacticalRenderer {
       ctx.save();
       ctx.translate(t.x, t.y);
       ctx.rotate(Math.atan2(t.pounceDy, t.pounceDx));
-      ctx.fillStyle = `rgba(244, 63, 94, ${0.14 + progress * 0.22})`;
+      ctx.fillStyle = `rgba(184, 66, 85, ${0.14 + progress * 0.22})`;
       ctx.fillRect(0, -14, 240, 28);
-      ctx.strokeStyle = '#F43F5E';
+      ctx.strokeStyle = '#B84255';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -1068,9 +1068,9 @@ export class TacticalRenderer {
     for (const b of barriers) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, b.life);
-      ctx.strokeStyle = '#EF4444';
-      ctx.shadowColor = '#EF4444';
-      ctx.shadowBlur = 12;
+      ctx.strokeStyle = '#B84242';
+      ctx.shadowColor = '#B84242';
+      ctx.shadowBlur = 4;
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
@@ -1131,8 +1131,8 @@ export class TacticalRenderer {
     for (const p of projectiles) {
       ctx.save();
       ctx.fillStyle = '#FEF08A';
-      ctx.shadowColor = '#FACC15';
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = '#D4A848';
+      ctx.shadowBlur = 2;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
       ctx.fill();
@@ -1228,7 +1228,7 @@ export class TacticalRenderer {
     ctx.restore();
   }
 
-  // 通用監控終端外框：掃描線、暗角與四角黃橘色錄影框線 ┌ ┐ └ ┘
+  // 通用監控終端外框：掃描線、暗角、四角暗金取景標 ┌ ┐ └ ┘ 與下緣建築刻度尺（Ruler Ticks）
   _drawTerminalFrame(ctx) {
     ctx.save();
     ctx.fillStyle = this._ensureScanlinePattern(ctx);
@@ -1240,14 +1240,14 @@ export class TacticalRenderer {
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
-    ctx.strokeStyle = 'rgba(245, 183, 49, 0.25)';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(10, 10, WORLD_WIDTH - 20, WORLD_HEIGHT - 20);
+    ctx.strokeStyle = 'rgba(200, 160, 72, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(8, 8, WORLD_WIDTH - 16, WORLD_HEIGHT - 16);
 
-    const pad = 16;
-    const len = 36;
-    ctx.strokeStyle = 'rgba(245, 183, 49, 0.92)';
-    ctx.lineWidth = 2.8;
+    const pad = 12;
+    const len = 34;
+    ctx.strokeStyle = 'rgba(200, 160, 72, 0.86)';
+    ctx.lineWidth = 2.4;
     const corners = [
       [pad, pad, 1, 1],
       [WORLD_WIDTH - pad, pad, -1, 1],
@@ -1260,6 +1260,36 @@ export class TacticalRenderer {
       ctx.lineTo(cx, cy);
       ctx.lineTo(cx, cy + dy * len);
       ctx.stroke();
+    }
+
+    // 下緣建築刻度尺（Ruler Ticks，直接貼齊畫布底邊）
+    const rulerY = WORLD_HEIGHT - 12;
+    const rulerStartX = 64;
+    const rulerEndX = WORLD_WIDTH - 64;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rulerStartX, rulerY);
+    ctx.lineTo(rulerEndX, rulerY);
+    ctx.stroke();
+
+    ctx.font = '600 8px "Consolas", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    let majorIdx = 0;
+    for (let rx = rulerStartX; rx <= rulerEndX; rx += 16) {
+      const isMajor = (rx - rulerStartX) % 80 === 0;
+      const tickH = isMajor ? 7 : 3.5;
+      ctx.strokeStyle = isMajor ? 'rgba(200, 160, 72, 0.62)' : 'rgba(148, 163, 184, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(rx + 0.5, rulerY);
+      ctx.lineTo(rx + 0.5, rulerY - tickH);
+      ctx.stroke();
+      if (isMajor) {
+        ctx.fillStyle = 'rgba(200, 160, 72, 0.54)';
+        ctx.fillText(String(majorIdx * 5).padStart(2, '0'), rx, rulerY - 8.5);
+        majorIdx++;
+      }
     }
     ctx.restore();
   }
@@ -1317,6 +1347,7 @@ export class TacticalTerminalUI {
 
     this.hudTop = document.getElementById('hud-top');
     this.hudBottom = document.getElementById('hud-bottom');
+    this.recFloating = document.getElementById('rec-floating');
     this.missionTitleEl = document.getElementById('mission-title');
     this.missionCodeEl = document.getElementById('mission-code');
     this.progressSlotEl = document.getElementById('progress-slot');
@@ -1382,17 +1413,23 @@ export class TacticalTerminalUI {
     }
   }
 
-  // 上方邊緣半透明緊湊細條提示（取代大型中央黑框橫幅，保留中央祭壇與墮天使完整視線）
+  // 畫布底部刻度尺上緣短暫提示（2.5 秒自動淡出隱藏，不遮擋祭壇與密室）
   updateToast(banner) {
     if (!this.toastEl) return;
     if (!banner || !banner.text) {
       this.toastEl.classList.add('hidden');
       return;
     }
-    const progress = 1 - banner.timer / Math.max(0.01, banner.maxTimer);
+    const maxShow = Math.min(2.5, Math.max(0.01, banner.maxTimer));
+    const elapsed = Math.max(0, banner.maxTimer - banner.timer);
+    if (elapsed >= maxShow) {
+      this.toastEl.classList.add('hidden');
+      return;
+    }
+    const progress = elapsed / maxShow;
     let alpha = 1;
     if (progress < 0.1) alpha = progress / 0.1;
-    else if (progress > 0.82) alpha = (1 - progress) / 0.18;
+    else if (progress > 0.78) alpha = (1 - progress) / 0.22;
 
     this.toastEl.classList.remove('hidden');
     this.toastEl.style.opacity = `${Math.max(0, Math.min(1, alpha)).toFixed(2)}`;
@@ -1436,6 +1473,7 @@ export class TacticalTerminalUI {
     const showHud = state === 'STATE_RECON' || state === 'STATE_DISPOSAL';
     this.hudTop?.classList.toggle('hidden', !showHud);
     this.hudBottom?.classList.toggle('hidden', !showHud);
+    this.recFloating?.classList.toggle('hidden', !showHud);
   }
 
   showStamp({ text, theme = 'orange', subtext = '' }) {

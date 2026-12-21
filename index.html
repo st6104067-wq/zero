@@ -8,42 +8,35 @@
 </head>
 <body>
   <div id="app">
-    <!-- 左側固定資訊欄（寬度 280px：任務/REC、狀態燈、進度、垂直隊員卡與操作提示） -->
-    <aside id="hud-bottom" class="hud-sidebar hidden" aria-label="戰術監控左側資訊欄">
+    <!-- 左側主監控畫布區（滿高約 96vh，無上下厚外殼條） -->
+    <main id="viewport-pane" class="viewport-pane">
+      <div id="monitor-bezel" class="monitor-bezel">
+        <canvas id="game-canvas" aria-label="零號現場處置員戰術監控畫面"></canvas>
+        <!-- 左上角暗金取景標內側極細半透明 REC 浮動標籤 -->
+        <div id="rec-floating" class="rec-floating hidden">
+          <span class="rec-dot"></span>
+          <span class="rec-tag">REC</span>
+          <span id="timer-badge" class="rec-time">T+00:00.0</span>
+        </div>
+        <!-- 階段切換短暫提示：貼於畫布底部刻度尺上緣，2.5 秒自動淡出 -->
+        <div id="tactical-toast" class="tactical-toast floating-toast hidden">
+          <span id="tactical-toast-title" class="toast-title"></span>
+          <span id="tactical-toast-sub" class="toast-sub"></span>
+        </div>
+      </div>
+    </main>
+
+    <!-- 右側集中戰術控台（固定寬度 272px：任務/按鈕、進度條、2×2 LED 燈條、幹員卡、按鍵提示） -->
+    <aside id="hud-bottom" class="hud-sidebar hidden" aria-label="戰術監控右側控台">
       <div class="sidebar-top">
-        <div class="sidebar-rec-row">
-          <div class="rec-cluster">
-            <span class="rec-dot"></span>
-            <span class="rec-tag">REC</span>
-            <span id="timer-badge" class="rec-time">T+00:00.0</span>
+        <div class="sidebar-mission-row">
+          <div class="sidebar-mission">
+            <span id="mission-code" class="mission-code">FILE // SEC-00</span>
+            <span id="mission-title" class="mission-title">建築異常收容戰</span>
           </div>
           <div class="sidebar-actions">
             <button id="btn-mute" class="term-btn" type="button">AUDIO</button>
             <button id="btn-restart" class="term-btn" type="button">RESET</button>
-          </div>
-        </div>
-
-        <div class="sidebar-mission">
-          <span id="mission-code" class="mission-code">FILE // SEC-00</span>
-          <span id="mission-title" class="mission-title">建築異常收容戰</span>
-        </div>
-
-        <div class="meter-strip sidebar-meters">
-          <div class="meter-box">
-            <div class="meter-head"><span class="m-dot amber"></span>SQUAD</div>
-            <div id="meter-squad" class="meter-cells"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head"><span class="m-dot red"></span>THREAT</div>
-            <div id="meter-threat" class="meter-cells"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head"><span class="m-dot green"></span>LINK</div>
-            <div id="meter-link" class="meter-cells"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head"><span class="m-dot blue"></span>SIGNAL</div>
-            <div id="meter-signal" class="meter-cells"></div>
           </div>
         </div>
 
@@ -74,6 +67,25 @@
             </div>
           </div>
         </div>
+
+        <div class="meter-strip sidebar-meters">
+          <div class="meter-box">
+            <div class="meter-head"><span class="m-dot amber"></span>SQUAD</div>
+            <div id="meter-squad" class="meter-cells"></div>
+          </div>
+          <div class="meter-box">
+            <div class="meter-head"><span class="m-dot red"></span>THREAT</div>
+            <div id="meter-threat" class="meter-cells"></div>
+          </div>
+          <div class="meter-box">
+            <div class="meter-head"><span class="m-dot green"></span>LINK</div>
+            <div id="meter-link" class="meter-cells"></div>
+          </div>
+          <div class="meter-box">
+            <div class="meter-head"><span class="m-dot blue"></span>SIGNAL</div>
+            <div id="meter-signal" class="meter-cells"></div>
+          </div>
+        </div>
       </div>
 
       <div class="sidebar-squad-wrap">
@@ -91,18 +103,6 @@
         <span><kbd>1/2/3/Tab</kbd> 切換</span>
       </div>
     </aside>
-
-    <!-- 右側置中獨立監控螢幕（鎖定緊湊比例 4:3、max-width: 960px，外圍 #050608 包裹） -->
-    <main id="viewport-pane" class="viewport-pane">
-      <div id="monitor-bezel" class="monitor-bezel">
-        <canvas id="game-canvas" aria-label="零號現場處置員戰術監控畫面"></canvas>
-        <!-- 頂部緊湊半透明細條提示（浮於監控螢幕上方中央，不遮蔽中央祭壇與墮天使） -->
-        <div id="tactical-toast" class="tactical-toast floating-toast hidden">
-          <span id="tactical-toast-title" class="toast-title"></span>
-          <span id="tactical-toast-sub" class="toast-sub"></span>
-        </div>
-      </div>
-    </main>
 
     <!-- STATE_STAGE_SELECT：關卡選擇 -->
     <section id="overlay-select" class="overlay">
