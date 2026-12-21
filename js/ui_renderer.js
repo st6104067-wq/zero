@@ -1,0 +1,1529 @@
+// 獨立「通用 UI 與視覺渲染模組（UI & Renderer）」
+// 只負責「畫畫面」與「吃狀態資料顯示」，不包含任何戰鬥或關卡規則邏輯。
+// 嚴格分離：
+//   1. 固定不變的「通用監控終端外框 / 角色外觀與身邊 HUD / 過場與結算排版」
+//   2. 由各關卡模組傳入的「theme + layout 場景渲染插槽」
+
+import { WORLD_WIDTH, WORLD_HEIGHT, ANOMALY_CONFIG } from './config.js';
+import { castVisionPolygon, isVisibleToSquad } from './map.js';
+
+export const DEFAULT_SCENE_THEME = {
+  bgDeep: '#0B0F15',
+  checkerDark: '#121923',
+  checkerLight: '#17202D',
+  checkerSize: 40,
+  wallCore: '#0B121B',
+  wallOuterLine: '#64748B',
+  wallInnerLine: '#CBD5E1',
+  wallGlow: 'rgba(148, 163, 184, 0.35)',
+  warmLightColor: '#F5B731',
+};
+
+// ============================================================
+// 一、純視覺 Canvas 渲染器（TacticalRenderer）
+// ============================================================
+export class TacticalRenderer {
+  constructor() {
+    this.sceneSpec = null;
+    this.mapCanvas = null;
+    this.wallOverlayCanvas = null;
+    this.fogCanvas = null;
+    this.scanlinePattern = null;
+  }
+
+  // 場景渲染插槽：接收關卡傳入的 { theme, layout }，UI 本身不寫死地圖
+  setSceneSpec(spec) {
+    this.sceneSpec = spec;
+    this.mapCanvas = null;
+    this.wallOverlayCanvas = null;
+    this.fogCanvas = null;
+  }
+
+  _ensureCanvases() {
+    if (this.mapCanvas && this.wallOverlayCanvas && this.fogCanvas) return;
+    const spec = this.sceneSpec || { theme: DEFAULT_SCENE_THEME, layout: { walls: [], rooms: [], doorways: [], props: [], warmLights: [] } };
+    const theme = { ...DEFAULT_SCENE_THEME, ...(spec.theme || {}) };
+    const layout = spec.layout || {};
+
+    // 1. 地板、暗灰藍棋盤格、隔間裝飾（紅地毯／長椅／石柱）與暖光光暈
+    const mc = document.createElement('canvas');
+    mc.width = WORLD_WIDTH;
+    mc.height = WORLD_HEIGHT;
+    const mctx = mc.getContext('2d');
+
+    mctx.fillStyle = theme.bgDeep;
+    mctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+    // 暗灰藍棋盤格地板基底
+    const tile = theme.checkerSize || 40;
+    for (let y = 24; y < WORLD_HEIGHT - 24; y += tile) {
+      for (let x = 24; x < WORLD_WIDTH - 24; x += tile) {
+        const even = ((Math.floor(x / tile) + Math.floor(y / tile)) % 2) === 0;
+        mctx.fillStyle = even ? theme.checkerDark : theme.checkerLight;
+        mctx.fillRect(x, y, tile, tile);
+      }
+    }
+
+    // 隔間微暗覆蓋與編號
+    for (const room of layout.rooms || []) {
+      mctx.fillStyle = room.tint || 'rgba(8, 12, 18, 0.25)';
+      mctx.fillRect(room.x, room.y, room.w, room.h);
+      mctx.fillStyle = 'rgba(203, 213, 225, 0.17)';
+      mctx.font = '700 11px "Consolas", "Microsoft JhengHei", monospace';
+      mctx.textAlign = 'left';
+      mctx.fillText(room.label || '', room.x + 14, room.y + 20);
+    }
+
+    // 可替換裝飾物插槽（紅地毯 / 長椅 / 石柱 / 通風口 / 桌 / 木箱）
+    for (const p of layout.props || []) {
+      mctx.save();
+      if (p.kind === 'carpet') {
+        mctx.fillStyle = 'rgba(136, 19, 55, 0.56)';
+        mctx.strokeStyle = 'rgba(212, 168, 72, 0.42)';
+        mctx.lineWidth = 1.6;
+        mctx.fillRect(p.x, p.y, p.w, p.h);
+        mctx.strokeRect(p.x + 4, p.y + 4, p.w - 8, p.h - 8);
+      } else if (p.kind === 'bench') {
+        mctx.fillStyle = 'rgba(71, 52, 34, 0.72)';
+        mctx.strokeStyle = 'rgba(180, 140, 95, 0.45)';
+        mctx.lineWidth = 1.4;
+        mctx.fillRect(p.x, p.y, p.w, p.h);
+        mctx.strokeRect(p.x, p.y, p.w, p.h);
+        mctx.beginPath();
+        mctx.moveTo(p.x + 4, p.y + p.h / 2);
+        mctx.lineTo(p.x + p.w - 4, p.y + p.h / 2);
+        mctx.stroke();
+      } else if (p.kind === 'pillar') {
+        mctx.fillStyle = '#1E293B';
+        mctx.strokeStyle = '#94A3B8';
+        mctx.lineWidth = 1.8;
+        mctx.beginPath();
+        mctx.arc(p.x, p.y, p.r || 14, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.stroke();
+        mctx.strokeStyle = '#CBD5E1';
+        mctx.lineWidth = 1;
+        mctx.beginPath();
+        mctx.arc(p.x, p.y, (p.r || 14) - 5, 0, Math.PI * 2);
+        mctx.stroke();
+      } else if (p.kind === 'vent') {
+        mctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+        mctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        mctx.lineWidth = 1.4;
+        mctx.fillRect(p.x, p.y, p.w, p.h);
+        mctx.strokeRect(p.x, p.y, p.w, p.h);
+        for (let ly = p.y + 6; ly < p.y + p.h - 4; ly += 6) {
+          mctx.beginPath();
+          mctx.moveTo(p.x + 4, ly);
+          mctx.lineTo(p.x + p.w - 4, ly);
+          mctx.stroke();
+        }
+      } else if (p.kind === 'desk') {
+        mctx.fillStyle = 'rgba(30, 41, 59, 0.48)';
+        mctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+        mctx.lineWidth = 1.4;
+        mctx.fillRect(p.x, p.y, p.w, p.h);
+        mctx.strokeRect(p.x, p.y, p.w, p.h);
+      } else if (p.kind === 'crate') {
+        mctx.translate(p.x + p.w / 2, p.y + p.h / 2);
+        mctx.rotate(p.rot || 0);
+        mctx.fillStyle = 'rgba(120, 74, 42, 0.42)';
+        mctx.strokeStyle = 'rgba(217, 155, 82, 0.45)';
+        mctx.lineWidth = 1.6;
+        mctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        mctx.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      } else if (p.kind === 'cross_stele') {
+        mctx.fillStyle = 'rgba(30, 41, 59, 0.88)';
+        mctx.strokeStyle = '#94A3B8';
+        mctx.lineWidth = 1.6;
+        mctx.fillRect(p.x, p.y, p.w, p.h);
+        mctx.strokeRect(p.x, p.y, p.w, p.h);
+        mctx.strokeStyle = '#E2E8F0';
+        mctx.lineWidth = 2.4;
+        const cx = p.x + p.w / 2;
+        const cy = p.y + p.h / 2;
+        mctx.beginPath();
+        mctx.moveTo(cx, p.y + 7);
+        mctx.lineTo(cx, p.y + p.h - 7);
+        mctx.moveTo(p.x + 7, cy - 3);
+        mctx.lineTo(p.x + p.w - 7, cy - 3);
+        mctx.stroke();
+      } else if (p.kind === 'pillar_oct') {
+        const r = p.r || 20;
+        mctx.translate(p.x, p.y);
+        mctx.fillStyle = '#1B2534';
+        mctx.strokeStyle = '#CBD5E1';
+        mctx.lineWidth = 2;
+        mctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const ang = (Math.PI / 4) * i + Math.PI / 8;
+          const px = Math.cos(ang) * r;
+          const py = Math.sin(ang) * r;
+          if (i === 0) mctx.moveTo(px, py);
+          else mctx.lineTo(px, py);
+        }
+        mctx.closePath();
+        mctx.fill();
+        mctx.stroke();
+        mctx.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+        mctx.lineWidth = 1.2;
+        mctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const ang = (Math.PI / 4) * i + Math.PI / 8;
+          const px = Math.cos(ang) * (r - 6);
+          const py = Math.sin(ang) * (r - 6);
+          if (i === 0) mctx.moveTo(px, py);
+          else mctx.lineTo(px, py);
+        }
+        mctx.closePath();
+        mctx.stroke();
+      } else if (p.kind === 'magic_circle') {
+        const r = p.r || 56;
+        mctx.translate(p.x, p.y);
+        mctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+        mctx.lineWidth = 2;
+        mctx.beginPath();
+        mctx.arc(0, 0, r, 0, Math.PI * 2);
+        mctx.stroke();
+        mctx.beginPath();
+        mctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+        mctx.stroke();
+        mctx.setLineDash([5, 5]);
+        mctx.beginPath();
+        mctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
+        mctx.stroke();
+        mctx.setLineDash([]);
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i;
+          mctx.beginPath();
+          mctx.moveTo(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72);
+          mctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          mctx.stroke();
+        }
+      } else if (p.kind === 'chain_line') {
+        mctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+        mctx.lineWidth = 2.6;
+        mctx.setLineDash([6, 4]);
+        mctx.beginPath();
+        mctx.moveTo(p.x1, p.y1);
+        mctx.lineTo(p.x2, p.y2);
+        mctx.stroke();
+        mctx.setLineDash([]);
+      } else if (p.kind === 'candelabra') {
+        mctx.translate(p.x, p.y);
+        mctx.fillStyle = '#B45309';
+        mctx.strokeStyle = '#FDE68A';
+        mctx.lineWidth = 1.2;
+        mctx.beginPath();
+        mctx.arc(0, 0, 7, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.stroke();
+        mctx.fillStyle = '#FEF08A';
+        mctx.beginPath();
+        mctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+        mctx.fill();
+      } else if (p.kind === 'door_arrow') {
+        mctx.fillStyle = 'rgba(245, 183, 49, 0.7)';
+        mctx.font = '800 15px "Consolas", sans-serif';
+        mctx.textAlign = 'center';
+        mctx.textBaseline = 'middle';
+        mctx.fillText(p.dir === 'left' ? '←' : '→', p.x, p.y);
+      }
+      mctx.restore();
+    }
+
+    // 門口虛線（支援水平與垂直側室門洞）
+    for (const door of layout.doorways || []) {
+      mctx.save();
+      mctx.strokeStyle = 'rgba(203, 213, 225, 0.34)';
+      mctx.lineWidth = 2;
+      mctx.setLineDash([7, 7]);
+      mctx.beginPath();
+      if (door.orient === 'v') {
+        mctx.moveTo(door.x, door.y - door.h / 2);
+        mctx.lineTo(door.x, door.y + door.h / 2);
+      } else {
+        mctx.moveTo(door.x - door.w / 2, door.y);
+        mctx.lineTo(door.x + door.w / 2, door.y);
+      }
+      mctx.stroke();
+      mctx.setLineDash([]);
+      mctx.restore();
+    }
+
+    // 入口撤離區標示（吃關卡座標）
+    if (layout.extractionZone) {
+      const ez = layout.extractionZone;
+      mctx.save();
+      mctx.translate(ez.x, ez.y);
+      mctx.strokeStyle = 'rgba(245, 183, 49, 0.55)';
+      mctx.lineWidth = 2;
+      mctx.setLineDash([6, 6]);
+      mctx.beginPath();
+      mctx.arc(0, 0, ez.radius, 0, Math.PI * 2);
+      mctx.stroke();
+      mctx.setLineDash([]);
+      mctx.fillStyle = 'rgba(245, 183, 49, 0.09)';
+      mctx.fill();
+      mctx.fillStyle = 'rgba(253, 224, 71, 0.8)';
+      mctx.font = '800 10px "Consolas", "Microsoft JhengHei", monospace';
+      mctx.textAlign = 'center';
+      mctx.fillText('ENTRY / 撤離', 0, 3);
+      mctx.restore();
+    }
+
+    // 牆角與沿牆柔和暗影（AO）
+    if (theme.enableAO || theme.wallStyle === 'solid') {
+      const aoSize = 28;
+      for (const room of layout.rooms || []) {
+        mctx.save();
+        // 上邊緣
+        let g = mctx.createLinearGradient(0, room.y, 0, room.y + aoSize);
+        g.addColorStop(0, 'rgba(2, 4, 8, 0.62)');
+        g.addColorStop(1, 'rgba(2, 4, 8, 0)');
+        mctx.fillStyle = g;
+        mctx.fillRect(room.x, room.y, room.w, aoSize);
+        // 下邊緣
+        g = mctx.createLinearGradient(0, room.y + room.h, 0, room.y + room.h - aoSize);
+        g.addColorStop(0, 'rgba(2, 4, 8, 0.62)');
+        g.addColorStop(1, 'rgba(2, 4, 8, 0)');
+        mctx.fillStyle = g;
+        mctx.fillRect(room.x, room.y + room.h - aoSize, room.w, aoSize);
+        // 左邊緣
+        g = mctx.createLinearGradient(room.x, 0, room.x + aoSize, 0);
+        g.addColorStop(0, 'rgba(2, 4, 8, 0.62)');
+        g.addColorStop(1, 'rgba(2, 4, 8, 0)');
+        mctx.fillStyle = g;
+        mctx.fillRect(room.x, room.y, aoSize, room.h);
+        // 右邊緣
+        g = mctx.createLinearGradient(room.x + room.w, 0, room.x + room.w - aoSize, 0);
+        g.addColorStop(0, 'rgba(2, 4, 8, 0.62)');
+        g.addColorStop(1, 'rgba(2, 4, 8, 0)');
+        mctx.fillStyle = g;
+        mctx.fillRect(room.x + room.w - aoSize, room.y, aoSize, room.h);
+
+        // 四角加強 AO 暗角
+        const corners = [
+          [room.x, room.y],
+          [room.x + room.w, room.y],
+          [room.x, room.y + room.h],
+          [room.x + room.w, room.y + room.h],
+        ];
+        for (const [cx, cy] of corners) {
+          const cg = mctx.createRadialGradient(cx, cy, 2, cx, cy, 46);
+          cg.addColorStop(0, 'rgba(1, 3, 7, 0.58)');
+          cg.addColorStop(1, 'rgba(1, 3, 7, 0)');
+          mctx.fillStyle = cg;
+          mctx.beginPath();
+          mctx.arc(cx, cy, 46, 0, Math.PI * 2);
+          mctx.fill();
+        }
+        mctx.restore();
+      }
+
+      // 牆體與八角石柱周圍環境遮蔽暗影（AO）
+      mctx.save();
+      mctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      mctx.shadowBlur = 22;
+      mctx.fillStyle = 'rgba(2, 4, 8, 0.45)';
+      for (const w of layout.walls || []) {
+        mctx.fillRect(w.x, w.y, w.w, w.h);
+      }
+      mctx.restore();
+    }
+
+    // 點狀暖色微光光暈（支援 focusedLights 縮小集中、中心高亮、暗處夠暗對比）
+    for (const lt of layout.warmLights || []) {
+      const col = lt.color || theme.warmLightColor;
+      const r = lt.radius || (theme.focusedLights ? 32 : 48);
+      mctx.save();
+      const g = mctx.createRadialGradient(lt.x, lt.y, 0.5, lt.x, lt.y, r);
+      if (theme.focusedLights) {
+        g.addColorStop(0, '#FFF7ED');
+        g.addColorStop(0.16, col + 'CC');
+        g.addColorStop(0.42, col + '44');
+        g.addColorStop(1, col + '00');
+      } else {
+        g.addColorStop(0, col);
+        g.addColorStop(0.24, col + '55');
+        g.addColorStop(1, col + '00');
+      }
+      mctx.fillStyle = g;
+      mctx.beginPath();
+      mctx.arc(lt.x, lt.y, r, 0, Math.PI * 2);
+      mctx.fill();
+
+      mctx.fillStyle = '#FFFBEB';
+      mctx.beginPath();
+      mctx.arc(lt.x, lt.y, theme.focusedLights ? 2.4 : 2.2, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.restore();
+    }
+    this.mapCanvas = mc;
+
+    // 2. 牆體渲染（支援 solid 深灰藍實心厚牆＋內側冷光邊緣高光，或預設雙層藍圖牆）
+    const wc = document.createElement('canvas');
+    wc.width = WORLD_WIDTH;
+    wc.height = WORLD_HEIGHT;
+    const wctx = wc.getContext('2d');
+    if (theme.wallStyle === 'solid') {
+      // 柔和地面陰影增加厚重與立體感
+      wctx.save();
+      wctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      wctx.shadowBlur = 14;
+      wctx.shadowOffsetX = 0;
+      wctx.shadowOffsetY = 5;
+      wctx.fillStyle = theme.wallCore || '#0C121B';
+      for (const w of layout.walls || []) {
+        wctx.fillRect(w.x, w.y, w.w, w.h);
+      }
+      wctx.restore();
+
+      // 實心厚牆頂面微層次填充（略深於地板）
+      for (const w of layout.walls || []) {
+        wctx.fillStyle = theme.wallCore || '#0C121B';
+        wctx.fillRect(w.x, w.y, w.w, w.h);
+        if (w.w > 6 && w.h > 6) {
+          wctx.fillStyle = theme.wallTopFace || '#141E2C';
+          wctx.fillRect(w.x + 2, w.y + 2, w.w - 4, w.h - 4);
+        }
+      }
+
+      // 細緻低對比外輪廓
+      wctx.strokeStyle = theme.wallOuterLine || 'rgba(100, 125, 160, 0.28)';
+      wctx.lineWidth = 1;
+      for (const w of layout.walls || []) {
+        wctx.strokeRect(w.x + 0.5, w.y + 0.5, w.w - 1, w.h - 1);
+      }
+
+      // 內側微弱冷光邊緣高光（可由 theme.wallInnerLine 大幅降低透明度）
+      wctx.strokeStyle = theme.wallInnerLine || 'rgba(148, 184, 224, 0.14)';
+      wctx.lineWidth = 1.0;
+      for (const w of layout.walls || []) {
+        if (w.w > 10 && w.h > 10) {
+          wctx.beginPath();
+          wctx.moveTo(w.x + 3, w.y + w.h - 3);
+          wctx.lineTo(w.x + 3, w.y + 3);
+          wctx.lineTo(w.x + w.w - 3, w.y + 3);
+          wctx.stroke();
+        }
+      }
+    } else {
+      for (const w of layout.walls || []) {
+        wctx.fillStyle = theme.wallCore;
+        wctx.fillRect(w.x, w.y, w.w, w.h);
+      }
+      wctx.shadowColor = theme.wallGlow;
+      wctx.shadowBlur = 10;
+      wctx.strokeStyle = theme.wallOuterLine;
+      wctx.lineWidth = 2;
+      for (const w of layout.walls || []) {
+        wctx.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
+      }
+      wctx.shadowBlur = 2;
+      wctx.strokeStyle = theme.wallInnerLine;
+      wctx.lineWidth = 1.1;
+      for (const w of layout.walls || []) {
+        if (w.w > 6 && w.h > 6) {
+          wctx.strokeRect(w.x + 4, w.y + 4, w.w - 8, w.h - 8);
+        }
+      }
+    }
+    this.wallOverlayCanvas = wc;
+
+    // 3. 真實視野迷霧畫布
+    const fc = document.createElement('canvas');
+    fc.width = WORLD_WIDTH;
+    fc.height = WORLD_HEIGHT;
+    this.fogCanvas = fc;
+  }
+
+  _ensureScanlinePattern(ctx) {
+    if (this.scanlinePattern) return this.scanlinePattern;
+    const t = document.createElement('canvas');
+    t.width = 4;
+    t.height = 4;
+    const tctx = t.getContext('2d');
+    tctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+    tctx.fillRect(0, 0, 4, 1);
+    this.scanlinePattern = ctx.createPattern(t, 'repeat');
+    return this.scanlinePattern;
+  }
+
+  _renderFogMask(squad) {
+    const fctx = this.fogCanvas.getContext('2d');
+    const fogAlpha = this.sceneSpec?.theme?.fogAlpha ?? 0.72;
+    fctx.globalCompositeOperation = 'source-over';
+    fctx.clearRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    fctx.fillStyle = `rgba(3, 6, 11, ${fogAlpha})`;
+    fctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+    fctx.globalCompositeOperation = 'destination-out';
+    for (const op of squad.operatives) {
+      if (op.status !== 'alive') continue;
+      const cone = castVisionPolygon(op.x, op.y, op.aimAngle, op.fovHalf, op.fovRange, 28);
+      fctx.fillStyle = 'rgba(255, 255, 255, 1)';
+      fctx.beginPath();
+      cone.forEach((pt, i) => (i === 0 ? fctx.moveTo(pt.x, pt.y) : fctx.lineTo(pt.x, pt.y)));
+      fctx.closePath();
+      fctx.fill();
+
+      const near = castVisionPolygon(op.x, op.y, 0, Math.PI, 82, 26);
+      fctx.beginPath();
+      near.forEach((pt, i) => (i === 0 ? fctx.moveTo(pt.x, pt.y) : fctx.lineTo(pt.x, pt.y)));
+      fctx.closePath();
+      fctx.fill();
+    }
+    fctx.globalCompositeOperation = 'source-over';
+  }
+
+  render(ctx, view, state) {
+    const { squad, enemyMgr, effects, input, time, flow, stage, camera } = state;
+    this._ensureCanvases();
+
+    ctx.save();
+    ctx.fillStyle = '#06090E';
+    ctx.fillRect(0, 0, view.cssW, view.cssH);
+
+    // 進入終端基準座標系 [0..WORLD_WIDTH, 0..WORLD_HEIGHT]
+    ctx.translate(view.offsetX, view.offsetY);
+    ctx.scale(view.scale, view.scale);
+
+    // 世界鏡頭轉換層（含視口裁切，避免放大後溢出黃框外）
+    const fxShake = effects.getShakeOffset();
+    const camShake = camera ? camera.getShakeOffset() : { x: 0, y: 0 };
+    const shakeX = fxShake.x + camShake.x;
+    const shakeY = fxShake.y + camShake.y;
+    const camX = camera ? camera.x : WORLD_WIDTH / 2;
+    const camY = camera ? camera.y : WORLD_HEIGHT / 2;
+    const camZoom = camera ? camera.zoom : 1.0;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.clip();
+    ctx.translate(WORLD_WIDTH / 2 + shakeX, WORLD_HEIGHT / 2 + shakeY);
+    ctx.scale(camZoom, camZoom);
+    ctx.translate(-camX, -camY);
+
+    // 1. 關卡場景層
+    ctx.drawImage(this.mapCanvas, 0, 0);
+
+    // 2. 地表裂痕（近戰重擊回饋）
+    this._drawGroundCracks(ctx, effects.groundCracks);
+
+    // 3. 半透明橘黃色視野光錐
+    this._drawVisionCones(ctx, squad);
+
+    // 4. 死亡小怪灰標
+    for (const dm of effects.deadMinions) {
+      if (!isVisibleToSquad(dm.x, dm.y, squad, 86)) continue;
+      this._drawDeadMinion(ctx, dm);
+    }
+
+    // 5. 視野迷霧 + 雙層冷灰藍牆壁
+    this._renderFogMask(squad);
+    ctx.drawImage(this.fogCanvas, 0, 0);
+    ctx.drawImage(this.wallOverlayCanvas, 0, 0);
+
+    // 6. 技能、撤離區進度環、陣亡紅色 ✕ 標記
+    this._drawFlashCones(ctx, effects.flashCones);
+    this._drawBarriers(ctx, effects.barriers, time);
+    this._drawPounceTelegraphs(ctx, enemyMgr.targets, squad);
+    if (flow) {
+      const ez = this.sceneSpec?.layout?.extractionZone;
+      if (ez) this._drawExtractZoneState(ctx, flow, squad, ez, time);
+      this._drawFallenMarkers(ctx, flow.fallenTeam1Markers);
+    }
+
+    // 7. 擴散波與殘影
+    this._drawRadarPings(ctx, effects.radarPings);
+    this._drawAfterimages(ctx, effects.afterimages);
+
+    // 8. 存活紅小怪（僅視線內顯示）
+    for (const m of enemyMgr.minions) {
+      if (m.dead) continue;
+      if (!isVisibleToSquad(m.x, m.y, squad, 86)) continue;
+      this._drawMinion(ctx, m);
+    }
+
+    // 9. 核心異常體／未知目標（僅視線內顯示；關卡自繪 Boss 交由 drawStageEntities）
+    for (const target of enemyMgr.targets) {
+      if (target.cleared || target.dead || target.captured || target.isFallenAngel) continue;
+      if (!isVisibleToSquad(target.x, target.y, squad, 86)) continue;
+      this._drawTargetMarker(ctx, target, enemyMgr, time);
+    }
+
+    // 9.5 關卡專屬實體渲染插槽（如：三座祭壇、結界門、墮天使）
+    stage?.drawStageEntities?.(ctx, time, flow, squad, enemyMgr);
+
+    // 10. 幹員圓環＋身邊緊貼 HUD（代號、彈藥、極細理智條）
+    for (const op of squad.operatives) {
+      if (op.status === 'evacuated' || op.status === 'extracted') continue;
+      this._drawOperativeMarker(ctx, op, op === squad.active, time, enemyMgr);
+    }
+
+    // 11. 活捉鎖定光束
+    const jiaozi = squad.getJiaozi();
+    const boss = enemyMgr.boss;
+    if (jiaozi && jiaozi.isCapturing && boss) {
+      this._drawCaptureBeam(ctx, jiaozi, boss, time);
+    }
+
+    // 12. 亮黃細彈道線、槍口閃光、子彈、近戰弧光、碎石煙塵、粒子
+    this._drawTracers(ctx, effects.tracerLines);
+    this._drawMuzzleFlashes(ctx, effects.muzzleFlashes);
+    this._drawProjectiles(ctx, effects.projectiles);
+    this._drawMeleeSlashes(ctx, effects.meleeSlashes);
+    this._drawDustPuffs(ctx, effects.dustPuffs);
+    this._drawBreachDebris(ctx, effects.breachDebris);
+    this._drawParticles(ctx, effects.particles);
+
+    // 13. 浮字、無線電短訊（階段提示改交由上方邊緣半透明細條 DOM toast 顯示，不遮蔽密室與祭壇）
+    this._drawFloatingLabels(ctx, effects.floatingLabels);
+    this._drawRadioTags(ctx, effects.speechBubbles);
+
+    if (state.mode === 'playing') {
+      this._drawCrosshair(ctx, input.mouseX, input.mouseY, squad.active);
+    }
+
+    // 結束世界鏡頭轉換層與裁切，回到固定終端外框座標
+    ctx.restore();
+
+    // 13.5 關卡專屬螢幕覆蓋效果插槽（固定貼合螢幕邊緣，如：直視理智暴跌警戒波紋）
+    stage?.drawStageOverlay?.(ctx, time, flow, squad, enemyMgr);
+
+    // 14. 通用監控終端掃描線、暗角與四角黃橘色錄影框線（固定不跟隨鏡頭）
+    this._drawTerminalFrame(ctx);
+    ctx.restore();
+  }
+
+  _drawVisionCones(ctx, squad) {
+    for (const op of squad.operatives) {
+      if (op.status !== 'alive') continue;
+      const poly = castVisionPolygon(op.x, op.y, op.aimAngle, op.fovHalf, op.fovRange, 26);
+      ctx.save();
+      ctx.beginPath();
+      poly.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+      ctx.closePath();
+      const grad = ctx.createRadialGradient(op.x, op.y, 10, op.x, op.y, op.fovRange);
+      // 固定風格：半透明橘黃色視野光錐
+      grad.addColorStop(0, op === squad.active ? 'rgba(245, 183, 49, 0.28)' : 'rgba(245, 183, 49, 0.14)');
+      grad.addColorStop(0.65, op === squad.active ? 'rgba(245, 183, 49, 0.11)' : 'rgba(245, 183, 49, 0.05)');
+      grad.addColorStop(1, 'rgba(245, 183, 49, 0)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawOperativeMarker(ctx, op, isActive, time, enemyMgr) {
+    ctx.save();
+    ctx.translate(op.x, op.y);
+
+    const isBuffer = op.status === 'downed_buffer';
+    const isKia = op.status === 'kia';
+    const color = isKia ? '#EF4444' : isBuffer ? '#F5B731' : op.color;
+    const r = isActive && op.status === 'alive' ? 13.5 : 12;
+
+    if (isKia) {
+      // 陣亡原地保留紅色 ✕ 標記
+      ctx.strokeStyle = '#EF4444';
+      ctx.shadowColor = '#EF4444';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-9, -9);
+      ctx.lineTo(9, 9);
+      ctx.moveTo(9, -9);
+      ctx.lineTo(-9, 9);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      this._drawCallsignBadge(ctx, `${op.name} KIA`, -24, '#EF4444', '#FCA5A5');
+      ctx.restore();
+      return;
+    }
+
+    if (op.invulnTimer > 0 && Math.floor(time * 16) % 2 === 0) ctx.globalAlpha = 0.65;
+
+    if (isActive && op.status === 'alive') {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.52;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 5]);
+      ctx.rotate(time * 0.7);
+      ctx.beginPath();
+      ctx.arc(0, 0, 19.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 盤石弧形防暴盾
+    if (op.id === 'panshi' && op.status === 'alive') {
+      ctx.save();
+      ctx.rotate(op.aimAngle);
+      ctx.strokeStyle = op.bashVisualTimer > 0 ? '#FFFFFF' : '#7DD3FC';
+      ctx.shadowColor = op.color;
+      ctx.shadowBlur = op.bashVisualTimer > 0 ? 12 : 6;
+      ctx.lineWidth = op.bashVisualTimer > 0 ? 4.8 : 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, op.bashVisualTimer > 0 ? 26 : 18, -0.82, 0.82);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 外伸細短指向線
+    ctx.save();
+    ctx.rotate(op.aimAngle);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(r + 1.5, 0);
+    ctx.lineTo(r + 10, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // 戰術圓環＋方向箭頭
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 13, 20, 0.9)';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = isActive ? 10 : 6;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = isActive ? 2.4 : 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    if (isBuffer) {
+      ctx.fillStyle = '#FDE047';
+      ctx.font = '800 8.5px "Consolas", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(op.downBufferTimer.toFixed(0), 0, 0.5);
+    } else {
+      ctx.save();
+      ctx.rotate(op.aimAngle);
+      ctx.fillStyle = op.hurtTimer > 0 ? '#FFFFFF' : color;
+      ctx.beginPath();
+      ctx.moveTo(7.2, 0);
+      ctx.lineTo(-4.6, -4.6);
+      ctx.lineTo(-2.2, 0);
+      ctx.lineTo(-4.6, 4.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 圓環旁緊貼 HUD：簡潔代號＋極細理智條（彈藥固定顯示於底部隊員卡，場上僅於非預設狀態顯示提示）
+    const tagText = isBuffer ? `待援 ${op.downBufferTimer.toFixed(1)}s` : op.name;
+    this._drawCallsignBadge(ctx, tagText, -r - 11, color, isActive ? '#FFFFFF' : '#E2E8F0');
+
+    // 極細理智條（數值降低時變色告警：綠→琥珀→紅）
+    const sanity = Math.max(0, Math.min(100, op.sanity ?? 100));
+    const sanColor = sanity > 65 ? '#22C55E' : sanity > 35 ? '#F5B731' : '#EF4444';
+    const sw = 24;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(-sw / 2, r + 3.5, sw, 2.4);
+    ctx.fillStyle = sanColor;
+    ctx.fillRect(-sw / 2, r + 3.5, sw * (sanity / 100), 2.4);
+
+    // 場上僅顯示「非預設緊急狀態」的精簡提示（避免 30/30 在窄走廊重疊打架）
+    let statusCue = '';
+    let cueColor = '#CBD5E1';
+    if (op.maxAmmo && op.reloadTimer > 0) {
+      statusCue = '換彈中';
+      cueColor = '#FDE047';
+    } else if (op.id === 'jiaozi' && op.attackCd > 0.05) {
+      statusCue = `${op.attackCd.toFixed(1)}s`;
+      cueColor = '#FCA5A5';
+    } else if (op.id === 'panshi' && op.skillCd > 0.05) {
+      statusCue = `${op.skillCd.toFixed(1)}s`;
+      cueColor = '#7DD3FC';
+    }
+    if (statusCue) {
+      ctx.font = '700 8.5px "Consolas", "Microsoft JhengHei", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = cueColor;
+      ctx.fillText(statusCue, 0, r + 15);
+    }
+
+    if (op.id === 'jiaozi' && op.status === 'alive' && !op.isCapturing && enemyMgr.canCapture(enemyMgr.boss)) {
+      if (Math.hypot(enemyMgr.boss.x - op.x, enemyMgr.boss.y - op.y) <= op.captureRange + enemyMgr.boss.radius) {
+        ctx.fillStyle = '#FEF08A';
+        ctx.font = '800 9.5px "Microsoft JhengHei", monospace';
+        ctx.fillText('[E 收容]', 0, r + 26);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  _drawFallenMarkers(ctx, markers) {
+    if (!markers || markers.length === 0) return;
+    for (const m of markers) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.strokeStyle = '#EF4444';
+      ctx.shadowColor = '#EF4444';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-8, -8);
+      ctx.lineTo(8, 8);
+      ctx.moveTo(8, -8);
+      ctx.lineTo(-8, 8);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      this._drawCallsignBadge(ctx, `${m.name} KIA`, -22, '#EF4444', '#FCA5A5');
+      ctx.restore();
+    }
+  }
+
+  _drawCallsignBadge(ctx, text, yOffset, borderColor, textColor) {
+    ctx.save();
+    ctx.font = '800 8.5px "Microsoft JhengHei", monospace';
+    const w = ctx.measureText(text).width + 6;
+    const h = 12;
+    ctx.fillStyle = 'rgba(8, 12, 18, 0.88)';
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, yOffset - h / 2, w, h, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, yOffset + 0.5);
+    ctx.restore();
+  }
+
+  _drawMinion(ctx, m) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.fillStyle = m.hurtFlash > 0 ? 'rgba(255,255,255,0.4)' : 'rgba(60, 10, 10, 0.9)';
+    ctx.strokeStyle = '#EF4444';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.rotate(m.aimAngle);
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-5, -5);
+    ctx.lineTo(-5, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawDeadMinion(ctx, dm) {
+    ctx.save();
+    ctx.translate(dm.x, dm.y);
+    ctx.fillStyle = 'rgba(31, 41, 55, 0.72)';
+    ctx.strokeStyle = '#6B7280';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, dm.radius * 0.88, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#9CA3AF';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-5, -5);
+    ctx.lineTo(5, 5);
+    ctx.moveTo(5, -5);
+    ctx.lineTo(-5, 5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawTargetMarker(ctx, t, enemyMgr, time) {
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    if (!t.exposed) {
+      const r = t.radius * 0.88;
+      ctx.fillStyle = 'rgba(20, 26, 36, 0.88)';
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#CBD5E1';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      this._drawCallsignBadge(ctx, '未知目標', -r - 16, '#94A3B8', '#CBD5E1');
+      ctx.restore();
+      return;
+    }
+
+    const r = t.radius;
+    const isWeak = enemyMgr.canCapture(t);
+    const color = isWeak ? (Math.sin(time * 12) > 0 ? '#F5B731' : '#EF4444') : enemyMgr.berserk ? '#FF2A5F' : '#F43F5E';
+
+    ctx.save();
+    ctx.rotate(t.aimAngle);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(r + 2, 0);
+    ctx.lineTo(r + 16, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = t.hurtFlash > 0 ? 'rgba(255,255,255,0.35)' : 'rgba(54, 8, 18, 0.9)';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = enemyMgr.berserk ? 22 : 14;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(t.aimAngle);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(13, 0);
+    ctx.lineTo(-8, -8);
+    ctx.lineTo(-3.5, 0);
+    ctx.lineTo(-8, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    const badge = isWeak ? '可收容！3號位按E' : enemyMgr.berserk ? '極度狂暴' : t.stunTimer > 0 ? '眩暈中' : '異常體';
+    this._drawCallsignBadge(ctx, badge, -r - 20, color, isWeak ? '#FEF08A' : '#FDA4AF');
+    ctx.restore();
+  }
+
+  _drawExtractZoneState(ctx, flow, squad, ez, time) {
+    if (flow.state !== 'STATE_RECON' || !flow.hasContactedAnomaly) return;
+    const progress = Math.min(1, flow.extractHoldTimer / 1.0);
+    const inZone = squad.hasAliveInZone(ez);
+    ctx.save();
+    ctx.translate(ez.x, ez.y);
+    ctx.strokeStyle = inZone ? '#22C55E' : '#FACC15';
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.65 + Math.sin(time * 8) * 0.25;
+    ctx.beginPath();
+    ctx.arc(0, 0, ez.radius + 5, 0, Math.PI * 2);
+    ctx.stroke();
+    if (progress > 0) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, ez.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+      ctx.stroke();
+    }
+    // 撤離提示移至撤離圈下方並加上深色半透明底膠囊，避免壓到向北推進的隊員
+    const ezText = inZone ? `撤離中 ${Math.max(0, 1 - flow.extractHoldTimer).toFixed(1)}s / 按 F` : '退回撤離區';
+    ctx.globalAlpha = 0.96;
+    this._drawCallsignBadge(ctx, ezText, ez.radius + 14, inZone ? '#22C55E' : '#F5B731', inZone ? '#86EFAC' : '#FEF08A');
+    ctx.restore();
+  }
+
+  _drawGroundCracks(ctx, cracks) {
+    for (const cr of cracks) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, cr.life / 2.5) * 0.72;
+      ctx.translate(cr.x, cr.y);
+      ctx.strokeStyle = '#0B0F15';
+      ctx.lineWidth = 3;
+      for (const ln of cr.lines) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(ln.midX, ln.midY);
+        ctx.lineTo(ln.endX, ln.endY);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
+      ctx.lineWidth = 1;
+      for (const ln of cr.lines) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(ln.midX, ln.midY);
+        ctx.lineTo(ln.endX, ln.endY);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawDustPuffs(ctx, puffs) {
+    for (const d of puffs) {
+      ctx.save();
+      ctx.globalAlpha = (d.life / d.maxLife) * 0.42;
+      ctx.fillStyle = '#CBD5E1';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawTracers(ctx, tracers) {
+    for (const tr of tracers) {
+      ctx.save();
+      ctx.globalAlpha = tr.life / tr.maxLife;
+      ctx.strokeStyle = tr.color;
+      ctx.shadowColor = '#FACC15';
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(tr.x1, tr.y1);
+      ctx.lineTo(tr.x2, tr.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawMuzzleFlashes(ctx, flashes) {
+    for (const mf of flashes) {
+      ctx.save();
+      ctx.globalAlpha = mf.life / mf.maxLife;
+      ctx.translate(mf.x, mf.y);
+      ctx.rotate(mf.angle);
+      ctx.fillStyle = '#FEF9C3';
+      ctx.shadowColor = '#FACC15';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-2, -6);
+      ctx.lineTo(2, 0);
+      ctx.lineTo(-2, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawCaptureBeam(ctx, jiaozi, boss, time) {
+    const frac = Math.min(1, jiaozi.captureTimer / jiaozi.captureDuration);
+    ctx.save();
+    ctx.strokeStyle = '#EF4444';
+    ctx.lineWidth = 3 + Math.sin(time * 20);
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(jiaozi.x, jiaozi.y);
+    ctx.lineTo(boss.x, boss.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, boss.radius + 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawPounceTelegraphs(ctx, targets, squad) {
+    for (const t of targets) {
+      if (t.cleared || !t.exposed || t.state !== 'telegraph') continue;
+      if (!isVisibleToSquad(t.x, t.y, squad, 90)) continue;
+      const progress = 1 - Math.max(0, t.stateTimer / ANOMALY_CONFIG.pounceTelegraph);
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(Math.atan2(t.pounceDy, t.pounceDx));
+      ctx.fillStyle = `rgba(244, 63, 94, ${0.14 + progress * 0.22})`;
+      ctx.fillRect(0, -14, 240, 28);
+      ctx.strokeStyle = '#F43F5E';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(240 * progress, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawFlashCones(ctx, cones) {
+    for (const fc of cones) {
+      ctx.save();
+      ctx.globalAlpha = fc.life / fc.maxLife;
+      ctx.translate(fc.x, fc.y);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, fc.range, fc.angle - fc.halfFov, fc.angle + fc.halfFov);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawBarriers(ctx, barriers, time) {
+    for (const b of barriers) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, b.life);
+      ctx.strokeStyle = '#EF4444';
+      ctx.shadowColor = '#EF4444';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.strokeStyle = '#FEE2E2';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -time * 36;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
+  _drawMeleeSlashes(ctx, list) {
+    for (const s of list) {
+      ctx.save();
+      ctx.globalAlpha = s.life / s.maxLife;
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, -0.95, 0.95);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawRadarPings(ctx, pings) {
+    for (const rp of pings) {
+      ctx.save();
+      ctx.globalAlpha = (rp.life / rp.maxLife) * 0.85;
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawAfterimages(ctx, afterimages) {
+    for (const a of afterimages) {
+      ctx.save();
+      ctx.globalAlpha = (a.life / a.maxLife) * 0.35;
+      ctx.strokeStyle = a.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, 17, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawProjectiles(ctx, projectiles) {
+    for (const p of projectiles) {
+      ctx.save();
+      ctx.fillStyle = '#FEF08A';
+      ctx.shadowColor = '#FACC15';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawBreachDebris(ctx, list) {
+    for (const d of list) {
+      ctx.save();
+      ctx.globalAlpha = d.life / d.maxLife;
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot);
+      ctx.fillStyle = d.color;
+      ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
+      ctx.restore();
+    }
+  }
+
+  _drawParticles(ctx, particles) {
+    for (const pt of particles) {
+      ctx.save();
+      ctx.globalAlpha = pt.life / pt.maxLife;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawFloatingLabels(ctx, labels) {
+    for (const fl of labels) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, fl.life / 0.25);
+      ctx.font = '800 12.5px "Microsoft JhengHei", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fillText(fl.text, fl.x + 1, fl.y + 1);
+      ctx.fillStyle = fl.color;
+      ctx.fillText(fl.text, fl.x, fl.y);
+      ctx.restore();
+    }
+  }
+
+  _drawRadioTags(ctx, bubbles) {
+    for (const b of bubbles) {
+      if (!b.owner) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, b.life / 0.3) * 0.92;
+      ctx.font = '700 11px "Microsoft JhengHei", monospace';
+      const w = ctx.measureText(b.text).width + 14;
+      const cx = Math.max(w / 2 + 34, Math.min(WORLD_WIDTH - w / 2 - 34, b.owner.x));
+      const by = b.owner.y - 54;
+      ctx.fillStyle = 'rgba(8, 12, 18, 0.86)';
+      ctx.strokeStyle = 'rgba(245, 183, 49, 0.52)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(cx - w / 2, by - 20, w, 20, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#F1F5F9';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.text, cx, by - 9.5);
+      ctx.restore();
+    }
+  }
+
+  _drawBanner(ctx, banner) {
+    const progress = 1 - banner.timer / banner.maxTimer;
+    let alpha = 1;
+    if (progress < 0.14) alpha = progress / 0.14;
+    else if (progress > 0.78) alpha = (1 - progress) / 0.22;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+    ctx.translate(WORLD_WIDTH / 2, 152);
+    ctx.fillStyle = 'rgba(8, 12, 18, 0.88)';
+    ctx.strokeStyle = banner.text.includes('狂暴') ? '#EF4444' : 'rgba(245, 183, 49, 0.78)';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(-275, -28, 550, 56);
+    ctx.strokeRect(-275, -28, 550, 56);
+    ctx.fillStyle = banner.text.includes('狂暴') ? '#FCA5A5' : '#F8FAFC';
+    ctx.font = '800 18px "Microsoft JhengHei", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(banner.text, 0, banner.subtext ? -7 : 0);
+    if (banner.subtext) {
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '700 11.5px "Microsoft JhengHei", monospace';
+      ctx.fillText(banner.subtext, 0, 14);
+    }
+    ctx.restore();
+  }
+
+  // 通用監控終端外框：掃描線、暗角與四角黃橘色錄影框線 ┌ ┐ └ ┘
+  _drawTerminalFrame(ctx) {
+    ctx.save();
+    ctx.fillStyle = this._ensureScanlinePattern(ctx);
+    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+    const vig = ctx.createRadialGradient(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_HEIGHT * 0.36, WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH * 0.62);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(2,5,10,0.46)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+    ctx.strokeStyle = 'rgba(245, 183, 49, 0.25)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(10, 10, WORLD_WIDTH - 20, WORLD_HEIGHT - 20);
+
+    const pad = 16;
+    const len = 36;
+    ctx.strokeStyle = 'rgba(245, 183, 49, 0.92)';
+    ctx.lineWidth = 2.8;
+    const corners = [
+      [pad, pad, 1, 1],
+      [WORLD_WIDTH - pad, pad, -1, 1],
+      [pad, WORLD_HEIGHT - pad, 1, -1],
+      [WORLD_WIDTH - pad, WORLD_HEIGHT - pad, -1, -1],
+    ];
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * len, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + dy * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawCrosshair(ctx, mx, my, activeOp) {
+    const color = activeOp ? activeOp.color : '#F5B731';
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.moveTo(-15, 0);
+    ctx.lineTo(-5, 0);
+    ctx.moveTo(5, 0);
+    ctx.lineTo(15, 0);
+    ctx.moveTo(0, -15);
+    ctx.lineTo(0, -5);
+    ctx.moveTo(0, 5);
+    ctx.lineTo(0, 15);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ============================================================
+// 二、純資料驅動 DOM 終端介面控制器（TacticalTerminalUI）
+// ============================================================
+export class TacticalTerminalUI {
+  constructor(handlers = {}) {
+    this.handlers = handlers;
+
+    this.overlaySelect = document.getElementById('overlay-select');
+    this.stageListEl = document.getElementById('stage-list');
+    this.overlayBriefing = document.getElementById('overlay-briefing');
+    this.briefingTitleEl = document.getElementById('briefing-title');
+    this.briefingAnomalyEl = document.getElementById('briefing-anomaly');
+    this.briefingNotesEl = document.getElementById('briefing-notes');
+    this.briefingLoadoutEl = document.getElementById('briefing-loadout');
+    this.btnConfirmBriefing = document.getElementById('btn-confirm-briefing');
+
+    this.stampOverlay = document.getElementById('stamp-overlay');
+    this.stampBox = document.getElementById('stamp-box');
+    this.stampMain = document.getElementById('stamp-main');
+    this.stampSub = document.getElementById('stamp-sub');
+
+    this.overlayReport = document.getElementById('overlay-report');
+    this.reportGradeEl = document.getElementById('report-grade');
+    this.reportOutcomeEl = document.getElementById('report-outcome');
+    this.reportNoteEl = document.getElementById('report-note');
+    this.reportStatsEl = document.getElementById('report-stats');
+    this.castTableBodyEl = document.getElementById('cast-table-body');
+    this.btnReplayReport = document.getElementById('btn-replay-report');
+    this.btnSelectReport = document.getElementById('btn-select-report');
+
+    this.hudTop = document.getElementById('hud-top');
+    this.hudBottom = document.getElementById('hud-bottom');
+    this.missionTitleEl = document.getElementById('mission-title');
+    this.missionCodeEl = document.getElementById('mission-code');
+    this.progressSlotEl = document.getElementById('progress-slot');
+    this.progressLabelEl = document.getElementById('progress-label');
+    this.progressStepsEl = document.getElementById('progress-steps');
+    this.progressFillEl = document.getElementById('progress-fill');
+    this.toastEl = document.getElementById('tactical-toast');
+    this.toastTitleEl = document.getElementById('tactical-toast-title');
+    this.toastSubEl = document.getElementById('tactical-toast-sub');
+
+    this.meterCells = {};
+    this._initStatusLights();
+    this._bindEvents();
+  }
+
+  _initStatusLights() {
+    for (const key of ['squad', 'threat', 'link', 'signal']) {
+      const el = document.getElementById(`meter-${key}`);
+      if (!el) continue;
+      el.innerHTML = '';
+      const cells = [];
+      for (let i = 0; i < 6; i++) {
+        const d = document.createElement('div');
+        d.className = 'meter-cell';
+        el.appendChild(d);
+        cells.push(d);
+      }
+      this.meterCells[key] = cells;
+    }
+  }
+
+  setStatusLights({ squad = 6, threat = 0, link = 6, signal = 6 }) {
+    const map = [
+      ['squad', squad, 'on-amber'],
+      ['threat', threat, 'on-red'],
+      ['link', link, 'on-green'],
+      ['signal', signal, 'on-blue'],
+    ];
+    for (const [key, count, cls] of map) {
+      const cells = this.meterCells[key] || [];
+      for (let i = 0; i < cells.length; i++) {
+        cells[i].className = i < count ? `meter-cell ${cls}` : 'meter-cell';
+      }
+    }
+  }
+
+  setMissionHeader({ code = 'FILE-00', title = '現場處置任務' }) {
+    if (this.missionCodeEl) this.missionCodeEl.textContent = code;
+    if (this.missionTitleEl) this.missionTitleEl.textContent = title;
+  }
+
+  updateProgressSlot(slotData) {
+    if (!this.progressSlotEl) return;
+    if (!slotData || slotData.hidden) {
+      this.progressSlotEl.classList.add('hidden');
+      return;
+    }
+    this.progressSlotEl.classList.remove('hidden');
+    if (this.progressLabelEl) this.progressLabelEl.textContent = slotData.label || '';
+    if (this.progressStepsEl) this.progressStepsEl.textContent = slotData.steps || 'I / II / III';
+    if (this.progressFillEl) {
+      this.progressFillEl.style.width = `${Math.max(0, Math.min(100, slotData.percent || 0))}%`;
+    }
+  }
+
+  // 上方邊緣半透明緊湊細條提示（取代大型中央黑框橫幅，保留中央祭壇與墮天使完整視線）
+  updateToast(banner) {
+    if (!this.toastEl) return;
+    if (!banner || !banner.text) {
+      this.toastEl.classList.add('hidden');
+      return;
+    }
+    const progress = 1 - banner.timer / Math.max(0.01, banner.maxTimer);
+    let alpha = 1;
+    if (progress < 0.1) alpha = progress / 0.1;
+    else if (progress > 0.82) alpha = (1 - progress) / 0.18;
+
+    this.toastEl.classList.remove('hidden');
+    this.toastEl.style.opacity = `${Math.max(0, Math.min(1, alpha)).toFixed(2)}`;
+    this.toastEl.classList.toggle('is-danger', /狂暴|充能|驚醒/.test(banner.text));
+    if (this.toastTitleEl) this.toastTitleEl.textContent = banner.text;
+    if (this.toastSubEl) {
+      this.toastSubEl.textContent = banner.subtext || '';
+      this.toastSubEl.classList.toggle('hidden', !banner.subtext);
+    }
+  }
+
+  _bindEvents() {
+    this.btnConfirmBriefing?.addEventListener('click', () => this.handlers.onConfirmBriefing?.());
+    this.btnReplayReport?.addEventListener('click', () => this.handlers.onRestartStage?.());
+    this.btnSelectReport?.addEventListener('click', () => this.handlers.onReturnStageSelect?.());
+  }
+
+  renderStageList(stages) {
+    if (!this.stageListEl) return;
+    this.stageListEl.innerHTML = '';
+    for (const st of stages) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'stage-card';
+      card.innerHTML = `
+        <div class="stage-code">${st.code}</div>
+        <div class="stage-name">${st.name}</div>
+        <div class="stage-desc">${st.desc}</div>
+        <div class="stage-cta">部署進入 →</div>
+      `;
+      card.addEventListener('click', () => this.handlers.onSelectStage?.(st.factory));
+      this.stageListEl.appendChild(card);
+    }
+  }
+
+  syncState(state) {
+    this.overlaySelect?.classList.toggle('hidden', state !== 'STATE_STAGE_SELECT');
+    this.overlayBriefing?.classList.toggle('hidden', state !== 'STATE_BRIEFING');
+    this.overlayReport?.classList.toggle('hidden', state !== 'STATE_RESULT');
+
+    const showHud = state === 'STATE_RECON' || state === 'STATE_DISPOSAL';
+    this.hudTop?.classList.toggle('hidden', !showHud);
+    this.hudBottom?.classList.toggle('hidden', !showHud);
+  }
+
+  showStamp({ text, theme = 'orange', subtext = '' }) {
+    if (!this.stampOverlay || !this.stampBox) return;
+    this.stampMain.textContent = text;
+    this.stampSub.textContent = subtext;
+    this.stampBox.className = `stamp-box stamp-${theme}`;
+    this.stampOverlay.classList.remove('hidden');
+    void this.stampBox.offsetWidth;
+    this.stampBox.classList.add('stamp-animate');
+  }
+
+  hideStamp() {
+    this.stampOverlay?.classList.add('hidden');
+  }
+
+  showBriefing(data) {
+    if (!data) return;
+    this.briefingTitleEl.textContent = data.title || 'REVIEW // 一隊情報復盤';
+    this.briefingAnomalyEl.textContent = data.anomalyName || '核心異常體';
+
+    this.briefingNotesEl.innerHTML = (data.notes || [])
+      .map(
+        (n) => `
+        <div class="brief-note-row">
+          <span class="note-code">${n.code}</span>
+          <span class="note-text">${n.text}</span>
+        </div>`
+      )
+      .join('');
+
+    this.briefingLoadoutEl.innerHTML = (data.loadout || [])
+      .map(
+        (ld) => `
+        <div class="loadout-card ${ld.rejected ? 'is-rejected' : ''}" style="border-top-color:${ld.color}">
+          ${ld.reviewLabel ? `<span class="ethics-review-tag">${ld.reviewLabel}</span>` : ''}
+          ${ld.rejected ? `<span class="rejected-stamp">${ld.rejectedText || '駁回'}</span>` : ''}
+          ${ld.approved ? `<span class="approved-stamp">核准</span>` : ''}
+          <div class="loadout-head">
+            <span class="loadout-slot" style="border-color:${ld.color}">${ld.slot}</span>
+            <span class="loadout-name">${ld.name}</span>
+          </div>
+          <div class="loadout-gear">${ld.gear}</div>
+        </div>`
+      )
+      .join('');
+  }
+
+  showResult(payload, formatTime) {
+    if (!payload) return;
+    this.reportGradeEl.textContent = payload.grade || 'C';
+    this.reportOutcomeEl.textContent = payload.label || '結算完成';
+    this.reportNoteEl.textContent = payload.note || '';
+
+    const totalKia = payload.totalKia ?? (payload.p1Kia + payload.p2Kia);
+    this.reportStatsEl.innerHTML = `
+      <div class="stat-box"><div class="stat-label">處置結果</div><div class="stat-value">${payload.won ? '收容／處置完成' : '任務失敗'}</div></div>
+      <div class="stat-box"><div class="stat-label">任務總耗時</div><div class="stat-value">${formatTime(payload.elapsedTime)}</div></div>
+      <div class="stat-box"><div class="stat-label">一隊／二隊累計減員</div><div class="stat-value">共 ${totalKia} 人（${payload.p1Kia} / ${payload.p2Kia}）</div></div>
+      <div class="stat-box"><div class="stat-label">分隊陣亡明細</div><div class="stat-value">一隊 ${payload.p1Kia}・二隊 ${payload.p2Kia}</div></div>
+    `;
+
+    this.castTableBodyEl.innerHTML = (payload.cast || [])
+      .map((member) => {
+        const statusLabel =
+          member.status === 'kia'
+            ? '陣亡 (KIA)'
+            : member.status === 'downed_buffer'
+            ? '倒地失能'
+            : member.status === 'extracted'
+            ? '成功撤離'
+            : member.status === 'evacuated'
+            ? '重傷撤離'
+            : '存活';
+        const statusClass =
+          member.status === 'kia' || member.status === 'downed_buffer'
+            ? 'cast-kia'
+            : member.status === 'evacuated'
+            ? 'cast-evac'
+            : 'cast-alive';
+        return `
+          <tr>
+            <td>${member.team === 1 ? '一隊（偵察組）' : '二隊（處置組）'}</td>
+            <td style="color:${member.color};font-weight:800;">${member.name}</td>
+            <td>${member.role}</td>
+            <td class="${statusClass}">${statusLabel}</td>
+          </tr>`;
+      })
+      .join('');
+  }
+}

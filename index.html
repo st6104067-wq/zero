@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>零號現場處置員 // 通用戰術監控終端</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 左側固定資訊欄（寬度 280px：任務/REC、狀態燈、進度、垂直隊員卡與操作提示） -->
+    <aside id="hud-bottom" class="hud-sidebar hidden" aria-label="戰術監控左側資訊欄">
+      <div class="sidebar-top">
+        <div class="sidebar-rec-row">
+          <div class="rec-cluster">
+            <span class="rec-dot"></span>
+            <span class="rec-tag">REC</span>
+            <span id="timer-badge" class="rec-time">T+00:00.0</span>
+          </div>
+          <div class="sidebar-actions">
+            <button id="btn-mute" class="term-btn" type="button">AUDIO</button>
+            <button id="btn-restart" class="term-btn" type="button">RESET</button>
+          </div>
+        </div>
+
+        <div class="sidebar-mission">
+          <span id="mission-code" class="mission-code">FILE // SEC-00</span>
+          <span id="mission-title" class="mission-title">建築異常收容戰</span>
+        </div>
+
+        <div class="meter-strip sidebar-meters">
+          <div class="meter-box">
+            <div class="meter-head"><span class="m-dot amber"></span>SQUAD</div>
+            <div id="meter-squad" class="meter-cells"></div>
+          </div>
+          <div class="meter-box">
+            <div class="meter-head"><span class="m-dot red"></span>THREAT</div>
+            <div id="meter-threat" class="meter-cells"></div>
+          </div>
+          <div class="meter-box">
+            <div class="meter-head"><span class="m-dot green"></span>LINK</div>
+            <div id="meter-link" class="meter-cells"></div>
+          </div>
+          <div class="meter-box">
+            <div class="meter-head"><span class="m-dot blue"></span>SIGNAL</div>
+            <div id="meter-signal" class="meter-cells"></div>
+          </div>
+        </div>
+
+        <div id="hud-top" class="sidebar-status hidden">
+          <div class="telemetry-row sidebar-telemetry">
+            <span id="squad-alive-label" class="alive-badge">一隊存活 3/3</span>
+            <span id="phase-hint" class="phase-hint">搜索隔間並接觸異常體</span>
+          </div>
+
+          <div id="progress-slot" class="progress-slot hidden">
+            <div class="progress-slot-head">
+              <span id="progress-label" class="progress-label">階段進度</span>
+              <span id="progress-steps" class="progress-steps">I / III</span>
+            </div>
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+            <div class="boss-bar-head">
+              <span id="boss-status-text" class="boss-status-text">核心異常體 // 目標尚可活捉</span>
+              <span id="boss-berserk-timer" class="boss-timer-text">狂暴倒數 45.0s</span>
+            </div>
+            <div class="boss-bar-track">
+              <div id="boss-bar-fill" class="boss-bar-fill"></div>
+              <div class="boss-threshold" title="25% 虛弱可收容線"><span>25%</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-squad-wrap">
+        <div class="sidebar-section-label">SQUAD STATUS // 幹員狀態</div>
+        <div id="squad-cards" class="squad-cards vertical"></div>
+      </div>
+
+      <div id="key-hint-bar" class="key-hint-bar sidebar-keys">
+        <span><kbd>WASD</kbd> 移動</span>
+        <span><kbd>SPACE</kbd> 滑步</span>
+        <span><kbd>左鍵</kbd> 攻擊</span>
+        <span><kbd>E</kbd> 技能/撿錘</span>
+        <span><kbd>F</kbd> 確認撤離</span>
+        <span><kbd>G</kbd> 試爆</span>
+        <span><kbd>1/2/3/Tab</kbd> 切換</span>
+      </div>
+    </aside>
+
+    <!-- 右側置中獨立監控螢幕（鎖定緊湊比例 4:3、max-width: 960px，外圍 #050608 包裹） -->
+    <main id="viewport-pane" class="viewport-pane">
+      <div id="monitor-bezel" class="monitor-bezel">
+        <canvas id="game-canvas" aria-label="零號現場處置員戰術監控畫面"></canvas>
+        <!-- 頂部緊湊半透明細條提示（浮於監控螢幕上方中央，不遮蔽中央祭壇與墮天使） -->
+        <div id="tactical-toast" class="tactical-toast floating-toast hidden">
+          <span id="tactical-toast-title" class="toast-title"></span>
+          <span id="tactical-toast-sub" class="toast-sub"></span>
+        </div>
+      </div>
+    </main>
+
+    <!-- STATE_STAGE_SELECT：關卡選擇 -->
+    <section id="overlay-select" class="overlay">
+      <div class="terminal-panel select-panel">
+        <div class="panel-header">
+          <span class="rec-dot"></span>
+          <span>ZERO SQUAD // STAGE SELECT TERMINAL</span>
+          <span class="panel-ver">UI MODULE</span>
+        </div>
+        <div class="title-block">
+          <h1>零號現場處置員</h1>
+          <p class="subtitle">通用戰術監控終端 × 可替換關卡場景插槽 × 一隊偵察 → 二隊處置</p>
+        </div>
+        <div id="stage-list" class="stage-list"></div>
+      </div>
+    </section>
+
+    <!-- 斜角印章過場（紅色「撤離」 / 橘黃色「已收容」 / 紅色「失敗」） -->
+    <div id="stamp-overlay" class="stamp-overlay hidden">
+      <div id="stamp-box" class="stamp-box">
+        <div id="stamp-main" class="stamp-main">撤離</div>
+        <div id="stamp-sub" class="stamp-sub"></div>
+      </div>
+    </div>
+
+    <!-- STATE_BRIEFING：黑底極簡 REVIEW 與 EQUIPMENT 卡片 -->
+    <section id="overlay-briefing" class="overlay hidden">
+      <div class="terminal-panel briefing-panel minimalist-black">
+        <div class="panel-header briefing-header">
+          <span>REVIEW // 一隊情報復盤</span>
+          <span id="briefing-anomaly">核心異常體</span>
+        </div>
+        <h2 id="briefing-title" class="briefing-title">REVIEW // 一隊情報復盤</h2>
+
+        <div class="briefing-section-label">已知特點清單（01 / 02 / 03）</div>
+        <div id="briefing-notes" class="briefing-notes"></div>
+
+        <div class="briefing-section-label">EQUIPMENT // 特殊裝備</div>
+        <div id="briefing-loadout" class="briefing-loadout equipment-grid"></div>
+
+        <div class="overlay-actions">
+          <button id="btn-confirm-briefing" class="orange-primary-btn" type="button">
+            確認並派遣二隊進場（Space / Enter）
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE_RESULT：CAST // 本期出演 結算表 -->
+    <section id="overlay-report" class="overlay hidden">
+      <div class="terminal-panel report-panel">
+        <div class="report-header">
+          <span>CAST // 本期出演</span>
+          <span>FIELD REPORT</span>
+        </div>
+        <h2 class="report-title">CAST // 本期出演</h2>
+        <div class="report-grade-row">
+          <div id="report-grade" class="grade-stamp">S</div>
+          <div class="report-outcome-wrap">
+            <div id="report-outcome" class="report-outcome">活捉收容</div>
+            <div id="report-note" class="report-note"></div>
+          </div>
+        </div>
+        <div id="report-stats" class="stats-grid"></div>
+
+        <div class="cast-table-wrap">
+          <table class="cast-table">
+            <thead>
+              <tr>
+                <th>隊伍</th>
+                <th>代號</th>
+                <th>職責</th>
+                <th>狀態</th>
+              </tr>
+            </thead>
+            <tbody id="cast-table-body"></tbody>
+          </table>
+        </div>
+
+        <div class="overlay-actions dual-actions">
+          <button id="btn-replay-report" class="orange-primary-btn" type="button">重新挑戰本關</button>
+          <button id="btn-select-report" class="secondary-btn" type="button">返回關卡選擇</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
