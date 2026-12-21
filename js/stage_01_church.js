@@ -766,8 +766,8 @@ export function createStage01Church() {
         if (!this.lampsCleared) {
           return {
             hidden: false,
-            label: `前置目標：打掉祈禱廳指引燈（${lampsDown}/4）`,
-            steps: `燈 ${lampsDown}/4`,
+            label: '前置目標：祈禱廳指引燈',
+            steps: `指引燈 ${lampsDown}/4`,
             percent: Math.round((lampsDown / 4) * 50),
           };
         }
@@ -964,6 +964,7 @@ export function createStage01Church() {
 
       ctx.enemyMgr.reset();
       this._setupMapAndSpawns(ctx, 1);
+      ctx.effects.spawnRipple(640, 668, { color: '#7BA6C7', maxRadius: 115, duration: 0.6, count: 2 });
 
       ctx.effects.showBanner(
         '異界行動 #02 // 前置目標：指引燈 0/4',
@@ -1107,8 +1108,10 @@ export function createStage01Church() {
       if (lamp.hp <= 0) {
         lamp.destroyed = true;
         ctx.audio.playInterrupt();
+        ctx.effects.spawnRipple(lamp.x, lamp.y, { color: '#F8FAFC', maxRadius: 92, duration: 0.4, count: 2, lineWidth: 1.2 });
+        ctx.effects.spawnScorchMark(lamp.x, lamp.y, 22);
         ctx.effects.spawnDustPuffs(lamp.x, lamp.y, 8);
-        ctx.effects.spawnSquareDebris(lamp.x, lamp.y, 0, 12, Math.PI * 2, ['#FDE68A', '#94A3B8', '#EA580C']);
+        ctx.effects.spawnSquareDebris(lamp.x, lamp.y, 0, 14, Math.PI * 2, ['#1E293B', '#334155', '#0F172A', '#FDBA74']);
         ctx.camera?.triggerCameraShake(5, 0.14);
 
         const remaining = this.guidingLamps.filter((l) => !l.destroyed).length;
@@ -1191,8 +1194,12 @@ export function createStage01Church() {
         ctx.audio.playInterrupt();
         ctx.effects.addShake(12, 0.28);
         ctx.camera?.triggerCameraShake(14, 0.34);
-        ctx.effects.spawnPing(a.x, a.y, '#F5B731', 120);
-        ctx.effects.spawnSquareDebris(a.x, a.y, 0, 26, Math.PI * 2, ['#FFFFFF', '#F5B731', '#F43F5E']);
+        ctx.effects.triggerRedFlash(0.14);
+        ctx.effects.spawnRipple(a.x, a.y, { color: '#F8FAFC', maxRadius: 130, duration: 0.45, count: 2, lineWidth: 1.3 });
+        ctx.effects.spawnScorchMark(a.x, a.y, 32);
+        ctx.effects.spawnGroundCrack(a.x, a.y, 32);
+        ctx.effects.spawnDustPuffs(a.x, a.y, 10);
+        ctx.effects.spawnSquareDebris(a.x, a.y, 0, 26, Math.PI * 2, ['#1E293B', '#334155', '#0F172A', '#94A3B8']);
         ctx.effects.spawnLabel(a.x, a.y - 44, `${a.label} 已摧毀！`, '#FEF08A', 1.45);
 
         if (a.id === 'altar_2' && !this.angelAwake) {
@@ -1280,6 +1287,8 @@ export function createStage01Church() {
       }
       ctx.audio.playTimeStopWarn();
       ctx.effects.addShake(10, 0.28);
+      ctx.effects.triggerRedFlash(0.18);
+      ctx.effects.spawnRipple(640, 88, { color: '#B84255', maxRadius: 165, duration: 0.68, count: 3 });
       ctx.effects.showBanner(message, '背對視線減少理智流失，利用八角石柱掩體拉扯！', 3.0);
     },
 
@@ -1644,8 +1653,9 @@ export function createStage01Church() {
             op.hp = Math.min(op.hp, 55);
             op.insaneFireCd = 0.85;
             ctx.audio.playTimeStopWarn();
-            ctx.effects.spawnPing(op.x, op.y, '#EF4444', 82);
-            ctx.effects.addShake(7, 0.2);
+            ctx.effects.spawnRipple(op.x, op.y, { color: '#B84255', maxRadius: 95, duration: 0.55, count: 2 });
+            ctx.effects.triggerRedFlash(0.15);
+            ctx.effects.addShake(6, 0.18);
             ctx.effects.showBanner(`${op.name} 理智歸零 — [失控]！`, '已轉為敵對狀態並攻擊隊友，無法再切換操控！', 3.2);
             if (op === ctx.squad.active) {
               ctx.squad.cycleActive(ctx.effects, ctx.audio);

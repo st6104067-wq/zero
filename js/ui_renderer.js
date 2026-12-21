@@ -509,8 +509,9 @@ export class TacticalRenderer {
     // 1. 關卡場景層
     ctx.drawImage(this.mapCanvas, 0, 0);
 
-    // 2. 地表裂痕（近戰重擊回饋）
+    // 2. 地表裂痕與焦黑殘骸（近戰重擊／破壞回饋）
     this._drawGroundCracks(ctx, effects.groundCracks);
+    this._drawScorchMarks(ctx, effects.scorchMarks);
 
     // 3. 半透明橘黃色視野光錐
     this._drawVisionCones(ctx, squad);
@@ -536,8 +537,9 @@ export class TacticalRenderer {
       this._drawFallenMarkers(ctx, flow.fallenTeam1Markers);
     }
 
-    // 7. 擴散波與殘影
+    // 7. 擴散波、1px 警戒波紋環與殘影
     this._drawRadarPings(ctx, effects.radarPings);
+    this._drawRippleRings(ctx, effects.rippleRings);
     this._drawAfterimages(ctx, effects.afterimages);
 
     // 8. 存活紅小怪（僅視線內顯示）
@@ -579,7 +581,7 @@ export class TacticalRenderer {
     this._drawBreachDebris(ctx, effects.breachDebris);
     this._drawParticles(ctx, effects.particles);
 
-    // 13. 浮字、無線電短訊（階段提示改交由上方邊緣半透明細條 DOM toast 顯示，不遮蔽密室與祭壇）
+    // 13. 浮字、無線電短訊（階段提示改交由底部刻度尺上緣 DOM toast 顯示，不遮蔽密室與祭壇）
     this._drawFloatingLabels(ctx, effects.floatingLabels);
     this._drawRadioTags(ctx, effects.speechBubbles);
 
@@ -590,10 +592,18 @@ export class TacticalRenderer {
     // 結束世界鏡頭轉換層與裁切，回到固定終端外框座標
     ctx.restore();
 
+    // 輕微泛紅警戒回饋
+    if (effects.redFlashAlpha > 0.005) {
+      ctx.save();
+      ctx.fillStyle = `rgba(184, 66, 85, ${effects.redFlashAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+      ctx.restore();
+    }
+
     // 13.5 關卡專屬螢幕覆蓋效果插槽（固定貼合螢幕邊緣，如：直視理智暴跌警戒波紋）
     stage?.drawStageOverlay?.(ctx, time, flow, squad, enemyMgr);
 
-    // 14. 通用監控終端掃描線、暗角與四角黃橘色錄影框線（固定不跟隨鏡頭）
+    // 14. 通用監控終端掃描線、暗角與四角暗金取景框（固定不跟隨鏡頭）
     this._drawTerminalFrame(ctx);
     ctx.restore();
   }
@@ -974,13 +984,32 @@ export class TacticalRenderer {
     }
   }
 
+  _drawScorchMarks(ctx, marks) {
+    for (const sm of marks || []) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, sm.life / 3) * 0.72;
+      const g = ctx.createRadialGradient(sm.x, sm.y, 2, sm.x, sm.y, sm.radius);
+      g.addColorStop(0, 'rgba(5, 7, 10, 0.92)');
+      g.addColorStop(0.55, 'rgba(15, 19, 26, 0.65)');
+      g.addColorStop(1, 'rgba(15, 19, 26, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sm.x, sm.y, sm.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   _drawTracers(ctx, tracers) {
     for (const tr of tracers) {
       ctx.save();
-      ctx.globalAlpha = tr.life / tr.maxLife;
-      ctx.strokeStyle = tr.color;
-      ctx.shadowColor = '#D4A848';
-      ctx.shadowBlur = 2;
+      const alpha = Math.max(0, tr.life / tr.maxLife);
+      ctx.globalAlpha = alpha;
+      const grad = ctx.createLinearGradient(tr.x1, tr.y1, tr.x2, tr.y2);
+      grad.addColorStop(0, 'rgba(254, 240, 138, 0)');
+      grad.addColorStop(0.55, 'rgba(250, 204, 21, 0.65)');
+      grad.addColorStop(1, tr.color || '#FEF9C3');
+      ctx.strokeStyle = grad;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(tr.x1, tr.y1);
@@ -1114,6 +1143,20 @@ export class TacticalRenderer {
     }
   }
 
+  _drawRippleRings(ctx, rings) {
+    for (const rr of rings || []) {
+      if (rr.delay > 0) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, rr.life / rr.maxLife) * 0.82;
+      ctx.strokeStyle = rr.color;
+      ctx.lineWidth = rr.lineWidth || 1;
+      ctx.beginPath();
+      ctx.arc(rr.x, rr.y, rr.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   _drawAfterimages(ctx, afterimages) {
     for (const a of afterimages) {
       ctx.save();
@@ -1129,12 +1172,27 @@ export class TacticalRenderer {
 
   _drawProjectiles(ctx, projectiles) {
     for (const p of projectiles) {
+      const tailLen = 30;
+      const dx = Math.cos(p.angle || 0);
+      const dy = Math.sin(p.angle || 0);
+      const tx = p.x - dx * tailLen;
+      const ty = p.y - dy * tailLen;
+
       ctx.save();
-      ctx.fillStyle = '#FEF08A';
-      ctx.shadowColor = '#D4A848';
-      ctx.shadowBlur = 2;
+      const grad = ctx.createLinearGradient(tx, ty, p.x, p.y);
+      grad.addColorStop(0, 'rgba(254, 240, 138, 0)');
+      grad.addColorStop(0.55, 'rgba(250, 204, 21, 0.65)');
+      grad.addColorStop(1, '#FEF9C3');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -1182,22 +1240,22 @@ export class TacticalRenderer {
     for (const b of bubbles) {
       if (!b.owner) continue;
       ctx.save();
-      ctx.globalAlpha = Math.min(1, b.life / 0.3) * 0.92;
-      ctx.font = '700 11px "Microsoft JhengHei", monospace';
-      const w = ctx.measureText(b.text).width + 14;
-      const cx = Math.max(w / 2 + 34, Math.min(WORLD_WIDTH - w / 2 - 34, b.owner.x));
-      const by = b.owner.y - 54;
-      ctx.fillStyle = 'rgba(8, 12, 18, 0.86)';
-      ctx.strokeStyle = 'rgba(245, 183, 49, 0.52)';
-      ctx.lineWidth = 1;
+      ctx.globalAlpha = Math.min(1, b.life / 0.25) * 0.85;
+      ctx.font = '700 9px "Microsoft JhengHei", monospace';
+      const w = ctx.measureText(b.text).width + 8;
+      const cx = Math.max(w / 2 + 24, Math.min(WORLD_WIDTH - w / 2 - 24, b.owner.x));
+      const by = b.owner.y - 38;
+      ctx.fillStyle = 'rgba(7, 10, 15, 0.82)';
+      ctx.strokeStyle = 'rgba(200, 160, 72, 0.45)';
+      ctx.lineWidth = 0.85;
       ctx.beginPath();
-      ctx.roundRect(cx - w / 2, by - 20, w, 20, 3);
+      ctx.roundRect(cx - w / 2, by - 14, w, 14, 1.5);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#F1F5F9';
+      ctx.fillStyle = '#E2E8F0';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(b.text, cx, by - 9.5);
+      ctx.fillText(b.text, cx, by - 6.5);
       ctx.restore();
     }
   }

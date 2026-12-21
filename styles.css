@@ -1380,6 +1380,11 @@ body {
   color: #98a4b4;
 }
 
+.hud-sidebar .progress-steps {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .hud-sidebar .progress-track,
 .hud-sidebar .boss-bar-track {
   height: 5px;
