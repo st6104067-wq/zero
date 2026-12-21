@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-21 / `main`（`docs: keep stage 01 church sanity mechanic exception`）
-- 目前已完成的內容（對照四階段路線）：核心狀態機／AI／戰鬥／教堂關卡與雙欄監控台已可運行。對標四階段：第 1 份進行中（已有暖暗紅磚、燭台群、暗角、紅地毯與實心牆斜線）；第 2 份部分完成（`camera.js` 平滑跟隨、`zoom: 1.3`）；第 3 份部分完成（彈道、火花、碎石、裂痕）；第 4 份基礎完成（印章、REVIEW/EQUIPMENT 駁回印章、CAST 表）。
-- 上次更動的關鍵檔案：`DESIGN.md`、`PROGRESS.md`（此前已更動 `index.html`、`styles.css`、`js/ui_renderer.js`、`js/stage_01_church.js`）。
-- 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值；(2) `js/civilian.js` 為未使用舊檔待清；(3) 場內仍有多處 `shadowBlur` 過亮與常駐膠囊文字標籤，牆外剖面與下緣刻度尺／下方 LED 外殼未對齊；(4) `94vh` 放大後 `resizeCanvas()` 高 DPI 解析度待重新確認。
-- 下一步單一任務：執行第 1 份視覺對齊修正（保留教堂理智機制）：壓低 `config.js` 霓虹色、降 `ui_renderer.js` `shadowBlur`、`stage_01_church.js` 牆外補 45° 剖面斜線與精簡 `drawPillLabel`。
+- 最後更新日期與分支：2026-12-21 / `feat/stage1-visual-alignment`（第 1 份視覺對齊修正）
+- 目前已完成的內容（對照四階段路線）：核心狀態機／AI／戰鬥／教堂關卡與雙欄監控台已可運行。對標四階段：第 1 份核心對齊完成（已壓低 `config.js` 霓虹色、降低 `ui_renderer.js` 與 `stage_01_church.js` 過曝 `shadowBlur`、補上教堂牆外 `#0c1015` 45° 剖面斜線，並精簡 `drawPillLabel` 與指引燈近距顯示）；第 2 份部分完成（`camera.js` 平滑跟隨、`zoom: 1.3`）；第 3 份部分完成（彈道、火花、碎石、裂痕）；第 4 份基礎完成（印章、REVIEW/EQUIPMENT 駁回印章、CAST 表）。
+- 上次更動的關鍵檔案：`js/config.js`、`js/ui_renderer.js`、`js/stage_01_church.js`、`PROGRESS.md`。
+- 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值；(2) `js/civilian.js` 為未使用舊檔待清；(3) 下緣刻度尺／下方 LED 外殼微調與 `94vh` 放大後 `resizeCanvas()` 高 DPI 解析度待重新確認。
+- 下一步單一任務：檢查並對齊 `index.html`／`styles.css`／`ui_renderer.js` 的下緣刻度尺、磨砂 LED 外殼與 `94vh` 下 `resizeCanvas()` 高 DPI 解析度，並清理未使用的 `js/civilian.js`。

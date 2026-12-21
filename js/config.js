@@ -14,23 +14,23 @@ export const COLORS = {
   INK: '#06090F',
   BG_DEEP: '#0B0F15',
   WALL_CORE: '#0B121B',
-  WALL_GLOW: '#38BDF8',
-  WALL_LINE_OUTER: '#7DD3FC',
-  WALL_LINE_INNER: '#E0F2FE',
-  TACTICAL_GOLD: '#D4A848',
-  WHITE: '#F8FAFC',
-  RECON_BLUE: '#F5B731', // 一隊偵察組統一橘黃色
-  TEAM1_AMBER: '#F5B731',
-  TEAM2_YELLOW: '#F5B731', // 二隊 1 號位・雷鳴（亮黃）
-  TEAM2_SHIELD_BLUE: '#38BDF8', // 二隊 2 號位・盤石（冷藍）
-  JIAOZI_ORANGE: '#EF4444', // 二隊 3 號位・餃子（紅色）
-  REPORT_ORANGE: '#F97316', // 第三階段結算報告橘色主題
+  WALL_GLOW: '#4E7A9B',
+  WALL_LINE_OUTER: '#6C8EA8',
+  WALL_LINE_INNER: '#B8CAD8',
+  TACTICAL_GOLD: '#C8A048',
+  WHITE: '#E2E8F0',
+  RECON_BLUE: '#C8963E', // 一隊偵察組統一低飽和琥珀金
+  TEAM1_AMBER: '#C8963E',
+  TEAM2_YELLOW: '#C8963E', // 二隊 1 號位・雷鳴（低飽和琥珀金）
+  TEAM2_SHIELD_BLUE: '#5B8FB9', // 二隊 2 號位・盤石（冷灰藍）
+  JIAOZI_ORANGE: '#B84A4A', // 二隊 3 號位・餃子（暗磚紅）
+  REPORT_ORANGE: '#C96D3B', // 第三階段結算報告暗橘主題
   SUSPECT_GRAY: '#94A3B8', // 未知目標／死亡小怪灰色
-  MINION_RED: '#EF4444', // 存活小怪統一純紅色
+  MINION_RED: '#B84242', // 存活小怪統一暗紅
   MINION_DEAD_GRAY: '#6B7280', // 死亡小怪統一純灰色
-  ANOMALY_RED: '#F43F5E', // 核心異常體警戒紅
-  AMBER: '#F5B731',
-  SIGNAL_BLUE: '#38BDF8',
+  ANOMALY_RED: '#B84255', // 核心異常體低飽和警戒紅
+  AMBER: '#C8963E',
+  SIGNAL_BLUE: '#5B8FB9',
 };
 
 export const DASH_CONFIG = {
