@@ -750,10 +750,10 @@ body {
 
 .terminal-panel {
   width: min(740px, 100%);
-  background: rgba(11, 15, 22, 0.95);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  box-shadow: 0 0 38px rgba(56, 189, 248, 0.14);
-  border-radius: 6px;
+  background: rgba(6, 9, 14, 0.96);
+  border: 1px solid rgba(200, 160, 72, 0.34);
+  box-shadow: none;
+  border-radius: 0;
   overflow: hidden;
   padding-bottom: 26px;
   text-align: center;
@@ -823,45 +823,52 @@ body {
 .report-note { font-size: 12px; color: #94a3b8; margin-top: 3px; }
 
 .orange-primary-btn {
-  padding: 11px 36px;
+  padding: 9px 26px;
   font-family: inherit;
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  color: #1a0b04;
-  background: linear-gradient(180deg, #fb923c, #f97316);
-  border: 1px solid #fed7aa;
-  border-radius: 4px;
-  box-shadow: 0 0 22px rgba(249, 115, 22, 0.4);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #e2c275;
+  background: rgba(8, 11, 16, 0.9);
+  border: 1px solid rgba(200, 160, 72, 0.52);
+  border-radius: 0;
+  box-shadow: none;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.orange-primary-btn:hover {
+  background: rgba(200, 160, 72, 0.14);
+  border-color: rgba(226, 194, 117, 0.85);
+  color: #f8fafc;
 }
 
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 18px;
-  background: rgba(15, 23, 34, 0.95);
-  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 9px 20px;
+  background: rgba(9, 12, 17, 0.96);
+  border-bottom: 1px solid rgba(200, 160, 72, 0.22);
   font-family: "Consolas", monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  color: #94a3b8;
+  letter-spacing: 1.1px;
+  color: #8f9cad;
 }
 
-.panel-ver { color: var(--gold); }
-.fail-header { color: #fda4af; border-bottom-color: rgba(244, 63, 94, 0.45); }
+.panel-ver { color: #c8a048; }
+.fail-header { color: #f3b5b5; border-bottom-color: rgba(184, 66, 66, 0.45); }
 
-.title-block { padding: 22px 28px 14px; }
+.title-block { padding: 24px 32px 16px; }
 .title-block h1 {
-  font-size: clamp(30px, 4.5vw, 44px);
+  font-size: clamp(28px, 4vw, 38px);
   font-weight: 900;
-  letter-spacing: 3px;
-  color: #f8fafc;
-  text-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+  letter-spacing: 4px;
+  color: #e2e8f0;
+  text-shadow: none;
   margin-bottom: 6px;
 }
-.subtitle { font-size: 13.5px; color: #94a3b8; }
+.subtitle { font-size: 12.5px; color: #8f9cad; letter-spacing: 0.4px; }
 
 .briefing-grid.two-col {
   display: grid;
@@ -942,56 +949,92 @@ body {
 .result-comment { font-size: 13px; color: #94a3b8; margin-bottom: 18px; padding: 0 24px; }
 
 .overlay-actions { display: flex; justify-content: center; gap: 12px; }
-.dual-actions { margin-top: 8px; }
+.dual-actions .tactical-confirm-btn {
+  min-width: 196px;
+}
 
 .secondary-btn {
-  padding: 11px 24px;
+  padding: 9px 22px;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 800;
-  color: #e2e8f0;
-  background: rgba(30, 41, 59, 0.9);
-  border: 1px solid rgba(148, 163, 184, 0.5);
-  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #cbd5e1;
+  background: rgba(10, 14, 20, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 0;
   cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
-.secondary-btn:hover { border-color: #f8fafc; color: #fff; }
+.secondary-btn:hover {
+  border-color: rgba(203, 213, 225, 0.68);
+  background: rgba(148, 163, 184, 0.08);
+  color: #f8fafc;
+}
 
-/* 關卡選擇面板 */
-.select-panel { width: min(640px, 100%); }
+/* 關卡選擇面板（極簡暗金細框戰術終端風＋極淡 45° 剖面斜線） */
+.select-panel {
+  width: min(640px, 100%);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(148, 184, 224, 0.024) 0,
+      rgba(148, 184, 224, 0.024) 1px,
+      transparent 1px,
+      transparent 12px
+    ),
+    rgba(6, 9, 14, 0.97);
+}
 .stage-list {
   display: grid;
   gap: 12px;
-  padding: 6px 28px 4px;
+  padding: 8px 32px 6px;
 }
 .stage-card {
   width: 100%;
   text-align: left;
   padding: 16px 20px;
-  background: rgba(15, 23, 34, 0.9);
-  border: 1px solid rgba(56, 189, 248, 0.42);
-  border-left: 4px solid var(--cyan);
-  border-radius: 5px;
-  color: #f8fafc;
+  background: rgba(8, 11, 16, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-left: 2px solid rgba(200, 160, 72, 0.55);
+  border-radius: 0;
+  color: #e2e8f0;
   cursor: pointer;
   font-family: inherit;
-  transition: transform 0.1s, border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 .stage-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--amber);
-  box-shadow: 0 0 22px rgba(56, 189, 248, 0.25);
+  transform: none;
+  background: rgba(13, 17, 25, 0.96);
+  border-color: rgba(200, 160, 72, 0.68);
+  box-shadow: none;
 }
 .stage-code {
   font-family: "Consolas", monospace;
-  font-size: 11px;
-  font-weight: 800;
-  color: #7dd3fc;
-  margin-bottom: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #c8a048;
+  margin-bottom: 4px;
 }
-.stage-name { font-size: 19px; font-weight: 900; margin-bottom: 4px; }
-.stage-desc { font-size: 12.5px; color: #94a3b8; margin-bottom: 8px; }
-.stage-cta { font-size: 12.5px; font-weight: 800; color: #fde047; }
+.stage-name { font-size: 18px; font-weight: 800; color: #f1f5f9; margin-bottom: 5px; }
+.stage-desc { font-size: 12px; color: #8f9cad; margin-bottom: 12px; line-height: 1.45; }
+.stage-cta {
+  display: inline-block;
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #e2c275;
+  background: rgba(200, 160, 72, 0.06);
+  border: 1px solid rgba(200, 160, 72, 0.42);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.stage-card:hover .stage-cta {
+  background: rgba(200, 160, 72, 0.16);
+  border-color: rgba(226, 194, 117, 0.8);
+  color: #f8fafc;
+}
 
 /* 斜角雙框戰術印章（紅色「撤離」 / 橘金「已收容」 / 紅色「失敗」） */
 .stamp-overlay {
@@ -1248,16 +1291,16 @@ body {
 .cast-evac { color: #d4a848; font-weight: 700; }
 .cast-kia { color: #e05252; font-weight: 700; }
 .term-primary-btn {
-  padding: 11px 36px;
+  padding: 9px 26px;
   font-family: inherit;
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  color: #06131f;
-  background: linear-gradient(180deg, #7dd3fc, #38bdf8);
-  border: 1px solid #bae6fd;
-  border-radius: 4px;
-  box-shadow: 0 0 20px rgba(56, 189, 248, 0.35);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #e2c275;
+  background: rgba(8, 11, 16, 0.9);
+  border: 1px solid rgba(200, 160, 72, 0.52);
+  border-radius: 0;
+  box-shadow: none;
   cursor: pointer;
 }
 
