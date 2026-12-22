@@ -27,8 +27,8 @@
       </div>
     </main>
 
-    <!-- 右側集中戰術控台（固定寬度 272px：任務/按鈕、進度條、2×2 LED 燈條、幹員卡、按鍵提示） -->
-    <aside id="hud-bottom" class="hud-sidebar hidden" aria-label="戰術監控右側控台">
+    <!-- 全螢幕監控浮層 HUD（保留所有原有 DOM ID，僅重排為角落極簡透明浮層） -->
+    <aside id="hud-bottom" class="hud-sidebar hud-float-layer hidden" aria-label="戰術監控浮層">
       <div class="sidebar-top">
         <div class="sidebar-mission-row">
           <div class="sidebar-mission">
@@ -94,7 +94,8 @@
         <div id="squad-cards" class="squad-cards vertical"></div>
       </div>
 
-      <div id="key-hint-bar" class="key-hint-bar sidebar-keys">
+      <button id="btn-keys" class="term-btn keys-toggle-btn" type="button" title="按鍵提示 (? / H)" aria-expanded="false">?</button>
+      <div id="key-hint-bar" class="key-hint-bar sidebar-keys hidden">
         <span><kbd>WASD</kbd> 移動</span>
         <span><kbd>SPACE</kbd> 滑步</span>
         <span><kbd>左鍵</kbd> 攻擊</span>

@@ -1655,3 +1655,350 @@ body {
   font-size: 10.5px;
   padding: 3px 10px;
 }
+
+/* ============================================================
+ * 實驗分支 feat/hud-fullscreen-float：全螢幕監控＋角落極簡浮層 HUD
+ * ============================================================ */
+.viewport-pane {
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
+.monitor-bezel {
+  width: 100%;
+  height: 100vh;
+  max-height: 100vh;
+  border: none;
+}
+
+.rec-floating {
+  top: 18px;
+  left: 24px;
+  background: rgba(5, 7, 11, 0.56);
+  border-color: rgba(200, 160, 72, 0.24);
+  backdrop-filter: blur(4px);
+}
+
+.hud-sidebar.hud-float-layer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  min-width: 0;
+  height: 100vh;
+  padding: 0;
+  background: transparent;
+  border: none;
+  pointer-events: none;
+  z-index: 20;
+  display: block;
+}
+
+.hud-float-layer .sidebar-top,
+.hud-float-layer .sidebar-mission-row {
+  display: contents;
+}
+
+/* 左上角極淡任務編號／標題（貼齊 REC 下方） */
+.hud-float-layer .sidebar-mission {
+  position: fixed;
+  top: 44px;
+  left: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  pointer-events: none;
+  opacity: 0.7;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.hud-float-layer .sidebar-mission .mission-code {
+  font-size: 8.5px;
+  color: rgba(200, 168, 100, 0.82);
+}
+
+.hud-float-layer .sidebar-mission .mission-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+/* 右上角極簡 AUDIO / RESET 按鈕 */
+.hud-float-layer .sidebar-actions {
+  position: fixed;
+  top: 18px;
+  right: 24px;
+  display: flex;
+  gap: 5px;
+  padding-top: 0;
+  pointer-events: auto;
+}
+
+.hud-float-layer .sidebar-actions .term-btn {
+  padding: 2px 7px;
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  background: rgba(5, 7, 11, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #9aa6b5;
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+}
+
+.hud-float-layer .sidebar-actions .term-btn:hover {
+  border-color: rgba(200, 160, 72, 0.55);
+  color: #f1e6cc;
+}
+
+/* 頂部中央窄條：一句精簡目標＋細長進度／Boss 血條 */
+.hud-float-layer .sidebar-status {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, 48vw);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 12px 11px;
+  background: rgba(5, 7, 11, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-top: 1px solid rgba(200, 160, 72, 0.34);
+  backdrop-filter: blur(5px);
+  pointer-events: none;
+}
+
+.hud-float-layer .sidebar-status.hidden {
+  display: none !important;
+}
+
+.hud-float-layer .sidebar-telemetry {
+  display: flex;
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 !important;
+  font-size: 10px !important;
+}
+
+.hud-float-layer .alive-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.hud-float-layer .phase-hint {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 9.5px;
+  color: #a9b5c4;
+}
+
+.hud-float-layer .sidebar-status .progress-slot,
+.hud-float-layer .sidebar-status .boss-bar-wrap {
+  padding: 2px 0 0 !important;
+  border-top: none !important;
+}
+
+.hud-float-layer .progress-slot-head,
+.hud-float-layer .boss-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.hud-float-layer .progress-label,
+.hud-float-layer .progress-steps,
+.hud-float-layer .boss-status-text,
+.hud-float-layer .boss-timer-text {
+  font-size: 9px;
+  color: #a9b5c4;
+  white-space: nowrap;
+}
+
+.hud-float-layer .progress-track {
+  height: 3px;
+}
+
+.hud-float-layer .boss-bar-track {
+  height: 4px;
+}
+
+/* 左下角緊湊 3 條迷你幹員狀態條（編號、名字、HP、理智/免疫、ACTIVE/KIA） */
+.hud-float-layer .sidebar-squad-wrap {
+  position: fixed;
+  left: 24px;
+  bottom: 32px;
+  width: 196px;
+  pointer-events: auto;
+}
+
+.hud-float-layer .sidebar-section-label {
+  display: none;
+}
+
+.hud-float-layer .squad-cards.vertical {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hud-float-layer .squad-cards.vertical .op-card {
+  padding: 4px 6px 4px 7px;
+  background: rgba(5, 7, 11, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-left: 2px solid rgba(148, 163, 184, 0.35);
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+}
+
+.hud-float-layer .squad-cards.vertical .op-card.active {
+  background: rgba(12, 16, 24, 0.72);
+  border-color: rgba(200, 160, 72, 0.25);
+  border-left-color: var(--op-color, #cbd5e1);
+}
+
+.hud-float-layer .squad-cards.vertical .op-card.kia {
+  opacity: 0.62;
+  border-left-color: #a84e58;
+}
+
+.hud-float-layer .op-card-head {
+  margin-bottom: 2px;
+}
+
+.hud-float-layer .op-key {
+  width: 13px;
+  height: 13px;
+  font-size: 8px;
+}
+
+.hud-float-layer .op-name {
+  font-size: 10.5px;
+}
+
+.hud-float-layer .op-status-tag {
+  font-size: 7.5px;
+  padding: 0 3px;
+}
+
+.hud-float-layer .bar-row {
+  gap: 4px;
+  margin-top: 1px;
+}
+
+.hud-float-layer .bar-label {
+  font-size: 7.5px;
+  width: 12px;
+}
+
+.hud-float-layer .bar-track {
+  height: 3px;
+}
+
+.hud-float-layer .bar-val {
+  font-size: 7.5px;
+  width: 24px;
+}
+
+/* 精簡浮層模式下隱藏次要腳列與技能冷卻條，維持極低遮擋 */
+.hud-float-layer .op-foot-row,
+.hud-float-layer .bar-row:has(.attack-cd),
+.hud-float-layer .bar-row:has(.skill) {
+  display: none;
+}
+
+/* 右下角極小水平一排 LED 燈號 */
+.hud-float-layer .sidebar-meters {
+  position: fixed;
+  right: 60px;
+  bottom: 32px;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px !important;
+  padding: 4px 8px !important;
+  background: rgba(5, 7, 11, 0.52) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.hud-float-layer .meter-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hud-float-layer .meter-head {
+  font-size: 7px;
+  letter-spacing: 0.5px;
+  gap: 3px;
+  color: #7d8999;
+}
+
+.hud-float-layer .m-dot {
+  width: 4px;
+  height: 4px;
+}
+
+.hud-float-layer .meter-cell {
+  width: 4px;
+  height: 5px;
+}
+
+/* 右下角可收合按鍵提示按鈕「?」＋浮動展開面板 */
+.hud-float-layer .keys-toggle-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 32px;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: "Consolas", monospace;
+  background: rgba(5, 7, 11, 0.58);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #a9b5c4;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.hud-float-layer .keys-toggle-btn:hover,
+.hud-float-layer .keys-toggle-btn.open {
+  border-color: rgba(200, 160, 72, 0.6);
+  color: #f1e6cc;
+  background: rgba(15, 18, 26, 0.82);
+}
+
+.hud-float-layer #key-hint-bar.sidebar-keys {
+  position: fixed;
+  right: 24px;
+  bottom: 64px;
+  width: 224px;
+  padding: 8px 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 10px;
+  background: rgba(6, 8, 12, 0.88);
+  border: 1px solid rgba(200, 160, 72, 0.34) !important;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  font-size: 9.5px !important;
+  color: #b7c2d0 !important;
+}
+
+.hud-float-layer #key-hint-bar.sidebar-keys.hidden {
+  display: none !important;
+}
+

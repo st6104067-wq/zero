@@ -35,6 +35,8 @@ const bossBarFill = document.getElementById('boss-bar-fill');
 const squadCardsEl = document.getElementById('squad-cards');
 const btnMute = document.getElementById('btn-mute');
 const btnRestart = document.getElementById('btn-restart');
+const btnKeys = document.getElementById('btn-keys');
+const keyHintBar = document.getElementById('key-hint-bar');
 
 const audio = new SoundEngine();
 const effects = new EffectsManager();
@@ -529,6 +531,10 @@ function handleKeyDown(e) {
     e.preventDefault();
   }
   if (e.repeat) return;
+  if (e.key === '?' || e.code === 'KeyH') {
+    toggleKeysPopover();
+    return;
+  }
   input.keys.add(e.code);
 
   // STATE_BRIEFING：按 Space 或 Enter 確認進入第二階段
@@ -654,6 +660,21 @@ btnMute.addEventListener('click', () => {
   btnMute.textContent = muted ? 'AUDIO OFF' : 'AUDIO ON';
   btnMute.classList.toggle('muted', muted);
 });
+
+function toggleKeysPopover() {
+  if (!btnKeys || !keyHintBar) return;
+  const willShow = keyHintBar.classList.contains('hidden');
+  keyHintBar.classList.toggle('hidden', !willShow);
+  btnKeys.classList.toggle('open', willShow);
+  btnKeys.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+}
+
+if (btnKeys) {
+  btnKeys.addEventListener('click', () => {
+    audio.unlock();
+    toggleKeysPopover();
+  });
+}
 
 resizeCanvas();
 enemyMgr.reset();
