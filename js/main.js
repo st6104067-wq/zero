@@ -102,6 +102,8 @@ const world = {
     flow.stage?.onMeleeHitAltar?.(op, aimX, aimY, reach, dmg, flowContext) || false,
   triggerExplosiveAt: (x, y, radius) =>
     flow.stage?.onExplosiveAt?.(x, y, radius, flowContext) || false,
+  isBossCharging: () => flow.stage?.isBossCharging?.() || false,
+  interruptBossCharge: (boss) => flow.stage?.interruptBossCharge?.(boss, flowContext) || false,
 };
 
 function resolveProjectiles() {
@@ -437,7 +439,7 @@ function updateHUD() {
         bossStatusText.textContent = '核心異常體 // 壓至 25% 以下可活捉';
         bossStatusText.className = 'boss-status-text';
         bossBerserkTimer.textContent = `狂暴倒數 ${Math.max(0, ANOMALY_CONFIG.berserkTimeLimit - enemyMgr.phase2Elapsed).toFixed(1)}s`;
-        phaseHintEl.textContent = '第二階段：1 雷鳴 / 2 盤石閃盾 / 3 餃子爆發破除';
+        phaseHintEl.textContent = '第二階段：1 雷鳴 / 2 磐石重盾 / 3 餃子爆發破除';
         phaseHintEl.className = 'phase-hint';
       }
     }
@@ -454,10 +456,12 @@ function updateHUD() {
     else if (op.status === 'kia') uiCard.root.classList.add('kia');
     else if (i === squad.activeIndex) uiCard.root.classList.add('active');
 
-    const hpPct = Math.max(0, Math.min(100, (op.hp / op.maxHp) * 100));
+    const isKia = op.status === 'kia';
+    const hpValNum = isKia ? 0 : Math.ceil(op.hp);
+    const hpPct = isKia ? 0 : Math.max(0, Math.min(100, (op.hp / op.maxHp) * 100));
     uiCard.hpFill.style.width = `${hpPct}%`;
     uiCard.hpFill.classList.toggle('low', hpPct < 35);
-    uiCard.hpVal.textContent = `${Math.ceil(op.hp)}`;
+    uiCard.hpVal.textContent = `${hpValNum}`;
 
     if (uiCard.sanFill && uiCard.sanVal) {
       const sanPct = op.sanityImmune ? 100 : Math.max(0, Math.min(100, op.sanity ?? 100));
@@ -643,7 +647,12 @@ canvas.addEventListener('mousedown', (e) => {
   input.mouseClientY = e.clientY;
   input.mouseInitialized = true;
   updateMouseWorld();
-  if (e.button === 0 && flow.isSimulationRunning()) input.mouseDown = true;
+  if (e.button === 0 && flow.isSimulationRunning() && !flow.stage?.isInputLocked?.()) {
+    input.mouseDown = true;
+    if (squad.active?.archetype === 'panshi') {
+      squad.tryAttack(squad.active, input.mouseX, input.mouseY, world);
+    }
+  }
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) input.mouseDown = false;

@@ -95,7 +95,7 @@ export class SquadManager {
     // 二隊統一從建築「入口」生成進場
     const spawnOffsets = [
       { dx: -14, dy: -36 }, // 1 雷鳴
-      { dx: 20, dy: 0 }, // 2 盤石
+      { dx: 20, dy: 0 }, // 2 磐石
       { dx: -14, dy: 36 }, // 3 餃子
     ];
 
@@ -226,9 +226,9 @@ export class SquadManager {
     return executeSkill(op, aimX, aimY, world);
   }
 
-  damageOperative(op, baseDamage, world, knockX = 0, knockY = 0) {
+  damageOperative(op, baseDamage, world, knockX = 0, knockY = 0, opts = {}) {
     const isControlled = op.index === this.activeIndex;
-    const result = applyIncomingDamage(op, baseDamage, isControlled, world, knockX, knockY);
+    const result = applyIncomingDamage(op, baseDamage, isControlled, world, knockX, knockY, opts);
     if (result === 'downed' && op.index === this.activeIndex) {
       this.cycleActive(world.effects, world.audio);
     }
@@ -261,6 +261,7 @@ export class SquadManager {
       op.evadeTimer = Math.max(0, op.evadeTimer - dt);
       op.postStrikeRetreatTimer = Math.max(0, op.postStrikeRetreatTimer - dt);
       op.bashVisualTimer = Math.max(0, op.bashVisualTimer - dt);
+      op.pulseVisualTimer = Math.max(0, (op.pulseVisualTimer || 0) - dt);
 
       // 彈藥自動換彈與理智值動態變化（純數值狀態，UI 模組只讀渲染）
       if (op.reloadTimer > 0) {
@@ -290,6 +291,7 @@ export class SquadManager {
         op.downBufferTimer -= dt;
         if (op.downBufferTimer <= 0) {
           op.status = 'kia';
+          op.hp = 0;
           op.downBufferTimer = 0;
           world.effects.spawnLabel(op.x, op.y, '陣亡 (KIA)', '#F43F5E', 1.3);
         }
@@ -337,7 +339,7 @@ export class SquadManager {
 
           op.aimAngle = Math.atan2(input.mouseY - op.y, input.mouseX - op.x);
 
-          if (input.mouseDown) {
+          if (input.mouseDown && op.archetype !== 'panshi') {
             executePrimaryAttack(op, input.mouseX, input.mouseY, world);
           }
         } else {
@@ -350,7 +352,8 @@ export class SquadManager {
         const san = op.sanity ?? 100;
         const sanityMult = op.sanityImmune ? 1.0 : san < 20 ? 0.78 : san < 50 ? 0.9 : 1.0;
         const overMult = op.archetype === 'leiming' && op.skillTimer > 0 ? 1.24 : 1.0;
-        updateOperativeMotion(op, moveX, moveY, dt, evadeMult * sanityMult * overMult);
+        const shieldMult = op.archetype === 'panshi' && op.shieldRaised ? (op.shieldMoveMult ?? 0.6) : 1.0;
+        updateOperativeMotion(op, moveX, moveY, dt, evadeMult * sanityMult * overMult * shieldMult);
       }
     }
 

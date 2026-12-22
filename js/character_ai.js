@@ -2,7 +2,7 @@
 // - recon   ：保命撤離型（拉開距離、邊退邊點射掩護，優先跟隨玩家往入口撤離點移動）
 // - leiming ：安全距離輸出型（中遠距游走，控場集中輸出，貼近自動後撤）
 // - panshi  ：卡位保護型（站異常體與後排隊友之間舉盾，蓄力或近身自動閃光盾擊斷招）
-// - jiaozi  ：冷靜待命型（平時盤石側後方待命，僅在眩暈／硬直或隊友 100px 內被逼近時出手，打完立刻拉開）
+// - jiaozi  ：冷靜待命型（平時磐石側後方待命，僅在眩暈／硬直或隊友 100px 內被逼近時出手，打完立刻拉開）
 
 import { dist } from './config.js';
 import { EXTRACTION_POINT, getSteerPoint, segmentHitsWall } from './map.js';
@@ -222,7 +222,7 @@ function _leimingRangedAI(op, dt, world) {
   return len > 0.01 ? { x: mx / len, y: my / len } : { x: 0, y: 0 };
 }
 
-// 3. 盤石（卡位保護型）：主動卡在異常體與後排隊友之間舉盾；蓄力或逼近時自動閃光盾擊斷招
+// 3. 磐石（純重盾前排）：視距離切換舉盾站在隊伍與 Boss 之間，Boss 蓄力且 E 就緒時偶爾接近打斷
 function _panshiShieldGuardAI(op, dt, world) {
   const boss = world.getBoss();
   const altarTarget = world.getAltarTarget?.(op);
@@ -243,19 +243,32 @@ function _panshiShieldGuardAI(op, dt, world) {
   const dTarget = Math.max(1, dist(op.x, op.y, target.x, target.y));
   op.aimAngle = Math.atan2(target.y - op.y, target.x - op.x);
 
-  // 異常體蓄力或逼近至近距離（<= 128px）時自動施放閃光盾擊斷招
-  if (
-    target === boss &&
-    !segmentHitsWall(op.x, op.y, boss.x, boss.y) &&
-    op.skillCd <= 0 &&
-    (boss.state === 'telegraph' || dTarget <= 128)
-  ) {
-    executeSkill(op, boss.x, boss.y, world);
+  const isCharging =
+    target === boss && (boss.state === 'telegraph' || boss.state === 'pouncing' || Boolean(world.isBossCharging?.()));
+
+  // Boss 蓄力且 E 技就緒、無隔牆阻擋時偶爾嘗試打斷（反應略慢於玩家）
+  if (isCharging && op.skillCd <= 0 && !segmentHitsWall(op.x, op.y, boss.x, boss.y)) {
+    const rng = op.pulseRange ?? 140;
+    if (dTarget <= rng + boss.radius - 10) {
+      op.aiInterruptDelay = (op.aiInterruptDelay || 0) + dt;
+      if (op.aiInterruptDelay >= 0.38) {
+        op.aiInterruptDelay = 0;
+        executeSkill(op, boss.x, boss.y, world);
+      }
+    } else if (dTarget <= rng + 90) {
+      op.shieldRaised = false;
+      const steerC = getSteerPoint(op.x, op.y, boss.x, boss.y);
+      const cd = Math.max(1, dist(op.x, op.y, steerC.x, steerC.y));
+      return { x: (steerC.x - op.x) / cd, y: (steerC.y - op.y) / cd };
+    }
+  } else {
+    op.aiInterruptDelay = 0;
   }
 
-  // 站到「異常體與後排隊友」之間的卡位座標
-  let guardX = target.x - ((target.x - vip.x) / Math.max(1, dist(target.x, target.y, vip.x, vip.y))) * 74;
-  let guardY = target.y - ((target.y - vip.y) / Math.max(1, dist(target.x, target.y, vip.x, vip.y))) * 74;
+  // 站在「異常體與後排隊友」之間的卡位座標
+  const vDist = Math.max(1, dist(target.x, target.y, vip.x, vip.y));
+  let guardX = target.x - ((target.x - vip.x) / vDist) * 78;
+  let guardY = target.y - ((target.y - vip.y) / vDist) * 78;
   if (jiaozi && jiaozi.isCapturing) {
     guardX = jiaozi.x + (target.x - jiaozi.x) * 0.45;
     guardY = jiaozi.y + (target.y - jiaozi.y) * 0.45;
@@ -264,19 +277,18 @@ function _panshiShieldGuardAI(op, dt, world) {
   const steer = getSteerPoint(op.x, op.y, guardX, guardY);
   const gd = dist(op.x, op.y, steer.x, steer.y);
 
-  const holdFireOnBoss = Boolean(boss && world.canCaptureBoss(boss));
-  if (!(target === boss && holdFireOnBoss) && dTarget <= (op.bashReach + (target.radius || 22))) {
-    executePrimaryAttack(op, target.x, target.y, world);
-  }
+  // 距離過遠需快速補位時暫收盾，進入威脅範圍或 Boss 蓄力時主動舉盾（不連續近戰揮砍）
+  const shouldRaise = isCharging || dTarget <= 230 || gd <= 42;
+  op.shieldRaised = shouldRaise && !segmentHitsWall(op.x, op.y, target.x, target.y);
 
-  if (gd > 14) {
+  if (gd > 16) {
     return { x: (steer.x - op.x) / gd, y: (steer.y - op.y) / gd };
   }
   return { x: 0, y: 0 };
 }
 
 // 4. 餃子（冷靜待命型）：嚴禁無腦貼臉追打！
-//    平時在盤石側後方游走待命；僅在「眩暈／大硬直」或「異常體逼近隊友至 100px 內」時出手，打完立刻拉開
+//    平時在磐石側後方游走待命；僅在「眩暈／大硬直」或「異常體逼近隊友至 100px 內」時出手，打完立刻拉開
 function _jiaoziCalmFinisherAI(op, dt, world) {
   const boss = world.getBoss();
   const panshi = world.getOperativeById('panshi');
@@ -321,7 +333,7 @@ function _jiaoziCalmFinisherAI(op, dt, world) {
     return { x: (steer.x - op.x) / sd, y: (steer.y - op.y) / sd };
   }
 
-  // 平時冷靜待命：停在盤石側後方（若盤石陣亡則在主控側後方）
+  // 平時冷靜待命：停在磐石側後方（若磐石陣亡則在主控側後方）
   const anchor = panshi && panshi.status === 'alive' ? panshi : activeOp;
   const sideAngle = anchor.aimAngle + Math.PI + op.aiStrafeDir * 0.72;
   const waitX = anchor.x + Math.cos(sideAngle) * 76;

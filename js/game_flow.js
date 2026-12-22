@@ -102,6 +102,7 @@ export class GameFlowStateMachine {
     for (const op of ctx.squad.operatives) {
       if (op.status === 'downed_buffer') {
         op.status = 'kia';
+        op.hp = 0;
         op.downBufferTimer = 0;
       }
     }

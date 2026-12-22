@@ -1837,7 +1837,7 @@ body {
   height: 3.5px;
 }
 
-.hud-float-layer .boss-threshold span {
+.hud-float-layer .boss-threshold {
   display: none;
 }
 

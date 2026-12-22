@@ -673,16 +673,69 @@ export class TacticalRenderer {
       ctx.restore();
     }
 
-    // 盤石弧形防暴盾
+    // 磐石弧形防暴盾（舉盾姿態明顯強化，收盾姿態僅保留淡細收合輪廓）
     if (op.id === 'panshi' && op.status === 'alive') {
+      const raised = Boolean(op.shieldRaised);
       ctx.save();
       ctx.rotate(op.aimAngle);
-      ctx.strokeStyle = op.bashVisualTimer > 0 ? '#FFFFFF' : '#7BA6C7';
-      ctx.shadowColor = op.color;
-      ctx.shadowBlur = op.bashVisualTimer > 0 ? 5 : 2;
-      ctx.lineWidth = op.bashVisualTimer > 0 ? 4.8 : 3.2;
+      if (raised) {
+        // 舉盾狀態：清晰低飽和藍圖重盾弧板
+        ctx.strokeStyle = 'rgba(138, 184, 217, 0.32)';
+        ctx.lineWidth = 8.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 20.5, -0.96, 0.96);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#8AB8D9';
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 20.5, -0.96, 0.96);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22.2, -0.92, 0.92);
+        ctx.stroke();
+
+        // 暗金藍圖中軸鉚釘標記
+        ctx.strokeStyle = '#C8A864';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(16.5, 0);
+        ctx.lineTo(24.0, 0);
+        ctx.stroke();
+      } else {
+        // 收盾狀態：貼身極淡收合細弧
+        ctx.strokeStyle = 'rgba(123, 166, 199, 0.36)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16.2, -0.58, 0.58);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 磐石 E 技「破勢盾震」冷白／暗金藍圖弧形脈衝波
+    if (op.id === 'panshi' && op.pulseVisualTimer > 0) {
+      const pMax = op.pulseVisualMax || 0.34;
+      const t = 1 - op.pulseVisualTimer / pMax;
+      const maxR = op.pulseRange || 140;
+      const curR = 20 + (1 - Math.pow(1 - t, 2.2)) * (maxR - 20);
+      const alpha = Math.max(0, (1 - t) * 0.92);
+      const hf = op.pulseHalfFov || 0.85;
+      ctx.save();
+      ctx.rotate(op.pulseAngle ?? op.aimAngle);
+      ctx.strokeStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 2.6 * (1 - t * 0.5);
       ctx.beginPath();
-      ctx.arc(0, 0, op.bashVisualTimer > 0 ? 26 : 18, -0.82, 0.82);
+      ctx.arc(0, 0, curR, -hf, hf);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(200, 168, 100, ${(alpha * 0.72).toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(16, curR - 14), -hf * 0.9, hf * 0.9);
       ctx.stroke();
       ctx.restore();
     }

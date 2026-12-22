@@ -24,7 +24,7 @@ export const FREED_ANGEL_CONFIG = {
   sanityRippleMaxRadius: 1100,
   sanityRippleDrain: 14,
 
-  // 2) 單根巨型蓄力黑羽（遠程高傷，可側閃或由盤石舉盾格擋）
+  // 2) 單根巨型蓄力黑羽（遠程高傷，可側閃或由磐石舉盾格擋）
   featherCooldown: 6.2,
   featherChargeTime: 1.35,
   featherSpeed: 640,
@@ -2037,7 +2037,8 @@ export function createStage01Church() {
                 FREED_ANGEL_CONFIG.aoeDamage,
                 ctx.world,
                 Math.cos(ang) * 220,
-                Math.sin(ang) * 220
+                Math.sin(ang) * 220,
+                { unblockable: true, isAoe: true }
               );
               ctx.effects.triggerRedFlash(0.12);
             }
@@ -2046,11 +2047,10 @@ export function createStage01Church() {
         }
       }
 
-      // 被眩暈／致盲時暫停蓄力與冷卻推進
+      // 被眩暈／致盲時暫停蓄力與冷卻推進（無浮字，靠微頓幀＋碎裂效果回饋）
       if (boss.stunTimer > 0 || boss.blindTimer > 0) {
         if (st.active) {
-          st.active = null;
-          ctx.effects.spawnLabel(boss.x, boss.y - 32, '蓄力打斷！', '#FDE047', 0.9);
+          this.interruptBossCharge(boss, ctx);
         }
         return;
       }
@@ -2942,6 +2942,41 @@ export function createStage01Church() {
 
     isCutsceneActive() {
       return Boolean(this.cutscene);
+    },
+
+    isBossCharging() {
+      return Boolean(this.freedMode && this.freedSkillState?.active);
+    },
+
+    interruptBossCharge(boss, ctx) {
+      const act = this.freedSkillState?.active;
+      if (!act) return false;
+      const bx = boss?.x ?? 640;
+      const by = boss?.y ?? 200;
+      const ang = act.angle ?? Math.PI / 2;
+      // 蓄力軌道碎裂消散（冷白／暗金／暗紅碎片，無「打斷！」浮字）
+      if (ctx?.effects) {
+        for (let k = 1; k <= 5; k++) {
+          const sx = bx + Math.cos(ang) * (24 + k * 46);
+          const sy = by + Math.sin(ang) * (24 + k * 46);
+          ctx.effects.spawnSquareDebris(sx, sy, ang, 4, 2.4, ['#E2E8F0', '#C8A864', '#B84255']);
+        }
+        ctx.effects.spawnRipple(bx, by, {
+          color: '#E2E8F0',
+          maxRadius: 96,
+          duration: 0.28,
+          count: 1,
+          lineWidth: 1.5,
+        });
+      }
+      if (act.type === 'feather') {
+        this.freedSkillState.featherCd = Math.max(this.freedSkillState.featherCd, 2.6);
+      } else if (act.type === 'sweep') {
+        this.freedSkillState.sweepCd = Math.max(this.freedSkillState.sweepCd, 2.2);
+      }
+      this.freedSkillState.active = null;
+      this.freedSkillState.gapTimer = Math.max(this.freedSkillState.gapTimer, 1.2);
+      return true;
     },
 
     drawStageOverlay(ctx, time, _flow, squad) {

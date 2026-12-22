@@ -22,7 +22,7 @@ export const COLORS = {
   RECON_BLUE: '#C8963E', // 一隊偵察組統一低飽和琥珀金
   TEAM1_AMBER: '#C8963E',
   TEAM2_YELLOW: '#C8963E', // 二隊 1 號位・雷鳴（低飽和琥珀金）
-  TEAM2_SHIELD_BLUE: '#5B8FB9', // 二隊 2 號位・盤石（冷灰藍）
+  TEAM2_SHIELD_BLUE: '#5B8FB9', // 二隊 2 號位・磐石（冷灰藍）
   JIAOZI_ORANGE: '#B84A4A', // 二隊 3 號位・餃子（暗磚紅）
   REPORT_ORANGE: '#C96D3B', // 第三階段結算報告暗橘主題
   SUSPECT_GRAY: '#94A3B8', // 未知目標／死亡小怪灰色
@@ -155,8 +155,8 @@ export const TEAM2_OPERATIVES = [
     id: 'panshi',
     archetype: 'panshi',
     slot: 2,
-    name: '盤石',
-    role: '前排盾衛・閃光斷招',
+    name: '磐石',
+    role: '純重盾前排・打斷',
     color: COLORS.TEAM2_SHIELD_BLUE,
     maxHp: 225,
     speed: 146, // 最穩重的前排推進速度
@@ -164,21 +164,17 @@ export const TEAM2_OPERATIVES = [
     radius: 15,
     fovHalf: 0.65,
     fovRange: 340,
-    shieldBlockRatio: 0.65, // 正面舉盾吸收 65% 傷害
-    attackCooldown: 0.5,
-    attackDamage: 20,
-    bashReach: 86,
-    bashKnockback: 360,
-    skillName: '閃光盾擊',
-    skillCooldown: 6.5,
-    flashRange: 148,
-    flashHalfFov: 0.72,
-    flashDamage: 28,
-    flashKnockback: 620,
-    blindDuration: 2.0,
-    stunDuration: 1.4,
-    wallStunDuration: 2.8,
-    wallSlamDamage: 35,
+    shieldBlockRatio: 0.72, // 舉盾期間正面格擋減傷 72%
+    shieldMoveMult: 0.6, // 舉盾期間移速降至 60%
+    attackCooldown: 0.18, // 舉盾／收盾切換防連點間隔
+    attackDamage: 0,
+    skillName: '破勢盾震',
+    skillCooldown: 8.0,
+    pulseRange: 140,
+    pulseHalfFov: 0.85,
+    pulseDamage: 4,
+    pulseKnockback: 260,
+    pulseStunDuration: 1.2,
     downBufferDuration: 0,
   },
   {
@@ -282,7 +278,7 @@ export const RADIO_LINES = {
   team2Deploy: ['二隊接管現場！一隊撤離！'],
   team1WipedDeploy: ['一隊失聯！二隊緊急接管，目標極度狂暴！'],
   weak: ['目標血量低於 25%！切 3 號位餃子按 E 活捉！'],
-  captureStart: ['開始 3 秒收容鎖定！盤石卡位護我！'],
+  captureStart: ['開始 3 秒收容鎖定！磐石卡位護我！'],
   captureInterrupt: ['收容讀條被攻擊打斷！'],
   berserkWarning: '收容裝置過載失效！目標已無法活捉——指揮部授權二隊直接擊斃（就地處決）！',
 };

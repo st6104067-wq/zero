@@ -132,9 +132,9 @@ export function createStageSec00() {
           },
           {
             slot: '2',
-            name: '盤石',
+            name: '磐石',
             color: '#38BDF8',
-            gear: '前排防暴盾（正面吸傷 65%）/ E：閃光盾擊（近距離打斷與撞牆眩暈）',
+            gear: '左鍵切換舉盾／收盾（正面格擋減傷）/ E：破勢盾震（打斷蓄力）',
           },
           {
             slot: '3',

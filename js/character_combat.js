@@ -21,7 +21,7 @@ export const CHARACTER_ARCHETYPES = {
     bonusVsControlled: 2.0,
     aiStyle: 'ranged_kiter',
   },
-  // 二隊 2 號位・盤石：前排盾衛，正面舉盾吸傷、窄走廊卡位、E 鍵閃光盾擊眩暈
+  // 二隊 2 號位・磐石：純重盾前排，左鍵切換舉盾／收盾格擋正面攻擊，E 鍵破勢盾震打斷蓄力
   panshi: {
     kind: 'panshi',
     hasFirearm: false,
@@ -163,52 +163,12 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     return true;
   }
 
-  // 二隊盤石：揮盾近戰擊退
+  // 二隊磐石：左鍵單擊切換「舉盾／收盾」（無連續揮盾輸出、切角色仍保持當前狀態）
   if (op.archetype === 'panshi') {
     op.attackCd = op.attackCooldown;
-    op.bashVisualTimer = 0.22;
-    op.bashAngle = angle;
-    world.audio.playShieldBash();
-
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
-    let hitAny = false;
-
-    for (const m of world.getMinions()) {
-      const d = dist(op.x, op.y, m.x, m.y);
-      if (d <= op.bashReach + m.radius) {
-        const dot = ((m.x - op.x) * cosA + (m.y - op.y) * sinA) / Math.max(1, d);
-        if (dot > 0.28) {
-          hitAny = true;
-          m.kbVx += ((m.x - op.x) / Math.max(1, d)) * op.bashKnockback;
-          m.kbVy += ((m.y - op.y) / Math.max(1, d)) * op.bashKnockback;
-          world.damageMinion(m, op.attackDamage);
-        }
-      }
-    }
-
-    const boss = world.getBoss();
-    if (boss) {
-      const d = dist(op.x, op.y, boss.x, boss.y);
-      if (d <= op.bashReach + boss.radius) {
-        const dot = ((boss.x - op.x) * cosA + (boss.y - op.y) * sinA) / Math.max(1, d);
-        if (dot > 0.24) {
-          hitAny = true;
-          boss.kbVx += ((boss.x - op.x) / Math.max(1, d)) * op.bashKnockback * 0.72;
-          boss.kbVy += ((boss.y - op.y) / Math.max(1, d)) * op.bashKnockback * 0.72;
-          boss.pinnedTimer = Math.max(boss.pinnedTimer, 1.5);
-          world.damageBoss(boss, op.attackDamage, op, { heavy: true });
-        }
-      }
-    }
-
-    if (world.hitAltarsInRange?.(op, aimX, aimY, op.bashReach + 12, op.attackDamage * 1.4)) {
-      hitAny = true;
-    }
-
-    if (hitAny) {
-      world.effects.addShake(5, 0.11);
-      world.effects.spawnSquareDebris(op.x + cosA * 48, op.y + sinA * 48, angle, 9, 1.1, ['#FFFFFF', '#FDE047']);
+    op.shieldRaised = !op.shieldRaised;
+    if (op.shieldRaised) {
+      world.audio.playShieldBlock();
     }
     return true;
   }
@@ -338,29 +298,38 @@ export function executeSkill(op, aimX, aimY, world) {
     return true;
   }
 
-  // 盤石：E 鍵閃光盾擊（近距離打斷＋致盲＋短暫眩暈＋擊退撞牆強化）
+  // 磐石：E 鍵破勢盾震（原地扇形打斷蓄力、0.1s 微頓幀、1.2s 短硬直、無位移無浮字）
   if (op.archetype === 'panshi') {
     if (op.skillCd > 0) return false;
     op.skillCd = op.skillCooldown;
-    op.bashVisualTimer = 0.3;
-    op.bashAngle = angle;
+    op.pulseVisualTimer = 0.34;
+    op.pulseVisualMax = 0.34;
+    op.pulseAngle = angle;
+    op.pulseRange = op.pulseRange ?? 140;
     world.audio.playInterrupt();
-    world.effects.addShake(10, 0.2);
-    world.effects.spawnFlashCone(op.x, op.y, angle, op.flashHalfFov, op.flashRange);
-    world.effects.spawnSquareDebris(op.x + Math.cos(angle) * 34, op.y + Math.sin(angle) * 34, angle, 22, 1.4, ['#FFFFFF', '#FDE047']);
+    world.effects.addShake(7, 0.16);
+    world.effects.spawnRipple(op.x + Math.cos(angle) * 20, op.y + Math.sin(angle) * 20, {
+      color: '#CBD5E1',
+      maxRadius: op.pulseRange,
+      duration: 0.34,
+      count: 2,
+      lineWidth: 1.6,
+    });
 
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
-    const cosThresh = Math.cos(op.flashHalfFov + 0.22);
+    const cosThresh = Math.cos((op.pulseHalfFov ?? 0.85) + 0.18);
+    const rng = op.pulseRange ?? 140;
+    const dmg = op.pulseDamage ?? 4;
 
     for (const m of world.getMinions()) {
       const d = dist(op.x, op.y, m.x, m.y);
-      if (d <= op.flashRange + m.radius) {
+      if (d <= rng + m.radius) {
         const dot = ((m.x - op.x) * cosA + (m.y - op.y) * sinA) / Math.max(1, d);
         if (dot >= cosThresh) {
-          m.kbVx += ((m.x - op.x) / Math.max(1, d)) * op.flashKnockback;
-          m.kbVy += ((m.y - op.y) / Math.max(1, d)) * op.flashKnockback;
-          world.damageMinion(m, op.flashDamage);
+          m.kbVx += ((m.x - op.x) / Math.max(1, d)) * (op.pulseKnockback ?? 260);
+          m.kbVy += ((m.y - op.y) / Math.max(1, d)) * (op.pulseKnockback ?? 260);
+          if (dmg > 0) world.damageMinion(m, dmg);
         }
       }
     }
@@ -368,24 +337,31 @@ export function executeSkill(op, aimX, aimY, world) {
     const boss = world.getBoss();
     if (boss) {
       const d = dist(op.x, op.y, boss.x, boss.y);
-      if (d <= op.flashRange + boss.radius + 14) {
+      if (d <= rng + boss.radius + 16) {
         const dot = ((boss.x - op.x) * cosA + (boss.y - op.y) * sinA) / Math.max(1, d);
-        if (dot >= cosThresh || d < 86) {
+        if (dot >= cosThresh || d < 78) {
           const nx = (boss.x - op.x) / Math.max(1, d);
           const ny = (boss.y - op.y) / Math.max(1, d);
-          boss.kbVx += nx * op.flashKnockback;
-          boss.kbVy += ny * op.flashKnockback;
-          boss.blindTimer = Math.max(boss.blindTimer, op.blindDuration);
-          boss.stunTimer = Math.max(boss.stunTimer, op.stunDuration);
-          boss.wallSlamArmedTimer = 0.72;
-          boss.pinnedTimer = Math.max(boss.pinnedTimer, 2.2);
-          if (boss.state === 'telegraph' || boss.state === 'pouncing') {
-            boss.state = 'stunned';
-            boss.stateTimer = 0;
-            boss.pounceTargetId = null;
+          const stageCharging = Boolean(world.isBossCharging?.());
+          const coreCharging = boss.state === 'telegraph' || boss.state === 'pouncing';
+          if (stageCharging || coreCharging) {
+            // 直接打斷蓄力／前搖、約 0.1s 微頓幀、1.2s 短暫硬直（無浮字）
+            world.triggerHitstop?.(0.1);
+            world.interruptBossCharge?.(boss);
+            if (coreCharging) {
+              boss.state = 'stunned';
+              boss.stateTimer = 0;
+              boss.pounceTargetId = null;
+            }
+            boss.stunTimer = Math.max(boss.stunTimer, op.pulseStunDuration ?? 1.2);
+            world.effects.addShake(9, 0.18);
+            world.effects.spawnSquareDebris(boss.x, boss.y, Math.atan2(ny, nx), 16, 2.2, ['#E2E8F0', '#C8A864', '#9E2A3B']);
+          } else {
+            // 非蓄力目標：僅給小幅擊退拉開空間
+            boss.kbVx += nx * (op.pulseKnockback ?? 260);
+            boss.kbVy += ny * (op.pulseKnockback ?? 260);
           }
-          world.damageBoss(boss, op.flashDamage, op, { heavy: true });
-          world.effects.spawnLabel(boss.x, boss.y - 12, '閃光盾擊！眩暈', '#FEF08A', 1.0);
+          if (dmg > 0) world.damageBoss(boss, dmg, op, {});
         }
       }
     }
@@ -419,21 +395,28 @@ export function executeSkill(op, aimX, aimY, world) {
   return false;
 }
 
-// 受傷計算：含盤石正面舉盾吸傷、一隊 AI 減半＋1.5s 無敵＋加速拉開、餃子受傷打斷收容
-export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world, knockX = 0, knockY = 0) {
+// 受傷計算：僅磐石主動舉盾時格擋正面攻擊（背面／側面與地上 AOE 全額吃傷）
+export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world, knockX = 0, knockY = 0, opts = {}) {
   if (op.status !== 'alive' || op.invulnTimer > 0) return false;
 
   let dmg = baseDamage;
+  let blocked = false;
 
-  // 盤石正面舉盾吸收傷害
-  if (op.archetype === 'panshi' && (Math.hypot(knockX, knockY) > 10)) {
+  // 磐石必須主動處於舉盾姿態才可格擋正面攻擊；地上 AOE 與側背攻擊不減傷
+  if (
+    op.archetype === 'panshi' &&
+    op.shieldRaised &&
+    !opts.unblockable &&
+    !opts.isAoe &&
+    Math.hypot(knockX, knockY) > 10
+  ) {
     const fromAngle = Math.atan2(-knockY, -knockX);
     const diff = Math.abs(Math.atan2(Math.sin(fromAngle - op.aimAngle), Math.cos(fromAngle - op.aimAngle)));
     if (diff < 1.15) {
-      dmg = Math.max(4, Math.round(dmg * (1 - op.shieldBlockRatio)));
+      blocked = true;
+      dmg = Math.max(3, Math.round(dmg * (1 - op.shieldBlockRatio)));
       world.audio.playShieldBlock();
-      world.effects.spawnLabel(op.x, op.y - 10, `舉盾格擋 -${dmg}`, '#FDE047', 0.72);
-      world.effects.spawnBurst(op.x + Math.cos(op.aimAngle) * 20, op.y + Math.sin(op.aimAngle) * 20, 5, '#FDE047', 120, 3);
+      world.effects.spawnBurst(op.x + Math.cos(op.aimAngle) * 20, op.y + Math.sin(op.aimAngle) * 20, 6, '#CBD5E1', 130, 2.8);
     }
   }
 
@@ -451,8 +434,8 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
     op.sanity = Math.max(0, (op.sanity ?? 100) - Math.max(10, Math.round(dmg * 0.65)));
   }
   op.hurtTimer = 0.34;
-  op.vx += knockX * (op.archetype === 'panshi' ? 0.45 : 0.8);
-  op.vy += knockY * (op.archetype === 'panshi' ? 0.45 : 0.8);
+  op.vx += knockX * (blocked ? 0.35 : 0.8);
+  op.vy += knockY * (blocked ? 0.35 : 0.8);
 
   if (op.isCapturing) {
     op.isCapturing = false;
@@ -461,11 +444,12 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
     world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.captureInterrupt), { duration: 2.0, force: true });
   }
 
-  world.effects.addShake(isPhase1AI ? 4 : 6.5, 0.13);
-  world.effects.spawnBurst(op.x, op.y, 6, COLORS.ANOMALY_RED, 140, 3.8);
-  world.audio.playHit(true);
+  world.effects.addShake(isPhase1AI ? 4 : blocked ? 3.5 : 6.5, 0.13);
+  world.effects.spawnBurst(op.x, op.y, 6, blocked ? '#94A3B8' : COLORS.ANOMALY_RED, 140, 3.8);
+  world.audio.playHit(!blocked);
 
   if (op.hp <= 0) {
+    op.hp = 0;
     if (op.downBufferDuration > 0) {
       op.status = 'downed_buffer';
       op.downBufferTimer = op.downBufferDuration;
@@ -473,6 +457,7 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
       world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.downBuffer), { duration: 2.2, force: true });
     } else {
       op.status = 'kia';
+      op.shieldRaised = false;
       world.effects.spawnLabel(op.x, op.y, '陣亡 (KIA)', COLORS.ANOMALY_RED, 1.3);
     }
     return 'downed';
@@ -481,7 +466,7 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
   if (isPhase1AI) {
     world.effects.spawnLabel(op.x, op.y, `-${dmg} (掩護減半)`, '#FDE68A', 0.75);
     world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.aiHurt), { duration: 1.6, cooldown: 2.6 });
-  } else if (op.archetype !== 'panshi') {
+  } else if (!blocked) {
     world.effects.spawnLabel(op.x, op.y, `-${dmg}`, '#FDA4AF', 0.65);
   }
   return 'hurt';
