@@ -1835,9 +1835,10 @@ export function createStage01Church() {
       const prevBossY = boss ? boss.y : ANGEL_HOME.y;
       ctx.enemyMgr.update(dt, ctx.input, ctx.squad, ctx.effects, ctx.audio, null, null, ctx.world);
 
-      // 墮天使自身血量歸零或被收容後，進入牧師收容過場（鎖定操作，純動畫）
-      if (this._phase === 2 && !this._outcome && !this.cutscene && boss && (boss.dead || boss.captured || boss.hp <= 0)) {
-        this._startPriestCutscene(ctx, boss);
+      // 墮天使自身血量歸零或被收容後，進入牧師收容過場（鎖定操作，純動畫；需讀 raw targets 因 damageBoss 會設 dead=true）
+      const rawBoss = ctx.enemyMgr.targets?.find((t) => t.isReal) || boss;
+      if (this._phase === 2 && !this._outcome && !this.cutscene && rawBoss && (rawBoss.dead || rawBoss.captured || rawBoss.hp <= 0)) {
+        this._startPriestCutscene(ctx, rawBoss);
         return { contacted: true };
       }
 

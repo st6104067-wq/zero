@@ -297,7 +297,7 @@ function buildSquadCards() {
         <span class="bar-val hp-val"></span>
       </div>
       ${
-        squad.phase === 1
+        squad.phase === 1 || flow.stage?.id === 'CHURCH-01'
           ? `<div class="bar-row">
                <span class="bar-label">理</span>
                <div class="bar-track"><div class="bar-fill sanity"></div></div>
@@ -454,10 +454,10 @@ function updateHUD() {
     uiCard.hpVal.textContent = `${Math.ceil(op.hp)}`;
 
     if (uiCard.sanFill && uiCard.sanVal) {
-      const sanPct = Math.max(0, Math.min(100, op.sanity ?? 100));
+      const sanPct = op.sanityImmune ? 100 : Math.max(0, Math.min(100, op.sanity ?? 100));
       uiCard.sanFill.style.width = `${sanPct}%`;
-      uiCard.sanFill.classList.toggle('low', sanPct <= 30);
-      uiCard.sanVal.textContent = `${Math.ceil(sanPct)}`;
+      uiCard.sanFill.classList.toggle('low', !op.sanityImmune && sanPct <= 30);
+      uiCard.sanVal.textContent = op.sanityImmune ? '免疫' : `${Math.ceil(sanPct)}`;
     }
 
     if (uiCard.ammoPill && op.maxAmmo) {
