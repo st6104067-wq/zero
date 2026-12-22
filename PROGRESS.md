@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-21 / `feat/stage4-stamps-and-report`（第 4 份戰術印章、過場簡報與結算表精修）
-- 目前已完成的內容（對照四階段路線）：**第 1～4 份視覺對齊全部完成**。第 1 份（低飽和藍圖底層與光影）完成；第 2 份（方案 A 純左右雙欄外殼、刻度尺與高 DPI）完成；第 3 份（曳光彈道射線、火花、1px 波紋環與破壞碎石焦痕）完成；第 4 份完成（雙框斜角戰術印章含微震縮放動畫、暗化極簡 `REVIEW / EQUIPMENT` 簡報卡、`CAST // 本期出演` 去框線與隊伍色塊結算表；縮短 `已鎖定目標！保持視線撤離` 喊話；新增內嵌 SVG favicon 消除 403/404 console 訊息）。
-- 上次更動的關鍵檔案：`index.html`、`styles.css`、`js/config.js`、`js/ui_renderer.js`、`PROGRESS.md`。
+- 最後更新日期與分支：2026-12-21 / `main`（第 1～4 份視覺對齊全部完成並合併）
+- 目前已完成的內容（對照四階段路線）：**第 1～4 份視覺對齊全部完成**。第 1 份（低飽和藍圖底層與光影）完成；第 2 份（方案 A 純左右雙欄外殼、刻度尺與高 DPI）完成；第 3 份（曳光彈道射線、火花、1px 波紋環與破壞碎石焦痕）完成；第 4 份完成（雙框斜角戰術印章、極簡 SVG 單線 `REVIEW / EQUIPMENT` 簡報卡、`CAST // 本期出演` 去框線與隊伍色塊結算表、全站統一低調暗金 `.tactical-confirm-btn` 按鈕；縮短目標鎖定喊話；內嵌 SVG favicon 達成零 console 錯誤）。
+- 上次更動的關鍵檔案：`index.html`、`styles.css`、`js/config.js`、`js/ui_renderer.js`、`js/stage_01_church.js`、`PROGRESS.md`。
 - 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
-- 下一步單一任務：將 `feat/stage4-stamps-and-report` 合併回 `main` 後，進行全關卡遊玩手感與數值平衡微調。
+- 下一步單一任務：本機實玩手感與機制微調：優先把整體節奏調慢。
