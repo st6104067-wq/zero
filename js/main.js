@@ -535,7 +535,7 @@ function handleKeyDown(e) {
     return;
   }
 
-  if (!flow.isSimulationRunning()) return;
+  if (!flow.isSimulationRunning() || flow.stage?.isInputLocked?.()) return;
 
   if (e.code === 'Digit1' || e.code === 'Numpad1') {
     squad.switchTo(0, effects, audio);

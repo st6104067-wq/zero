@@ -43,8 +43,7 @@
   - 垂直四區地圖：前廳（`ENTRY: 640, 668, r: 40`）→ 中廊＋左右側室 → 祈禱廳（兩排八角石柱＋4 座指引燈 `GUIDING_LAMP_DEFS`，`maxHp: 22`）→ 祭壇密室（墮天使 `ANGEL_HOME: 640, 88`，祭壇 I/II/III `maxHp: 130 / 150 / 165` 各自獨立於 Boss HP）。
   - 鏡頭設定：`zoom: 1.3`、`mode: 'follow'`、`bounds: { minX: 72, maxX: 1208, minY: 0, maxY: 760 }`。
   - 專屬美術：`buildChurchArtCache()` 繪製暖暗棕紅中央矩形地磚、紅地毯暗金滾邊、牆體 45° 斜線紋理、壁龕骨架與對稱石棺；`drawCandleCluster()` 繪製 5～7 點燭台群；雙層同心法陣與 5 條環狀金屬鎖鏈。
-  - 核心機制：炸藥使祭壇「充能 +30%」、墮天使於三座祭壇全毀前鎖死 `SANCTUM_BOSS_BOUNDS`（全毀後解除密室限制）、破城大錘（持有人陣亡掉落可按 `E` 接手；非餃子打祭壇 III 傷害 `34`、持槌預設自動轉 AI 護衛模式並蓄力 `HAMMER_CHARGE_DURATION = 2.0`s、受傷打斷硬直 `0.6`s、頂層常駐實體大槌渲染）、目前一隊仍保留直視理智流失（`TEAM1_GAZE_DRAIN`）與 `[失控]` 叛變友傷邏輯（二隊已關閉理智）。
-- `js/civilian.js`（119 行）：未使用之舊版平民／人質模組（未被 `main.js` 引入）。
+  - 核心機制：炸藥使祭壇「充能 +30%」、墮天使於三座祭壇全毀前鎖死 `SANCTUM_BOSS_BOUNDS`（全毀後解除密室限制並進入 `FREED_ANGEL_CONFIG` 脫困 4 招慢節奏技能組：穿牆理智波紋＋分段弱化／餃子完全免疫、單根巨型蓄力黑羽、揮翅近戰扇形、地上 1px 紅圈定點 AOE）、破城大錘（持有人陣亡掉落可按 `E` 接手；非餃子打祭壇 III 傷害 `34`、持槌預設自動轉 AI 護衛模式並蓄力 `HAMMER_CHARGE_DURATION = 2.0`s、受傷打斷硬直 `0.6`s、頂層常駐實體大槌渲染）、一隊保留直視理智流失（`TEAM1_GAZE_DRAIN`）與 `[失控]` 叛變友傷邏輯（二隊餃子具母體植入體完全免疫理智攻擊）；墮天使 HP 歸零後鎖定操作播放牧師走入喊「阿門。」＋白金擴散波紋＋「已收容」印章收尾過場。
 - 相容轉匯空殼：`js/ai_teammate.js`（轉匯 `character_ai.js`）、`js/renderer.js`（轉匯 `ui_renderer.js`）、`js/ui_flow.js`（轉匯 `ui_renderer.js`）。
 
 ---

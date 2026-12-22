@@ -298,10 +298,15 @@ export class GameFlowStateMachine {
 
     if (this.state === GAME_STATES.DISPOSAL) {
       this.elapsedTime += dt;
-      ctx.squad.update(dt, ctx.input, ctx.world);
+      const inputLocked = Boolean(this.stage?.isInputLocked?.());
+      if (!inputLocked) {
+        ctx.squad.update(dt, ctx.input, ctx.world);
+      }
       this.stage.onUpdate(dt, ctx);
       ctx.effects.update(dt, ctx.playBounds);
-      ctx.resolveProjectiles();
+      if (!inputLocked) {
+        ctx.resolveProjectiles();
+      }
 
       // 失敗條件：二隊全員陣亡
       if (ctx.squad.allLost()) {

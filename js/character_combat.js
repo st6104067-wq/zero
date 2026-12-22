@@ -127,8 +127,10 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
       }
     }
 
-    op.attackCd = overdrive ? op.overdriveCooldown : op.attackCooldown;
-    const lowSanitySpread = (op.sanity ?? 100) < 35 ? 0.14 : 0;
+    const san = op.sanity ?? 100;
+    const fireRateMult = op.sanityImmune ? 1.0 : san < 20 ? 1.26 : san < 50 ? 1.12 : 1.0;
+    op.attackCd = (overdrive ? op.overdriveCooldown : op.attackCooldown) * fireRateMult;
+    const lowSanitySpread = !op.sanityImmune && san < 35 ? 0.12 : 0;
     const spread = (Math.random() - 0.5) * ((overdrive ? 0.08 : 0.04) + lowSanitySpread);
     const finalAngle = angle + spread;
     const muzzleX = op.x + Math.cos(finalAngle) * 26;
@@ -445,7 +447,9 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
   }
 
   op.hp = Math.max(0, op.hp - dmg);
-  op.sanity = Math.max(0, (op.sanity ?? 100) - Math.max(10, Math.round(dmg * 0.65)));
+  if (!op.sanityImmune && !op.lockSanityRegen) {
+    op.sanity = Math.max(0, (op.sanity ?? 100) - Math.max(10, Math.round(dmg * 0.65)));
+  }
   op.hurtTimer = 0.34;
   op.vx += knockX * (op.archetype === 'panshi' ? 0.45 : 0.8);
   op.vy += knockY * (op.archetype === 'panshi' ? 0.45 : 0.8);

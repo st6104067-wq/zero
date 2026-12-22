@@ -269,17 +269,21 @@ export class SquadManager {
           op.ammo = op.maxAmmo;
         }
       }
-      const bossNear = world.getExposedBoss();
-      if (bossNear) {
-        const db = dist(op.x, op.y, bossNear.x, bossNear.y);
-        if (db < 295) {
-          const pressure = db < 150 ? 19.0 : 11.0;
-          op.sanity = Math.max(0, op.sanity - dt * pressure);
+      if (op.sanityImmune) {
+        op.sanity = 100;
+      } else if (!op.lockSanityRegen) {
+        const bossNear = world.getExposedBoss();
+        if (bossNear) {
+          const db = dist(op.x, op.y, bossNear.x, bossNear.y);
+          if (db < 295) {
+            const pressure = db < 150 ? 19.0 : 11.0;
+            op.sanity = Math.max(0, op.sanity - dt * pressure);
+          } else {
+            op.sanity = Math.min(100, op.sanity + dt * 1.4);
+          }
         } else {
-          op.sanity = Math.min(100, op.sanity + dt * 1.4);
+          op.sanity = Math.min(100, op.sanity + dt * 2.0);
         }
-      } else {
-        op.sanity = Math.min(100, op.sanity + dt * 2.0);
       }
 
       if (op.status === 'downed_buffer') {
@@ -343,7 +347,8 @@ export class SquadManager {
         }
 
         const evadeMult = op.evadeTimer > 0 ? 1.48 : 1.0;
-        const sanityMult = (op.sanity ?? 100) < 35 ? 0.88 : 1.0;
+        const san = op.sanity ?? 100;
+        const sanityMult = op.sanityImmune ? 1.0 : san < 20 ? 0.78 : san < 50 ? 0.9 : 1.0;
         const overMult = op.archetype === 'leiming' && op.skillTimer > 0 ? 1.24 : 1.0;
         updateOperativeMotion(op, moveX, moveY, dt, evadeMult * sanityMult * overMult);
       }

@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-22 / `feat/style-unification`（全站視覺風格統一完成）
-- 目前已完成的內容（對照四階段路線）：**全站視覺風格統一完成**（第 1～4 份視覺對齊已合併 `main`；本分支將關卡選擇 `#overlay-select`、`.terminal-panel`、`.stage-card`、`.secondary-btn` 及所有殘留亮橘／亮藍按鈕統一為「極簡暗金細框戰術終端風」，搭配極淡 45° 剖面斜線與無發光乾淨層次；完整保留聖骸教堂 `TEAM1_GAZE_DRAIN` 理智機制與方案 A 雙欄版面）。
-- 上次更動的關鍵檔案：`styles.css`、`PROGRESS.md`。
-- 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
+- 最後更新日期與分支：2026-12-22 / `feat/fallen-angel-freed-kit`（墮天使脫困 4 招慢節奏技能組＋牧師收容過場動畫）
+- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊與全站風格統一皆已合併 `main`。本分支於 [stage_01_church.js](file:///home/antigravity/zero/js/stage_01_church.js) 實作三座祭壇全毀後的 `FREED_ANGEL_CONFIG` 脫困技能組（1px 暗紅穿牆理智波紋＋雷鳴／盤石分段弱化與 `[動搖]` 提示、餃子完全免疫；單根巨型蓄力黑羽；揮翅近戰扇形；地上 1px 紅圈定點 AOE）以及墮天使 HP 歸零後的「牧師走入喊『阿門。』＋白金擴散波紋＋『已收容』印章」收尾過場。
+- 上次更動的關鍵檔案：`js/stage_01_church.js`、`js/squad.js`、`js/character_combat.js`、`js/game_flow.js`、`js/main.js`、`DESIGN.md`、`PROGRESS.md`。
+- 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留一隊直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
 - 下一步單一任務：可視化調參面板＋調慢整體節奏。

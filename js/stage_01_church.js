@@ -8,12 +8,53 @@ import {
   clampOutsideWalls,
   getSteerPoint,
   moveCircleAlongWalls,
+  pointInWall,
   resolveCircleWalls,
   segmentHitsWall,
   setActiveMap,
 } from './map.js';
 
 const T = 18; // 加厚實心教堂牆體
+
+// 二階段「三座祭壇全毀、墮天使脫困後」4 招慢節奏技能與牧師收容過場集中調參常數
+export const FREED_ANGEL_CONFIG = {
+  // 1) 不可躲避的理智波紋（穿牆軟倒數；餃子完全免疫）
+  sanityRippleInterval: 8.0,
+  sanityRippleSpeed: 320,
+  sanityRippleMaxRadius: 1100,
+  sanityRippleDrain: 14,
+
+  // 2) 單根巨型蓄力黑羽（遠程高傷，可側閃或由盤石舉盾格擋）
+  featherCooldown: 6.2,
+  featherChargeTime: 1.35,
+  featherSpeed: 640,
+  featherLength: 74,
+  featherRadius: 10,
+  featherDamage: 48,
+
+  // 3) 揮翅近戰（防貼臉）
+  wingSweepCooldown: 4.8,
+  wingSweepChargeTime: 0.78,
+  wingSweepRange: 116,
+  wingSweepHalfFov: 1.05,
+  wingSweepDamage: 32,
+  wingSweepKnockback: 440,
+
+  // 4) 地上紅圈範圍技（定點 AOE）
+  aoeCooldown: 7.4,
+  aoeChargeTime: 1.4,
+  aoeRadius: 68,
+  aoeDamage: 38,
+  aoeMaxTargets: 2,
+
+  // 脫困技能全域間隔與追擊速度倍率
+  globalSkillGap: 1.6,
+  freedMoveSpeedMult: 0.85,
+
+  // 牧師收容過場動畫時間
+  priestWalkDuration: 1.65,
+  priestAmenDuration: 1.3,
+};
 
 // 垂直四區教堂牆體（南→北：前廳 → 中廊(含左右側室) → 祈禱廳 → 祭壇密室）
 const CHURCH_WALLS = [
@@ -676,11 +717,22 @@ export function createStage01Church() {
     hammerLastHp: null,
     // 理智失控叛變子彈清單
     insaneBullets: [],
+    // 二階段脫困 4 招技能與牧師收容過場狀態
+    freedMode: false,
+    freedSanityRipples: [],
+    freedFeathers: [],
+    freedAoeZones: [],
+    freedSkillState: null,
+    cutscene: null,
     _artCache: null,
     _outcome: null,
     _sanctumWarnCd: 0,
     _phase: 1,
     _lastCamera: null,
+
+    isInputLocked() {
+      return Boolean(this.cutscene);
+    },
 
     _ensureArtCache() {
       if (!this._artCache) {
@@ -943,6 +995,12 @@ export function createStage01Church() {
       this.hammerInterruptStun = 0;
       this.hammerLastHp = null;
       this.insaneBullets = [];
+      this.freedMode = false;
+      this.freedSanityRipples = [];
+      this.freedFeathers = [];
+      this.freedAoeZones = [];
+      this.freedSkillState = null;
+      this.cutscene = null;
       _hammerPickupQueued = false;
       _switchKeyQueued = false;
 
@@ -1033,8 +1091,20 @@ export function createStage01Church() {
       this.hammerInterruptStun = 0;
       this.hammerLastHp = null;
       this.insaneBullets = [];
+      this.freedMode = false;
+      this.freedSanityRipples = [];
+      this.freedFeathers = [];
+      this.freedAoeZones = [];
+      this.freedSkillState = null;
+      this.cutscene = null;
       _hammerPickupQueued = false;
       _switchKeyQueued = false;
+
+      const jiaozi = ctx.squad?.getById?.('jiaozi') || ctx.squad?.operatives?.find((o) => o.id === 'jiaozi');
+      if (jiaozi) {
+        jiaozi.sanityImmune = true;
+        jiaozi.sanity = 100;
+      }
 
       // 二隊階段預設指引燈已熄滅
       this.lampsCleared = true;
@@ -1343,6 +1413,11 @@ export function createStage01Church() {
       this._lastCamera = ctx.camera || null;
       this._sanctumWarnCd = Math.max(0, this._sanctumWarnCd - dt);
 
+      if (this.cutscene) {
+        this._updatePriestCutscene(dt, ctx);
+        return { contacted: true };
+      }
+
       for (const a of this.altars) {
         a.glowTimer = Math.max(0, a.glowTimer - dt);
         a.hurtFlash = Math.max(0, a.hurtFlash - dt);
@@ -1613,9 +1688,27 @@ export function createStage01Church() {
 
       let activeGazeDanger = 0;
       if (this._phase === 2) {
-        for (const op of ctx.squad.operatives) {
-          op.sanity = 100;
-          if (op.isInsane) op.isInsane = false;
+        if (!this.freedMode) {
+          for (const op of ctx.squad.operatives) {
+            op.sanity = 100;
+            if (op.isInsane) op.isInsane = false;
+          }
+        } else {
+          for (const op of ctx.squad.operatives) {
+            if (op.id === 'jiaozi' || op.sanityImmune) {
+              op.sanity = 100;
+            } else {
+              op.lockSanityRegen = true;
+              if (op.status === 'alive' && (op.sanity ?? 100) < 20) {
+                op._shakenLabelCd = Math.max(0, (op._shakenLabelCd || 0) - dt);
+                if (op._shakenLabelCd <= 0) {
+                  op._shakenLabelCd = 2.2;
+                  ctx.effects.spawnLabel(op.x, op.y - 24, '[動搖]', '#FDA4AF', 0.9);
+                }
+              }
+            }
+            if (op.isInsane) op.isInsane = false;
+          }
         }
         this.gazeAlertLevel = 0;
       } else if (boss && !boss.captured) {
@@ -1729,24 +1822,38 @@ export function createStage01Church() {
         if (hit) this.insaneBullets.splice(i, 1);
       }
 
+      if (this._phase === 2 && !this.freedMode && this.altars.length > 0 && this.altars.every((a) => a.destroyed)) {
+        this._enterFreedMode(ctx, boss);
+      }
+
+      if (this.freedMode && boss && !boss.captured && !boss.dead) {
+        boss.attackCd = 99;
+        boss.pulseCd = 99;
+      }
+
       const prevBossX = boss ? boss.x : ANGEL_HOME.x;
       const prevBossY = boss ? boss.y : ANGEL_HOME.y;
       ctx.enemyMgr.update(dt, ctx.input, ctx.squad, ctx.effects, ctx.audio, null, null, ctx.world);
 
-      // 墮天使自身血量歸零或被收容後才判定勝利（與祭壇血量完全獨立）
-      if (this._phase === 2 && !this._outcome && boss && (boss.dead || boss.captured || boss.hp <= 0)) {
-        this._outcome = 'captured';
-        ctx.effects.showBanner('墮天使已收容！', '異界行動 #02 — 任務完成', 2.6);
+      // 墮天使自身血量歸零或被收容後，進入牧師收容過場（鎖定操作，純動畫）
+      if (this._phase === 2 && !this._outcome && !this.cutscene && boss && (boss.dead || boss.captured || boss.hp <= 0)) {
+        this._startPriestCutscene(ctx, boss);
+        return { contacted: true };
+      }
+
+      if (this.freedMode && boss && !boss.captured && !this.cutscene) {
+        this._updateFreedAngelKit(dt, ctx, boss);
       }
 
       // === 機制 2：強制將墮天使鎖死於祭壇密室內＋略微放慢二隊移動與攻擊節奏＋拉開最小碰撞距離 ===
       if (boss && !boss.captured) {
         boss.invulnerable = this.altars.some((a) => !a.destroyed);
         if (this._phase === 2 && this.angelAwake) {
-          // 略微下調墮天使追擊位移速度與攻擊頻率，確保收容流程穩定可通關
-          boss.x = prevBossX + (boss.x - prevBossX) * 0.72;
-          boss.y = prevBossY + (boss.y - prevBossY) * 0.72;
-          if (boss.attackCd > 1.0 && boss.attackCd < 2.2) {
+          const speedFactor = this.freedMode ? FREED_ANGEL_CONFIG.freedMoveSpeedMult : 0.72;
+          const chargingFreeze = this.freedSkillState?.active ? 0.15 : speedFactor;
+          boss.x = prevBossX + (boss.x - prevBossX) * chargingFreeze;
+          boss.y = prevBossY + (boss.y - prevBossY) * chargingFreeze;
+          if (!this.freedMode && boss.attackCd > 1.0 && boss.attackCd < 2.2) {
             boss.attackCd = Math.min(2.4, boss.attackCd + dt * 0.35);
           }
         }
@@ -1799,6 +1906,328 @@ export function createStage01Church() {
       }
 
       return { contacted: this.reconContacted };
+    },
+
+    _enterFreedMode(ctx, boss) {
+      this.freedMode = true;
+      this.freedSanityRipples = [];
+      this.freedFeathers = [];
+      this.freedAoeZones = [];
+      this.freedSkillState = {
+        sanityTimer: 2.2,
+        featherCd: 2.6,
+        sweepCd: 1.8,
+        aoeCd: 4.2,
+        gapTimer: 0.9,
+        active: null, // { type: 'feather' | 'sweep', timer, maxTimer, angle, targetX, targetY }
+      };
+      for (const op of ctx.squad.operatives) {
+        if (op.id === 'jiaozi' || op.sanityImmune) {
+          op.sanityImmune = true;
+          op.sanity = 100;
+        } else {
+          op.lockSanityRegen = true;
+        }
+      }
+      if (boss) {
+        boss.invulnerable = false;
+        boss.dormant = false;
+        boss.exposed = true;
+        boss.state = 'chase';
+        boss.attackCd = 99;
+      }
+    },
+
+    _updateFreedAngelKit(dt, ctx, boss) {
+      const st = this.freedSkillState;
+      if (!st) return;
+
+      const aliveOps = ctx.squad.operatives.filter((o) => o.status === 'alive');
+      if (aliveOps.length === 0) return;
+
+      // 1) 更新已釋放的穿牆理智波紋（只降不升、絕不觸發失控叛變；餃子完全免疫）
+      for (let i = this.freedSanityRipples.length - 1; i >= 0; i--) {
+        const rp = this.freedSanityRipples[i];
+        rp.radius += FREED_ANGEL_CONFIG.sanityRippleSpeed * dt;
+        for (const op of aliveOps) {
+          if (rp.hitIds.has(op.id)) continue;
+          if (dist(rp.x, rp.y, op.x, op.y) <= rp.radius) {
+            rp.hitIds.add(op.id);
+            if (op.id === 'jiaozi' || op.sanityImmune) {
+              ctx.effects.spawnLabel(op.x, op.y - 20, '免疫', '#94A3B8', 0.7);
+            } else {
+              op.sanity = Math.max(0, (op.sanity ?? 100) - FREED_ANGEL_CONFIG.sanityRippleDrain);
+              ctx.effects.triggerRedFlash(0.08);
+              if (op.sanity < 20) {
+                ctx.effects.spawnLabel(op.x, op.y - 24, '[動搖]', '#FDA4AF', 0.9);
+              }
+            }
+          }
+        }
+        if (rp.radius >= rp.maxRadius) {
+          this.freedSanityRipples.splice(i, 1);
+        }
+      }
+
+      // 2) 更新飛行中的巨型暗紅黑羽／暗矛
+      for (let i = this.freedFeathers.length - 1; i >= 0; i--) {
+        const f = this.freedFeathers[i];
+        const prevX = f.x;
+        const prevY = f.y;
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.life -= dt;
+        if (f.life <= 0 || pointInWall(f.x, f.y, 2) || segmentHitsWall(prevX, prevY, f.x, f.y)) {
+          ctx.effects.spawnHitSparks(prevX, prevY, f.angle + Math.PI, 8, '#B84255');
+          ctx.effects.spawnDustPuffs(prevX, prevY, 4);
+          this.freedFeathers.splice(i, 1);
+          continue;
+        }
+        let hitOp = false;
+        for (const op of aliveOps) {
+          if (dist(f.x, f.y, op.x, op.y) <= op.radius + FREED_ANGEL_CONFIG.featherRadius) {
+            const kbX = Math.cos(f.angle) * 260;
+            const kbY = Math.sin(f.angle) * 260;
+            ctx.squad.damageOperative(op, FREED_ANGEL_CONFIG.featherDamage, ctx.world, kbX, kbY);
+            ctx.effects.spawnHitSparks(f.x, f.y, f.angle + Math.PI, 10, '#B84255');
+            ctx.effects.triggerRedFlash(0.12);
+            hitOp = true;
+            break;
+          }
+        }
+        if (hitOp) {
+          this.freedFeathers.splice(i, 1);
+        }
+      }
+
+      // 3) 更新地上 1px 暗紅圈定點 AOE
+      for (let i = this.freedAoeZones.length - 1; i >= 0; i--) {
+        const z = this.freedAoeZones[i];
+        z.elapsed += dt;
+        if (z.elapsed >= z.chargeTime) {
+          ctx.audio.playInterrupt();
+          ctx.effects.spawnRipple(z.x, z.y, { color: '#B84255', maxRadius: z.radius + 26, duration: 0.42, count: 2, lineWidth: 1.2 });
+          ctx.effects.spawnGroundCrack(z.x, z.y, 24);
+          ctx.effects.spawnSquareDebris(z.x, z.y, 0, 14, Math.PI * 2, ['#1E293B', '#334155', '#9E2A3B']);
+          ctx.effects.addShake(6, 0.16);
+          for (const op of aliveOps) {
+            if (dist(z.x, z.y, op.x, op.y) <= z.radius + op.radius * 0.6) {
+              const ang = Math.atan2(op.y - z.y, op.x - z.x);
+              ctx.squad.damageOperative(
+                op,
+                FREED_ANGEL_CONFIG.aoeDamage,
+                ctx.world,
+                Math.cos(ang) * 220,
+                Math.sin(ang) * 220
+              );
+              ctx.effects.triggerRedFlash(0.12);
+            }
+          }
+          this.freedAoeZones.splice(i, 1);
+        }
+      }
+
+      // 被眩暈／致盲時暫停蓄力與冷卻推進
+      if (boss.stunTimer > 0 || boss.blindTimer > 0) {
+        if (st.active) {
+          st.active = null;
+          ctx.effects.spawnLabel(boss.x, boss.y - 32, '蓄力打斷！', '#FDE047', 0.9);
+        }
+        return;
+      }
+
+      // 技能 1：定期釋放穿牆理智波紋（不佔用其他招式動作）
+      st.sanityTimer -= dt;
+      if (st.sanityTimer <= 0) {
+        st.sanityTimer = FREED_ANGEL_CONFIG.sanityRippleInterval;
+        this.freedSanityRipples.push({
+          x: boss.x,
+          y: boss.y,
+          radius: 14,
+          maxRadius: FREED_ANGEL_CONFIG.sanityRippleMaxRadius,
+          hitIds: new Set(),
+        });
+        ctx.audio.playRadarPing();
+      }
+
+      // 找最近存活幹員
+      let nearestOp = aliveOps[0];
+      let nearestDist = Infinity;
+      for (const op of aliveOps) {
+        const d = dist(boss.x, boss.y, op.x, op.y);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestOp = op;
+        }
+      }
+
+      // 若正在蓄力「巨型黑羽」或「揮翅近戰」
+      if (st.active) {
+        const act = st.active;
+        act.timer += dt;
+        boss.aimAngle = act.angle;
+        if (act.type === 'feather' && act.timer < act.maxTimer * 0.72) {
+          // 前 72% 蓄力期間緩慢追蹤目標角度，後段鎖定讓玩家可抓時機側閃
+          const targetAng = Math.atan2(nearestOp.y - boss.y, nearestOp.x - boss.x);
+          const diff = Math.atan2(Math.sin(targetAng - act.angle), Math.cos(targetAng - act.angle));
+          act.angle += diff * Math.min(1, dt * 3.2);
+        }
+        if (act.timer >= act.maxTimer) {
+          if (act.type === 'feather') {
+            const ang = act.angle;
+            this.freedFeathers.push({
+              x: boss.x + Math.cos(ang) * (boss.radius + 14),
+              y: boss.y + Math.sin(ang) * (boss.radius + 14),
+              vx: Math.cos(ang) * FREED_ANGEL_CONFIG.featherSpeed,
+              vy: Math.sin(ang) * FREED_ANGEL_CONFIG.featherSpeed,
+              angle: ang,
+              life: 2.2,
+            });
+            ctx.audio.playShoot(true);
+            ctx.effects.addShake(5, 0.14);
+            st.featherCd = FREED_ANGEL_CONFIG.featherCooldown;
+          } else if (act.type === 'sweep') {
+            ctx.audio.playShieldBash();
+            ctx.effects.spawnMeleeSlash(boss.x, boss.y, act.angle, '#B84255');
+            ctx.effects.addShake(7, 0.16);
+            for (const op of aliveOps) {
+              const d = dist(boss.x, boss.y, op.x, op.y);
+              if (d <= FREED_ANGEL_CONFIG.wingSweepRange + op.radius) {
+                const angToOp = Math.atan2(op.y - boss.y, op.x - boss.x);
+                const diff = Math.abs(Math.atan2(Math.sin(angToOp - act.angle), Math.cos(angToOp - act.angle)));
+                if (diff <= FREED_ANGEL_CONFIG.wingSweepHalfFov) {
+                  ctx.squad.damageOperative(
+                    op,
+                    FREED_ANGEL_CONFIG.wingSweepDamage,
+                    ctx.world,
+                    Math.cos(angToOp) * FREED_ANGEL_CONFIG.wingSweepKnockback,
+                    Math.sin(angToOp) * FREED_ANGEL_CONFIG.wingSweepKnockback
+                  );
+                  ctx.effects.triggerRedFlash(0.12);
+                }
+              }
+            }
+            st.sweepCd = FREED_ANGEL_CONFIG.wingSweepCooldown;
+          }
+          st.active = null;
+          st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap;
+        }
+        return;
+      }
+
+      st.featherCd = Math.max(0, st.featherCd - dt);
+      st.sweepCd = Math.max(0, st.sweepCd - dt);
+      st.aoeCd = Math.max(0, st.aoeCd - dt);
+      st.gapTimer = Math.max(0, st.gapTimer - dt);
+      if (st.gapTimer > 0) return;
+
+      // 技能 3：近距離防貼臉揮翅近戰
+      if (st.sweepCd <= 0 && nearestDist <= FREED_ANGEL_CONFIG.wingSweepRange + 14) {
+        st.active = {
+          type: 'sweep',
+          timer: 0,
+          maxTimer: FREED_ANGEL_CONFIG.wingSweepChargeTime,
+          angle: Math.atan2(nearestOp.y - boss.y, nearestOp.x - boss.x),
+        };
+        return;
+      }
+
+      // 技能 4：腳下紅圈定點 AOE
+      if (st.aoeCd <= 0) {
+        const picked = aliveOps.slice(0, FREED_ANGEL_CONFIG.aoeMaxTargets);
+        for (const op of picked) {
+          this.freedAoeZones.push({
+            x: op.x,
+            y: op.y,
+            radius: FREED_ANGEL_CONFIG.aoeRadius,
+            elapsed: 0,
+            chargeTime: FREED_ANGEL_CONFIG.aoeChargeTime,
+          });
+        }
+        st.aoeCd = FREED_ANGEL_CONFIG.aoeCooldown;
+        st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap;
+        return;
+      }
+
+      // 技能 2：單根巨型蓄力黑羽
+      if (st.featherCd <= 0) {
+        st.active = {
+          type: 'feather',
+          timer: 0,
+          maxTimer: FREED_ANGEL_CONFIG.featherChargeTime,
+          angle: Math.atan2(nearestOp.y - boss.y, nearestOp.x - boss.x),
+        };
+      }
+    },
+
+    _startPriestCutscene(ctx, boss) {
+      boss.hp = 0;
+      boss.dead = false;
+      boss.captured = false;
+      boss.state = 'patrol';
+      boss.stunTimer = 99;
+      this.freedFeathers = [];
+      this.freedAoeZones = [];
+      this.freedSanityRipples = [];
+      if (this.freedSkillState) this.freedSkillState.active = null;
+      ctx.input.mouseDown = false;
+
+      const startX = 640;
+      const startY = 690;
+      const targetX = clamp(boss.x, 340, 940);
+      const targetY = clamp(boss.y + 82, 160, 560);
+      this.cutscene = {
+        phase: 'walk',
+        timer: 0,
+        priest: { x: startX, y: startY, startX, startY, targetX, targetY, spoke: false },
+        bossX: boss.x,
+        bossY: boss.y,
+      };
+      ctx.camera?.focusTarget(targetX, (targetY + boss.y) * 0.5, 3.2, { zoom: 1.48 });
+    },
+
+    _updatePriestCutscene(dt, ctx) {
+      const cs = this.cutscene;
+      if (!cs) return;
+      cs.timer += dt;
+      const p = cs.priest;
+
+      if (cs.phase === 'walk') {
+        const frac = clamp(cs.timer / FREED_ANGEL_CONFIG.priestWalkDuration, 0, 1);
+        const eased = 1 - Math.pow(1 - frac, 2);
+        p.x = p.startX + (p.targetX - p.startX) * eased;
+        p.y = p.startY + (p.targetY - p.startY) * eased;
+        if (frac >= 1) {
+          cs.phase = 'amen';
+          cs.timer = 0;
+          p.spoke = true;
+          ctx.audio.playSealSuccess();
+          ctx.effects.spawnRipple(cs.bossX, cs.bossY, {
+            color: '#E2E8F0',
+            maxRadius: 340,
+            duration: 1.35,
+            count: 3,
+            lineWidth: 1.4,
+          });
+          ctx.effects.spawnRipple(cs.bossX, cs.bossY, {
+            color: '#F5E6C4',
+            maxRadius: 240,
+            duration: 1.15,
+            count: 2,
+            lineWidth: 1.1,
+          });
+        }
+        return;
+      }
+
+      if (cs.phase === 'amen') {
+        if (cs.timer >= FREED_ANGEL_CONFIG.priestAmenDuration) {
+          const boss = ctx.enemyMgr.boss;
+          if (boss) boss.captured = true;
+          this.cutscene = null;
+          this._outcome = 'captured';
+        }
+      }
     },
 
     checkWinCondition() {
@@ -2186,6 +2615,170 @@ export function createStage01Church() {
         ctx.beginPath();
         ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+
+      // 11) 二階段脫困後：地上 1px 暗紅圈定點 AOE
+      for (const z of this.freedAoeZones) {
+        const frac = clamp(z.elapsed / Math.max(0.01, z.chargeTime), 0, 1);
+        ctx.save();
+        ctx.fillStyle = `rgba(158, 42, 59, ${0.08 + frac * 0.14})`;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius * frac, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(184, 66, 85, 0.85)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(217, 83, 106, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius * frac, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 12) 二階段脫困後：不可躲避的 1px 暗紅穿牆理智波紋
+      for (const rp of this.freedSanityRipples) {
+        const alpha = clamp(1 - rp.radius / rp.maxRadius, 0.12, 0.78);
+        ctx.save();
+        ctx.strokeStyle = `rgba(184, 66, 85, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        if (rp.radius > 28) {
+          ctx.strokeStyle = `rgba(158, 42, 59, ${(alpha * 0.55).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y, rp.radius - 18, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 13) 二階段脫困後：巨型黑羽瞄準線／揮翅扇形預警
+      if (this.freedMode && this.freedSkillState?.active && boss && !boss.captured) {
+        const act = this.freedSkillState.active;
+        const frac = clamp(act.timer / Math.max(0.01, act.maxTimer), 0, 1);
+        if (act.type === 'feather') {
+          const locked = frac >= 0.72;
+          ctx.save();
+          ctx.translate(boss.x, boss.y);
+          ctx.rotate(act.angle);
+          ctx.strokeStyle = locked ? 'rgba(217, 83, 106, 0.9)' : 'rgba(184, 66, 85, 0.55)';
+          ctx.lineWidth = locked ? 1.4 : 1;
+          if (!locked) ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(boss.radius + 8, 0);
+          ctx.lineTo(540, 0);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 蓄力中的暗紅黑羽輪廓
+          const len = 34 + frac * 40;
+          ctx.fillStyle = '#3B0A16';
+          ctx.strokeStyle = '#B84255';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(boss.radius + 10 + len, 0);
+          ctx.lineTo(boss.radius + 10 + len * 0.3, -7);
+          ctx.lineTo(boss.radius + 10, 0);
+          ctx.lineTo(boss.radius + 10 + len * 0.3, 7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        } else if (act.type === 'sweep') {
+          const rng = FREED_ANGEL_CONFIG.wingSweepRange;
+          const hf = FREED_ANGEL_CONFIG.wingSweepHalfFov;
+          ctx.save();
+          ctx.translate(boss.x, boss.y);
+          ctx.fillStyle = `rgba(158, 42, 59, ${0.12 + frac * 0.16})`;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, rng * frac, act.angle - hf, act.angle + hf);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(184, 66, 85, 0.85)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, rng, act.angle - hf, act.angle + hf);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 14) 二階段脫困後：飛行中的單根巨型暗紅黑羽／暗矛
+      for (const f of this.freedFeathers) {
+        const len = FREED_ANGEL_CONFIG.featherLength;
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.angle);
+        // 尾跡細線
+        ctx.strokeStyle = 'rgba(184, 66, 85, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-len * 1.15, 0);
+        ctx.lineTo(-len * 0.35, 0);
+        ctx.stroke();
+
+        // 巨型低飽和暗紅黑羽／暗矛主體
+        ctx.fillStyle = '#3A0B17';
+        ctx.strokeStyle = '#C96A7E';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(len * 0.45, 0);
+        ctx.lineTo(-len * 0.1, -9.5);
+        ctx.lineTo(-len * 0.55, -4);
+        ctx.lineTo(-len * 0.42, 0);
+        ctx.lineTo(-len * 0.55, 4);
+        ctx.lineTo(-len * 0.1, 9.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#F3B5B5';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.35, 0);
+        ctx.lineTo(len * 0.38, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 15) 收尾過場：牧師走入現場喊「阿門。」
+      if (this.cutscene?.priest) {
+        const p = this.cutscene.priest;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = 'rgba(8, 11, 16, 0.92)';
+        ctx.strokeStyle = '#D4A848';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 白色領口／極簡十字標記
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(0, 6);
+        ctx.moveTo(-4.5, -1.5);
+        ctx.lineTo(4.5, -1.5);
+        ctx.stroke();
+
+        drawPillLabel(ctx, '牧師', 0, -24, '#D4A848', '#F5E6C4', 8.5);
+        if (p.spoke) {
+          drawPillLabel(ctx, '「阿門。」', 0, -42, '#E2E8F0', '#F8FAFC', 9.5);
+        }
         ctx.restore();
       }
     },
