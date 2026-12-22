@@ -320,8 +320,10 @@ body {
 
 /* 黑底極簡 REVIEW / EQUIPMENT + 紅色「駁回」印章 */
 .minimalist-black {
-  background: rgba(6, 8, 12, 0.97) !important;
-  border-color: rgba(245, 183, 49, 0.5) !important;
+  background: rgba(5, 7, 11, 0.97) !important;
+  border: 1px solid rgba(200, 160, 72, 0.38) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 .equipment-grid {
   grid-template-columns: repeat(3, 1fr) !important;
@@ -329,53 +331,53 @@ body {
 .loadout-card {
   position: relative;
   overflow: hidden;
-  padding-top: 22px !important;
+  padding-top: 24px !important;
 }
 .ethics-review-tag {
   position: absolute;
-  top: 5px;
+  top: 6px;
   left: 8px;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.6px;
-  color: #fde68a;
-  background: rgba(245, 183, 49, 0.14);
-  border: 1px solid rgba(245, 183, 49, 0.35);
-  border-radius: 2px;
+  color: #c8a048;
+  background: rgba(200, 160, 72, 0.1);
+  border: 1px solid rgba(200, 160, 72, 0.32);
+  border-radius: 0;
   padding: 1px 5px;
 }
 .approved-stamp {
   position: absolute;
-  top: 5px;
+  top: 6px;
   right: 8px;
   padding: 1px 6px;
-  border: 1.5px solid #4ade80;
-  border-radius: 3px;
+  border: 1px solid rgba(74, 222, 128, 0.65);
+  border-radius: 0;
   color: #86efac;
-  font-size: 9.5px;
-  font-weight: 900;
+  font-size: 9px;
+  font-weight: 800;
   letter-spacing: 1px;
-  background: rgba(6, 40, 20, 0.72);
+  background: rgba(6, 32, 18, 0.72);
 }
 .loadout-card.is-rejected {
-  opacity: 0.82;
-  background: rgba(30, 12, 14, 0.68);
+  opacity: 0.85;
+  background: rgba(20, 10, 12, 0.78);
   padding-bottom: 28px !important;
 }
 .rejected-stamp {
   position: absolute;
   bottom: 8px;
   right: 10px;
-  padding: 2px 10px;
-  border: 2.5px solid #ef4444;
-  border-radius: 4px;
-  color: #f87171;
-  font-size: 12.5px;
+  padding: 2px 9px;
+  border: 2px solid #b84242;
+  border-radius: 0;
+  color: #f3b5b5;
+  font-size: 11.5px;
   font-weight: 900;
   letter-spacing: 2px;
   transform: rotate(-12deg);
-  background: rgba(15, 6, 8, 0.92);
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);
+  background: rgba(12, 6, 8, 0.94);
+  box-shadow: inset 0 0 0 1px rgba(184, 66, 66, 0.45);
 }
 
 /* 頂部邊緣緊湊半透明細條提示（取代大型中央黑框，保留祭壇與墮天使視野） */
@@ -771,66 +773,68 @@ body {
   text-align: center;
 }
 
-/* 第三階段：橘色戰術《現場處置報告》 */
+/* 第三階段：低飽和暗底《CAST // 本期出演》現場處置報告 */
 .report-panel {
-  width: min(560px, 100%);
-  border: 2px solid var(--orange);
-  box-shadow: 0 0 42px rgba(249, 115, 22, 0.28), inset 0 0 0 1px rgba(251, 146, 60, 0.22);
-  background: linear-gradient(180deg, rgba(24, 13, 7, 0.96) 0%, rgba(12, 10, 11, 0.96) 100%);
+  width: min(620px, 100%);
+  border: 1px solid rgba(200, 160, 72, 0.38);
+  border-radius: 0;
+  box-shadow: none;
+  background: #080b10;
 }
 
 .report-header {
   display: flex;
   justify-content: space-between;
-  padding: 10px 20px;
-  background: linear-gradient(90deg, rgba(249, 115, 22, 0.32), rgba(154, 52, 18, 0.22));
-  border-bottom: 1px solid var(--orange);
+  padding: 9px 22px;
+  background: rgba(12, 16, 23, 0.96);
+  border-bottom: 1px solid rgba(200, 160, 72, 0.25);
   font-family: "Consolas", monospace;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 10.5px;
+  font-weight: 700;
   letter-spacing: 1.2px;
-  color: #fed7aa;
+  color: #c8a048;
 }
 
 .report-title {
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 900;
-  letter-spacing: 3px;
-  color: #fff7ed;
-  text-shadow: 0 0 18px rgba(249, 115, 22, 0.45);
-  margin: 18px 24px 12px;
+  letter-spacing: 2.2px;
+  color: #e2e8f0;
+  text-shadow: none;
+  margin: 16px 24px 12px;
 }
 
 .report-grade-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 20px;
-  margin: 0 28px 18px;
-  padding: 14px 18px;
-  border-radius: 6px;
-  background: rgba(249, 115, 22, 0.1);
-  border: 1px solid rgba(249, 115, 22, 0.45);
+  gap: 18px;
+  margin: 0 28px 16px;
+  padding: 12px 18px;
+  border-radius: 0;
+  background: rgba(12, 16, 22, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-left: 3px solid #c8a048;
 }
 
 .grade-stamp {
-  width: 72px;
-  height: 72px;
-  border-radius: 8px;
-  border: 3px solid var(--orange);
-  background: rgba(249, 115, 22, 0.2);
-  color: #fde047;
+  width: 64px;
+  height: 64px;
+  border-radius: 0;
+  border: 2px solid #c8a048;
+  background: rgba(200, 160, 72, 0.12);
+  color: #e2c275;
   font-family: "Consolas", sans-serif;
-  font-size: 44px;
+  font-size: 38px;
   font-weight: 900;
   display: grid;
   place-items: center;
-  box-shadow: 0 0 20px rgba(249, 115, 22, 0.4);
+  box-shadow: inset 0 0 0 2px #080b10, inset 0 0 0 3px rgba(200, 160, 72, 0.45);
 }
 
 .report-outcome-wrap { text-align: left; }
-.report-outcome { font-size: 22px; font-weight: 900; color: #ffedd5; }
-.report-note { font-size: 12.5px; color: #fdba74; margin-top: 3px; }
+.report-outcome { font-size: 20px; font-weight: 800; color: #e2e8f0; }
+.report-note { font-size: 12px; color: #94a3b8; margin-top: 3px; }
 
 .orange-primary-btn {
   padding: 11px 36px;
@@ -1003,7 +1007,7 @@ body {
 .stage-desc { font-size: 12.5px; color: #94a3b8; margin-bottom: 8px; }
 .stage-cta { font-size: 12.5px; font-weight: 800; color: #fde047; }
 
-/* 斜角印章過場（紅色「撤離」 / 橘黃色「已收容」 / 紅色「失敗」） */
+/* 斜角雙框戰術印章（紅色「撤離」 / 橘金「已收容」 / 紅色「失敗」） */
 .stamp-overlay {
   position: fixed;
   inset: 0;
@@ -1011,76 +1015,82 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(5, 8, 13, 0.45);
+  background: rgba(4, 6, 10, 0.56);
   pointer-events: none;
 }
 .stamp-box {
-  padding: 18px 54px;
-  border: 7px solid;
-  border-radius: 8px;
-  transform: rotate(-14deg) scale(1);
+  padding: 16px 48px;
+  border: 3px solid;
+  border-radius: 2px;
+  transform: rotate(-13deg) scale(1);
   text-align: center;
-  background: rgba(10, 12, 16, 0.85);
+  background: rgba(8, 10, 14, 0.9);
 }
 .stamp-box.stamp-red {
-  border-color: #ef4444;
-  color: #fca5a5;
-  box-shadow: 0 0 40px rgba(239, 68, 68, 0.45);
+  border-color: #b84242;
+  color: #f3b5b5;
+  box-shadow: inset 0 0 0 3px #080a0e, inset 0 0 0 4.5px rgba(184, 66, 66, 0.72);
 }
 .stamp-box.stamp-orange {
-  border-color: #f59e0b;
-  color: #fde047;
-  box-shadow: 0 0 40px rgba(245, 158, 11, 0.48);
+  border-color: #c8963e;
+  color: #f0d38c;
+  box-shadow: inset 0 0 0 3px #080a0e, inset 0 0 0 4.5px rgba(200, 150, 62, 0.72);
 }
 .stamp-main {
-  font-size: clamp(46px, 8vw, 76px);
+  font-size: clamp(44px, 7.5vw, 72px);
   font-weight: 900;
   letter-spacing: 12px;
   line-height: 1.05;
 }
 .stamp-sub {
-  font-size: 16px;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 700;
   letter-spacing: 2px;
   margin-top: 6px;
+  opacity: 0.9;
 }
 .stamp-animate {
-  animation: stampImpact 0.34s cubic-bezier(0.18, 0.9, 0.32, 1.2) forwards;
+  animation: stampImpact 0.32s cubic-bezier(0.18, 0.9, 0.32, 1.15) forwards;
 }
 @keyframes stampImpact {
-  0% { transform: rotate(-14deg) scale(2.1); opacity: 0; }
-  70% { transform: rotate(-14deg) scale(0.95); opacity: 1; }
-  100% { transform: rotate(-14deg) scale(1); opacity: 1; }
+  0% { transform: rotate(-13deg) scale(2.05); opacity: 0; }
+  62% { transform: rotate(-13.8deg) scale(0.95); opacity: 1; }
+  78% { transform: rotate(-12.4deg) scale(1.02); opacity: 1; }
+  100% { transform: rotate(-13deg) scale(1); opacity: 1; }
 }
 
-/* STATE_BRIEFING 情報復盤面板 */
+/* STATE_BRIEFING 暗化極簡過場簡報卡（REVIEW / EQUIPMENT） */
 .briefing-panel {
   width: min(760px, 100%);
-  border-color: rgba(245, 183, 49, 0.52);
+  border-color: rgba(200, 160, 72, 0.38);
+  border-radius: 0;
 }
 .briefing-header {
-  color: #fde68a;
-  background: rgba(34, 24, 10, 0.92);
-  border-bottom-color: rgba(245, 183, 49, 0.4);
+  color: #c8a048;
+  background: rgba(11, 14, 20, 0.96);
+  border-bottom: 1px solid rgba(200, 160, 72, 0.24);
+  font-size: 10.5px;
+  letter-spacing: 1.2px;
 }
 .briefing-title {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 900;
-  color: #f8fafc;
-  margin: 18px 24px 12px;
+  letter-spacing: 1.5px;
+  color: #e2e8f0;
+  margin: 16px 28px 10px;
 }
 .briefing-section-label {
   text-align: left;
   padding: 0 28px;
-  margin: 10px 0 8px;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  color: #fdba74;
+  margin: 12px 0 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #c8a048;
 }
 .briefing-notes {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   padding: 0 28px;
   margin-bottom: 12px;
   text-align: left;
@@ -1089,23 +1099,24 @@ body {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 9px 12px;
-  background: rgba(15, 23, 34, 0.85);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 4px;
+  padding: 8px 12px;
+  background: rgba(10, 13, 19, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-left: 2px solid rgba(200, 160, 72, 0.55);
+  border-radius: 0;
 }
 .note-code {
   font-family: "Consolas", monospace;
-  font-size: 12px;
-  font-weight: 900;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: rgba(249, 115, 22, 0.22);
-  border: 1px solid rgba(249, 115, 22, 0.55);
-  color: #fde047;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 0;
+  background: rgba(200, 160, 72, 0.12);
+  border: 1px solid rgba(200, 160, 72, 0.38);
+  color: #e2c275;
   flex-shrink: 0;
 }
-.note-text { font-size: 12.5px; line-height: 1.5; color: #e2e8f0; }
+.note-text { font-size: 12px; line-height: 1.5; color: #cbd5e1; }
 
 .briefing-loadout {
   display: grid;
@@ -1117,10 +1128,10 @@ body {
 }
 .loadout-card {
   padding: 10px 12px;
-  background: rgba(15, 23, 34, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-top: 3px solid #f5b731;
-  border-radius: 4px;
+  background: rgba(10, 13, 19, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-top: 2px solid #c8a048;
+  border-radius: 0;
 }
 .loadout-head {
   display: flex;
@@ -1130,21 +1141,21 @@ body {
 }
 .loadout-slot {
   min-width: 24px;
-  height: 19px;
+  height: 18px;
   padding: 0 5px;
-  border-radius: 10px;
-  border: 2px solid;
+  border-radius: 0;
+  border: 1px solid;
   display: grid;
   place-items: center;
   font-family: "Consolas", monospace;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   flex-shrink: 0;
 }
-.loadout-name { font-size: 13.5px; font-weight: 800; color: #f8fafc; }
-.loadout-gear { font-size: 11.5px; line-height: 1.5; color: #cbd5e1; }
+.loadout-name { font-size: 13px; font-weight: 800; color: #e2e8f0; }
+.loadout-gear { font-size: 11px; line-height: 1.48; color: #94a3b8; }
 
-/* CAST 結算名單表 */
+/* CAST // 本期出演 結算名單表（去多餘框線、隊伍色塊清晰） */
 .cast-table-wrap {
   padding: 0 28px;
   margin-bottom: 18px;
@@ -1152,24 +1163,45 @@ body {
 .cast-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 12px;
   text-align: left;
-  background: rgba(12, 16, 22, 0.86);
-  border: 1px solid rgba(249, 115, 22, 0.35);
+  background: transparent;
+  border: none;
+  border-top: 1px solid rgba(200, 160, 72, 0.3);
 }
 .cast-table th,
 .cast-table td {
   padding: 7px 10px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  border: none;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
 }
 .cast-table th {
-  background: rgba(249, 115, 22, 0.18);
-  color: #fed7aa;
-  font-weight: 800;
+  background: rgba(15, 20, 28, 0.9);
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
 }
-.cast-alive { color: #4ade80; font-weight: 800; }
-.cast-evac { color: #fde047; font-weight: 800; }
-.cast-kia { color: #fb7185; font-weight: 800; }
+.cast-team-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+.cast-team-badge.team-1 {
+  background: rgba(200, 150, 62, 0.14);
+  border: 1px solid rgba(200, 150, 62, 0.42);
+  color: #e2c275;
+}
+.cast-team-badge.team-2 {
+  background: rgba(91, 143, 185, 0.14);
+  border: 1px solid rgba(91, 143, 185, 0.42);
+  color: #93c5fd;
+}
+.cast-alive { color: #4ade80; font-weight: 700; }
+.cast-evac { color: #d4a848; font-weight: 700; }
+.cast-kia { color: #e05252; font-weight: 700; }
 .term-primary-btn {
   padding: 11px 36px;
   font-family: inherit;

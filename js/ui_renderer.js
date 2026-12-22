@@ -1612,10 +1612,14 @@ export class TacticalTerminalUI {
             : member.status === 'evacuated'
             ? 'cast-evac'
             : 'cast-alive';
+        const teamBadge =
+          member.team === 1
+            ? '<span class="cast-team-badge team-1">一隊</span>'
+            : '<span class="cast-team-badge team-2">二隊</span>';
         return `
           <tr>
-            <td>${member.team === 1 ? '一隊（偵察組）' : '二隊（處置組）'}</td>
-            <td style="color:${member.color};font-weight:800;">${member.name}</td>
+            <td>${teamBadge}</td>
+            <td style="color:${member.color};font-weight:700;">${member.name}</td>
             <td>${member.role}</td>
             <td class="${statusClass}">${statusLabel}</td>
           </tr>`;
