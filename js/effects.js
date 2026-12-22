@@ -203,9 +203,19 @@ export class EffectsManager {
 
   spawnLabel(x, y, text, color = '#E2E8F0', duration = 0.72) {
     if (this.floatingLabels.length > 16) this.floatingLabels.shift();
+    let spawnY = y - 22;
+    let stack = 0;
+    for (let i = this.floatingLabels.length - 1; i >= 0; i--) {
+      const lb = this.floatingLabels[i];
+      if (Math.abs(lb.x - x) < 46 && Math.abs(lb.y - spawnY) < 16) {
+        stack += 1;
+        spawnY -= 14;
+        if (stack >= 3) break;
+      }
+    }
     this.floatingLabels.push({
-      x: x + (Math.random() - 0.5) * 14,
-      y: y - 22,
+      x: x + (Math.random() - 0.5) * 44,
+      y: spawnY,
       text,
       color,
       life: duration,

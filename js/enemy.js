@@ -276,7 +276,7 @@ export class EnemyManager {
   damageBoss(boss, baseDamage, attacker, effects, audio, opts = {}) {
     if (!boss || boss.dead || boss.captured) return;
     if (boss.invulnerable) {
-      effects.spawnLabel(boss.x, boss.y - 18, '祭壇護盾（無敵）', '#FDA4AF', 0.72);
+      effects.spawnLabel(boss.x, boss.y - 34, '祭壇護盾（無敵）', '#FDA4AF', 0.72);
       audio.playShieldBlock();
       return;
     }
@@ -294,9 +294,9 @@ export class EnemyManager {
     audio.playHit(Boolean(opts.heavy || opts.melee || isDouble));
 
     if (isDouble) {
-      effects.spawnLabel(boss.x, boss.y - 16, `2x 壓制 ${Math.round(dmg)}`, '#FEF08A', 0.7);
+      effects.spawnLabel(boss.x, boss.y - 34, `2x 壓制 ${Math.round(dmg)}`, '#FEF08A', 0.72);
     } else if (opts.melee) {
-      effects.spawnLabel(boss.x, boss.y - 12, `重擊 ${Math.round(dmg)}`, '#FDBA74', 0.72);
+      effects.spawnLabel(boss.x, boss.y - 30, `重擊 ${Math.round(dmg)}`, '#FDBA74', 0.72);
     }
 
     if (!this.berserk && !this.weakNoticeShown && boss.hp > 0 && boss.hp <= boss.maxHp * ANOMALY_CONFIG.capturableRatio) {

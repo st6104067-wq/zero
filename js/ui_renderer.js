@@ -534,7 +534,9 @@ export class TacticalRenderer {
     if (flow) {
       const ez = this.sceneSpec?.layout?.extractionZone;
       if (ez) this._drawExtractZoneState(ctx, flow, squad, ez, time);
-      this._drawFallenMarkers(ctx, flow.fallenTeam1Markers);
+      if (!stage?.isCutsceneActive?.()) {
+        this._drawFallenMarkers(ctx, flow.fallenTeam1Markers);
+      }
     }
 
     // 7. 擴散波、1px 警戒波紋環與殘影

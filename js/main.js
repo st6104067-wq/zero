@@ -402,12 +402,16 @@ function updateHUD() {
       bossBarFill.style.width = `${hudOverride.barPercent}%`;
       bossBarFill.className = hudOverride.berserk ? 'boss-bar-fill berserk' : hudOverride.capturable ? 'boss-bar-fill capturable' : 'boss-bar-fill';
       bossBarWrap.className = hudOverride.berserk ? 'boss-bar-wrap berserk' : 'boss-bar-wrap';
+      const thresholdEl = bossBarWrap.querySelector('.boss-threshold');
+      if (thresholdEl) thresholdEl.style.display = hudOverride.hideThreshold ? 'none' : '';
       bossStatusText.textContent = hudOverride.statusText;
       bossStatusText.className = hudOverride.capturable ? 'boss-status-text capturable' : 'boss-status-text';
       bossBerserkTimer.textContent = hudOverride.timerText;
       phaseHintEl.textContent = hudOverride.hint;
       phaseHintEl.className = hudOverride.berserk ? 'phase-hint berserk' : 'phase-hint active';
     } else if (boss) {
+      const thresholdEl = bossBarWrap.querySelector('.boss-threshold');
+      if (thresholdEl) thresholdEl.style.display = '';
       bossBarWrap.classList.remove('hidden');
       const hpPct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
       const canCap = enemyMgr.canCapture(boss);
