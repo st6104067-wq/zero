@@ -137,6 +137,7 @@ function resolveProjectiles() {
     }
 
     if (hit) {
+      effects.spawnHitSparks(p.x, p.y, p.angle + Math.PI, 5, '#FEF08A');
       effects.projectiles.splice(i, 1);
     }
   }

@@ -10,6 +10,8 @@ export class EffectsManager {
 
   reset() {
     this.radarPings = [];
+    this.rippleRings = []; // 1px 警戒與壓迫同心細線波紋環
+    this.scorchMarks = []; // 破壞後焦黑殘骸
     this.scanWaves = [];
     this.flashCones = [];
     this.meleeSlashes = [];
@@ -26,13 +28,56 @@ export class EffectsManager {
     this.breachDebris = [];
     this.projectiles = [];
     this.banner = null;
+    this.redFlashAlpha = 0;
     this.shakeTime = 0;
     this.shakeIntensity = 0;
     this.bubbleCooldowns = new WeakMap();
   }
 
   spawnTracer(x1, y1, x2, y2, color = '#FEF08A') {
-    this.tracerLines.push({ x1, y1, x2, y2, color, life: 0.09, maxLife: 0.09 });
+    this.tracerLines.push({ x1, y1, x2, y2, color, life: 0.13, maxLife: 0.13 });
+  }
+
+  spawnHitSparks(x, y, dirAngle = 0, count = 5, color = '#FEF08A') {
+    for (let i = 0; i < count; i++) {
+      const a = dirAngle + (Math.random() - 0.5) * 1.6;
+      const spd = 110 + Math.random() * 140;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        color,
+        size: 1.6 + Math.random() * 1.4,
+        life: 0.12 + Math.random() * 0.1,
+        maxLife: 0.22,
+      });
+    }
+  }
+
+  spawnRipple(x, y, { color = '#D4A848', maxRadius = 110, duration = 0.55, count = 2, lineWidth = 1.0 } = {}) {
+    for (let i = 0; i < count; i++) {
+      this.rippleRings.push({
+        x,
+        y,
+        color,
+        radius: 6,
+        maxRadius: maxRadius + i * 18,
+        delay: i * 0.08,
+        life: duration,
+        maxLife: duration,
+        lineWidth,
+      });
+    }
+  }
+
+  spawnScorchMark(x, y, radius = 26) {
+    if (this.scorchMarks.length > 16) this.scorchMarks.shift();
+    this.scorchMarks.push({ x, y, radius, life: 20, maxLife: 20 });
+  }
+
+  triggerRedFlash(alpha = 0.16) {
+    this.redFlashAlpha = Math.max(this.redFlashAlpha, alpha);
   }
 
   spawnMuzzleFlash(x, y, angle) {
@@ -194,7 +239,7 @@ export class EffectsManager {
     this.spawnSquareDebris(x, y, dirAngle, count, spread, ['#F8FAFC', '#BAE6FD']);
   }
 
-  spawnSpeech(owner, text, { duration = 2.0, cooldown = 2.8, force = false } = {}) {
+  spawnSpeech(owner, text, { duration = 1.25, cooldown = 2.8, force = false } = {}) {
     if (!owner || !text) return;
     const now = performance.now() / 1000;
     const last = this.bubbleCooldowns.get(owner) || 0;
@@ -264,9 +309,30 @@ export class EffectsManager {
       if (this.shakeTime === 0) this.shakeIntensity = 0;
     }
 
+    if (this.redFlashAlpha > 0) {
+      this.redFlashAlpha = Math.max(0, this.redFlashAlpha - dt * 0.72);
+    }
+
     if (this.banner) {
       this.banner.timer -= dt;
       if (this.banner.timer <= 0) this.banner = null;
+    }
+
+    for (let i = this.rippleRings.length - 1; i >= 0; i--) {
+      const rr = this.rippleRings[i];
+      if (rr.delay > 0) {
+        rr.delay -= dt;
+        continue;
+      }
+      rr.life -= dt;
+      const p = 1 - Math.max(0, rr.life) / rr.maxLife;
+      rr.radius = 6 + (rr.maxRadius - 6) * (1 - Math.pow(1 - p, 2.2));
+      if (rr.life <= 0) this.rippleRings.splice(i, 1);
+    }
+
+    for (let i = this.scorchMarks.length - 1; i >= 0; i--) {
+      this.scorchMarks[i].life -= dt;
+      if (this.scorchMarks[i].life <= 0) this.scorchMarks.splice(i, 1);
     }
 
     for (let i = this.radarPings.length - 1; i >= 0; i--) {
@@ -374,7 +440,7 @@ export class EffectsManager {
       p.y += p.vy * dt;
 
       if (pointInWall(p.x, p.y, 1)) {
-        this.spawnBurst(p.prevX, p.prevY, 4, p.color, 120, 2.8);
+        this.spawnHitSparks(p.prevX, p.prevY, p.angle + Math.PI, 4, '#FEF08A');
         this.projectiles.splice(i, 1);
         continue;
       }
