@@ -1750,22 +1750,23 @@ body {
   color: #f1e6cc;
 }
 
-/* 頂部中央窄條：一句精簡目標＋細長進度／Boss 血條 */
+/* 頂部中央極扁透明條：單行精簡目標＋細長進度／Boss 血條（不遮擋密室 Boss） */
 .hud-float-layer .sidebar-status {
   position: fixed;
-  top: 14px;
+  top: 8px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(460px, 48vw);
+  width: min(460px, 50vw);
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 5px 12px 11px;
-  background: rgba(5, 7, 11, 0.52);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-top: 1px solid rgba(200, 160, 72, 0.34);
-  backdrop-filter: blur(5px);
+  gap: 2px;
+  padding: 3px 10px 4px;
+  background: rgba(4, 6, 10, 0.24);
+  border: none;
+  border-top: 1px solid rgba(200, 160, 72, 0.28);
+  backdrop-filter: blur(2px);
   pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
 .hud-float-layer .sidebar-status.hidden {
@@ -1779,13 +1780,14 @@ body {
   justify-content: space-between;
   gap: 10px;
   padding: 0 !important;
-  font-size: 10px !important;
+  font-size: 9px !important;
+  line-height: 1.25;
 }
 
 .hud-float-layer .alive-badge {
   white-space: nowrap;
   flex-shrink: 0;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
 }
 
@@ -1793,14 +1795,19 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 9.5px;
-  color: #a9b5c4;
+  font-size: 9px;
+  color: #cbd5e1;
 }
 
 .hud-float-layer .sidebar-status .progress-slot,
 .hud-float-layer .sidebar-status .boss-bar-wrap {
-  padding: 2px 0 0 !important;
+  padding: 1px 0 0 !important;
   border-top: none !important;
+}
+
+/* 有 Boss 血條時收合重複的進度列文字，只留極細 2px 進度條 */
+.hud-float-layer .sidebar-status:has(.boss-bar-wrap:not(.hidden)) .progress-slot-head {
+  display: none;
 }
 
 .hud-float-layer .progress-slot-head,
@@ -1809,24 +1816,29 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
+  line-height: 1.2;
 }
 
 .hud-float-layer .progress-label,
 .hud-float-layer .progress-steps,
 .hud-float-layer .boss-status-text,
 .hud-float-layer .boss-timer-text {
-  font-size: 9px;
-  color: #a9b5c4;
+  font-size: 8.5px;
+  color: #cbd5e1;
   white-space: nowrap;
 }
 
 .hud-float-layer .progress-track {
-  height: 3px;
+  height: 2px;
 }
 
 .hud-float-layer .boss-bar-track {
-  height: 4px;
+  height: 3.5px;
+}
+
+.hud-float-layer .boss-threshold span {
+  display: none;
 }
 
 /* 左下角緊湊 3 條迷你幹員狀態條（編號、名字、HP、理智/免疫、ACTIVE/KIA） */

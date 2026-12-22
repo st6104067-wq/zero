@@ -894,7 +894,7 @@ export function createStage01Church() {
             : '持大錘隊員進入祭壇密室砸毀祭壇 III（非母體需較多下）'
           : remaining === 0
           ? '祭壇已全毀！墮天使護盾崩潰，可集中火力輸出至 HP 歸零完成收容'
-          : '左鍵近戰砸毀祭壇（按 G 試爆將導致祭壇「充能 +30%」）',
+          : '近戰砸毀三座祭壇',
         berserk: this.angelAwake || maxCharge >= 60,
         capturable: Boolean(boss && enemyMgr?.canCapture?.(boss)),
         hideThreshold: remaining === 0,
