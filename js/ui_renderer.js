@@ -564,6 +564,7 @@ export class TacticalRenderer {
     // 10. 幹員圓環＋身邊緊貼 HUD（代號、彈藥、極細理智條）
     for (const op of squad.operatives) {
       if (op.status === 'evacuated' || op.status === 'extracted') continue;
+      if (op.status === 'kia' && stage?.isCutsceneActive?.()) continue;
       this._drawOperativeMarker(ctx, op, op === squad.active, time, enemyMgr);
     }
 

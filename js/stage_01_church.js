@@ -1580,9 +1580,11 @@ export function createStage01Church() {
         const inSanctumDoor = op.x > 555 && op.x < 725 && op.y < 226;
         if (!inSanctumDoor) continue;
 
+        const allAltarsDown = this.freedMode || (this.altars.length > 0 && this.altars.every((a) => a.destroyed));
         const allowEnter =
-          this._phase === 2 &&
-          (op.id === 'jiaozi' || op.id === this.hammerHolderId || Boolean(this.droppedHammer));
+          allAltarsDown ||
+          (this._phase === 2 &&
+            (op.id === 'jiaozi' || op.id === this.hammerHolderId || Boolean(this.droppedHammer)));
 
         if (allowEnter) {
           if (op.id === 'jiaozi' && !this.jiaoziVesselTriggered && op.y < 200) {
@@ -2453,32 +2455,48 @@ export function createStage01Church() {
         ctx.translate(a.x, a.y);
 
         if (a.destroyed) {
-          ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
-          ctx.strokeStyle = '#64748B';
-          ctx.lineWidth = 2;
+          // 貼地低對比焦黑爆痕（移除大圓盤 X 與常駐文字標籤，不搶紅地毯視覺）
+          const scorch = ctx.createRadialGradient(0, 0, 2, 0, 0, a.radius * 1.15);
+          scorch.addColorStop(0, 'rgba(6, 7, 10, 0.62)');
+          scorch.addColorStop(0.55, 'rgba(12, 13, 18, 0.34)');
+          scorch.addColorStop(1, 'rgba(12, 13, 18, 0)');
+          ctx.fillStyle = scorch;
           ctx.beginPath();
-          ctx.arc(0, 0, a.radius * 0.84, 0, Math.PI * 2);
+          ctx.arc(0, 0, a.radius * 1.15, 0, Math.PI * 2);
           ctx.fill();
-          ctx.stroke();
-          ctx.strokeStyle = '#94A3B8';
-          ctx.beginPath();
-          ctx.moveTo(-7, -7);
-          ctx.lineTo(7, 7);
-          ctx.moveTo(7, -7);
-          ctx.lineTo(-7, 7);
-          ctx.stroke();
-          if (showAltarLabel && !this.cutscene) {
-            const activeOp = squad?.active;
-            const bossObj = enemyMgr?.boss;
-            const tooCloseToBoss = bossObj && dist(bossObj.x, bossObj.y, a.x, a.y) < 76;
-            const tooCloseToOp = activeOp && activeOp.status === 'alive' && dist(activeOp.x, activeOp.y, a.x, a.y) < 58;
-            if (!tooCloseToBoss && !tooCloseToOp) {
-              const ly = a.labelPos === 'below' ? a.radius + 14 : -a.radius - 13;
-              ctx.save();
-              ctx.globalAlpha = 0.48;
-              drawPillLabel(ctx, `${a.label} 已摧毀`, 0, ly, '#475569', '#94A3B8', 7.5);
-              ctx.restore();
-            }
+
+          // 細微藍圖放射裂紋
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+          ctx.lineWidth = 0.9;
+          const cracks = [
+            [0, -2, -9, -13, -15, -15],
+            [2, 1, 10, -8, 17, -10],
+            [-2, 3, -11, 10, -16, 14],
+            [1, 3, 9, 12, 14, 17],
+          ];
+          for (const c of cracks) {
+            ctx.beginPath();
+            ctx.moveTo(c[0], c[1]);
+            ctx.lineTo(c[2], c[3]);
+            ctx.lineTo(c[4], c[5]);
+            ctx.stroke();
+          }
+
+          // 少量貼地散落暗色碎石
+          const chips = [
+            [-11, -4, 4, 2.5, 0.3],
+            [12, 3, 3.5, 2.5, -0.5],
+            [-4, 11, 4.5, 2.8, 0.8],
+            [7, -11, 3, 2, 0.2],
+            [2, 2, 3.5, 2.2, -0.4],
+          ];
+          for (const [cx, cy, cw, ch, rot] of chips) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rot);
+            ctx.fillStyle = 'rgba(30, 36, 46, 0.72)';
+            ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
+            ctx.restore();
           }
           ctx.restore();
           continue;
@@ -2700,23 +2718,42 @@ export function createStage01Church() {
         ctx.restore();
       }
 
-      // 11) 二階段脫困後：地上 1px 暗紅圈定點 AOE
+      // 11) 二階段脫困後：地上清晰暗紅圈定點 AOE（外框 1.8px＋亮邊、由內向外填色、最後 0.25s 閃亮）
       for (const z of this.freedAoeZones) {
         const frac = clamp(z.elapsed / Math.max(0.01, z.chargeTime), 0, 1);
+        const remain = z.chargeTime - z.elapsed;
+        const nearPop = remain <= 0.25;
+        const flashPulse = nearPop ? 0.55 + Math.sin(time * 42) * 0.45 : 0;
         ctx.save();
-        ctx.fillStyle = `rgba(158, 42, 59, ${0.08 + frac * 0.14})`;
+        // 極淡底盤提示完整命中半徑
+        ctx.fillStyle = `rgba(127, 29, 45, ${0.12 + flashPulse * 0.14})`;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 隨進度由內往外擴散的半透明暗紅填色
+        ctx.fillStyle = `rgba(184, 52, 74, ${0.18 + frac * 0.26 + flashPulse * 0.16})`;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.radius * frac, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = 'rgba(184, 66, 85, 0.85)';
-        ctx.lineWidth = 1;
+        // 清晰外圈（1.8px 暗紅）
+        ctx.strokeStyle = nearPop ? `rgba(253, 186, 198, ${(0.8 + flashPulse * 0.2).toFixed(2)})` : 'rgba(209, 68, 90, 0.92)';
+        ctx.lineWidth = nearPop ? 2.2 : 1.8;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(217, 83, 106, 0.7)';
-        ctx.lineWidth = 1;
+        // 外圈內側極細亮邊（提高在紅地毯與深色磚地上的分離度）
+        ctx.strokeStyle = `rgba(251, 207, 214, ${(0.38 + flashPulse * 0.35).toFixed(2)})`;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius - 2.4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 進度內圈邊界
+        ctx.strokeStyle = nearPop ? 'rgba(255, 228, 230, 0.88)' : 'rgba(244, 114, 134, 0.78)';
+        ctx.lineWidth = 1.25;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.radius * frac, 0, Math.PI * 2);
         ctx.stroke();
@@ -2741,34 +2778,65 @@ export function createStage01Church() {
         ctx.restore();
       }
 
-      // 13) 二階段脫困後：巨型黑羽瞄準線／揮翅扇形預警
+      // 13) 二階段脫困後：巨型黑羽雙線窄帶蓄力軌道／揮翅扇形預警
       if (this.freedMode && this.freedSkillState?.active && boss && !boss.captured) {
         const act = this.freedSkillState.active;
         const frac = clamp(act.timer / Math.max(0.01, act.maxTimer), 0, 1);
         if (act.type === 'feather') {
           const locked = frac >= 0.72;
+          const halfW = 8.5 - frac * 2.2;
+          const trackLen = 580;
           ctx.save();
           ctx.translate(boss.x, boss.y);
           ctx.rotate(act.angle);
-          ctx.strokeStyle = locked ? 'rgba(217, 83, 106, 0.9)' : 'rgba(184, 66, 85, 0.55)';
-          ctx.lineWidth = locked ? 1.4 : 1;
-          if (!locked) ctx.setLineDash([7, 5]);
+
+          // 漸亮窄帶底色
+          ctx.fillStyle = locked
+            ? `rgba(190, 48, 72, ${(0.22 + frac * 0.14).toFixed(2)})`
+            : `rgba(158, 42, 59, ${(0.1 + frac * 0.12).toFixed(2)})`;
+          ctx.fillRect(boss.radius + 8, -halfW, trackLen, halfW * 2);
+
+          // 雙線平行軌道邊界
+          ctx.strokeStyle = locked ? 'rgba(251, 180, 192, 0.92)' : `rgba(217, 83, 106, ${(0.55 + frac * 0.35).toFixed(2)})`;
+          ctx.lineWidth = locked ? 1.5 : 1.1;
+          if (!locked) ctx.setLineDash([10, 6]);
           ctx.beginPath();
-          ctx.moveTo(boss.radius + 8, 0);
-          ctx.lineTo(540, 0);
+          ctx.moveTo(boss.radius + 8, -halfW);
+          ctx.lineTo(boss.radius + 8 + trackLen, -halfW);
+          ctx.moveTo(boss.radius + 8, halfW);
+          ctx.lineTo(boss.radius + 8 + trackLen, halfW);
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // 蓄力中的暗紅黑羽輪廓
-          const len = 34 + frac * 40;
-          ctx.fillStyle = '#3B0A16';
-          ctx.strokeStyle = '#B84255';
-          ctx.lineWidth = 1.4;
+          // 中央漸亮準心細芯
+          ctx.strokeStyle = locked ? 'rgba(255, 228, 230, 0.85)' : 'rgba(244, 114, 134, 0.55)';
+          ctx.lineWidth = locked ? 1.3 : 0.9;
+          ctx.beginPath();
+          ctx.moveTo(boss.radius + 8, 0);
+          ctx.lineTo(boss.radius + 8 + trackLen, 0);
+          ctx.stroke();
+
+          // Boss 身上的暗紅蓄力亮核
+          const coreR = 10 + frac * 14;
+          const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, coreR);
+          coreGrad.addColorStop(0, `rgba(255, 228, 230, ${(0.55 + frac * 0.35).toFixed(2)})`);
+          coreGrad.addColorStop(0.45, `rgba(209, 68, 90, ${(0.45 + frac * 0.35).toFixed(2)})`);
+          coreGrad.addColorStop(1, 'rgba(158, 42, 59, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 蓄力中的巨型暗紅黑羽輪廓
+          const len = 42 + frac * 44;
+          ctx.fillStyle = '#18050A';
+          ctx.strokeStyle = locked ? '#FBCFE8' : '#D9536A';
+          ctx.lineWidth = locked ? 2.0 : 1.5;
           ctx.beginPath();
           ctx.moveTo(boss.radius + 10 + len, 0);
-          ctx.lineTo(boss.radius + 10 + len * 0.3, -7);
+          ctx.lineTo(boss.radius + 10 + len * 0.32, -8.5);
           ctx.lineTo(boss.radius + 10, 0);
-          ctx.lineTo(boss.radius + 10 + len * 0.3, 7);
+          ctx.lineTo(boss.radius + 10 + len * 0.32, 8.5);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -2796,40 +2864,47 @@ export function createStage01Church() {
         }
       }
 
-      // 14) 二階段脫困後：飛行中的單根巨型暗紅黑羽／暗矛
+      // 14) 二階段脫困後：飛行中的單根巨型暗紅黑羽／暗矛（清晰黑羽身＋暗紅輪廓與尾跡）
       for (const f of this.freedFeathers) {
-        const len = FREED_ANGEL_CONFIG.featherLength;
+        const len = FREED_ANGEL_CONFIG.featherLength * 1.15;
         ctx.save();
         ctx.translate(f.x, f.y);
         ctx.rotate(f.angle);
-        // 尾跡細線
-        ctx.strokeStyle = 'rgba(184, 66, 85, 0.45)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-len * 1.15, 0);
-        ctx.lineTo(-len * 0.35, 0);
-        ctx.stroke();
 
-        // 巨型低飽和暗紅黑羽／暗矛主體
-        ctx.fillStyle = '#3A0B17';
-        ctx.strokeStyle = '#C96A7E';
-        ctx.lineWidth = 1.8;
+        // 漸層尾跡帶
+        const tGrad = ctx.createLinearGradient(-len * 1.65, 0, -len * 0.2, 0);
+        tGrad.addColorStop(0, 'rgba(158, 42, 59, 0)');
+        tGrad.addColorStop(0.65, 'rgba(190, 62, 84, 0.36)');
+        tGrad.addColorStop(1, 'rgba(244, 114, 134, 0.72)');
+        ctx.fillStyle = tGrad;
         ctx.beginPath();
-        ctx.moveTo(len * 0.45, 0);
-        ctx.lineTo(-len * 0.1, -9.5);
-        ctx.lineTo(-len * 0.55, -4);
-        ctx.lineTo(-len * 0.42, 0);
-        ctx.lineTo(-len * 0.55, 4);
-        ctx.lineTo(-len * 0.1, 9.5);
+        ctx.moveTo(-len * 1.65, 0);
+        ctx.lineTo(-len * 0.25, -6.5);
+        ctx.lineTo(-len * 0.25, 6.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // 巨型深黑羽身＋暗紅輪廓
+        ctx.fillStyle = '#140409';
+        ctx.strokeStyle = '#E05B74';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(len * 0.5, 0);
+        ctx.lineTo(-len * 0.08, -11);
+        ctx.lineTo(-len * 0.6, -4.5);
+        ctx.lineTo(-len * 0.45, 0);
+        ctx.lineTo(-len * 0.6, 4.5);
+        ctx.lineTo(-len * 0.08, 11);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        ctx.strokeStyle = '#F3B5B5';
-        ctx.lineWidth = 1;
+        // 羽軸亮紅白細線
+        ctx.strokeStyle = '#FFE4E6';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(-len * 0.35, 0);
-        ctx.lineTo(len * 0.38, 0);
+        ctx.moveTo(-len * 0.38, 0);
+        ctx.lineTo(len * 0.42, 0);
         ctx.stroke();
         ctx.restore();
       }
@@ -2919,46 +2994,47 @@ export function createStage01Church() {
           }
         }
 
-        // 1.8) 牧師「阿門。」柔和白金擴散波紋演出（多層漸層暈光＋低飽和暖金白外圈，覆蓋主畫面區域）
+        // 1.8) 牧師「阿門。」柔和白金擴散波紋演出（大範圍暈光＋4 層掃過整個聖殿與視野的暖白金波紋環）
         if (this.cutscene?.phase === 'amen') {
           const cs = this.cutscene;
           const t = clamp(cs.amenElapsed / Math.max(0.01, FREED_ANGEL_CONFIG.priestAmenDuration), 0, 1);
-          const easeOut = 1 - Math.pow(1 - t, 2.2);
-          const fadeOut = clamp(1 - Math.pow(t, 2.6), 0, 1);
+          const easeOut = 1 - Math.pow(1 - t, 2.0);
+          const fadeOut = clamp(1 - Math.pow(t, 2.4), 0, 1);
           const cx = cs.bossX;
           const cy = cs.bossY + 12;
 
-          // 大範圍柔和白金漸層光暈
-          const haloR = 90 + easeOut * 520;
-          const haloGrad = ctx.createRadialGradient(cx, cy, Math.max(10, haloR * 0.12), cx, cy, haloR);
-          haloGrad.addColorStop(0, `rgba(248, 244, 232, ${(0.28 * fadeOut).toFixed(3)})`);
-          haloGrad.addColorStop(0.45, `rgba(232, 216, 181, ${(0.18 * fadeOut).toFixed(3)})`);
-          haloGrad.addColorStop(0.78, `rgba(218, 224, 232, ${(0.08 * fadeOut).toFixed(3)})`);
-          haloGrad.addColorStop(1, 'rgba(218, 224, 232, 0)');
+          // 大範圍柔和白金漸層光暈（掃過整個聖殿）
+          const haloR = 110 + easeOut * 780;
+          const haloGrad = ctx.createRadialGradient(cx, cy, Math.max(10, haloR * 0.08), cx, cy, haloR);
+          haloGrad.addColorStop(0, `rgba(255, 251, 240, ${(0.44 * fadeOut).toFixed(3)})`);
+          haloGrad.addColorStop(0.32, `rgba(242, 228, 196, ${(0.3 * fadeOut).toFixed(3)})`);
+          haloGrad.addColorStop(0.65, `rgba(226, 232, 240, ${(0.16 * fadeOut).toFixed(3)})`);
+          haloGrad.addColorStop(1, 'rgba(226, 232, 240, 0)');
           ctx.fillStyle = haloGrad;
           ctx.beginPath();
           ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
           ctx.fill();
 
-          // 3 層錯開的暖金白／白金擴散波紋環（柔光寬邊＋銳利細芯）
+          // 4 層錯開的暖白金／冷白銀擴散波紋環（明顯對比柔光寬邊＋亮白細芯）
           const rings = [
-            { delay: 0.0, maxR: 560, col: '232, 216, 181', core: '248, 244, 232', glowW: 16, lineW: 2.2 },
-            { delay: 0.14, maxR: 470, col: '226, 232, 240', core: '255, 255, 255', glowW: 12, lineW: 1.7 },
-            { delay: 0.28, maxR: 360, col: '212, 184, 128', core: '245, 230, 196', glowW: 10, lineW: 1.4 },
+            { delay: 0.0, maxR: 820, col: '245, 230, 196', core: '255, 252, 245', glowW: 24, lineW: 3.0 },
+            { delay: 0.1, maxR: 700, col: '226, 232, 240', core: '255, 255, 255', glowW: 18, lineW: 2.3 },
+            { delay: 0.22, maxR: 560, col: '232, 212, 168', core: '252, 244, 224', glowW: 16, lineW: 2.0 },
+            { delay: 0.34, maxR: 420, col: '214, 192, 144', core: '248, 240, 220', glowW: 12, lineW: 1.6 },
           ];
           for (const rg of rings) {
             const rt = clamp((t - rg.delay) / (1 - rg.delay), 0, 1);
             if (rt <= 0) continue;
-            const r = 24 + (1 - Math.pow(1 - rt, 2.1)) * rg.maxR;
-            const ra = Math.sin(rt * Math.PI * 0.92) * (1 - rt * 0.42);
+            const r = 28 + (1 - Math.pow(1 - rt, 1.95)) * rg.maxR;
+            const ra = Math.sin(rt * Math.PI * 0.94) * (1 - rt * 0.32);
             ctx.save();
-            ctx.strokeStyle = `rgba(${rg.col}, ${(ra * 0.24).toFixed(3)})`;
-            ctx.lineWidth = rg.glowW * (1 - rt * 0.45);
+            ctx.strokeStyle = `rgba(${rg.col}, ${(ra * 0.38).toFixed(3)})`;
+            ctx.lineWidth = rg.glowW * (1 - rt * 0.35);
             ctx.beginPath();
             ctx.arc(cx, cy, r, 0, Math.PI * 2);
             ctx.stroke();
 
-            ctx.strokeStyle = `rgba(${rg.core}, ${(ra * 0.72).toFixed(3)})`;
+            ctx.strokeStyle = `rgba(${rg.core}, ${(ra * 0.92).toFixed(3)})`;
             ctx.lineWidth = rg.lineW;
             ctx.beginPath();
             ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -2969,15 +3045,23 @@ export function createStage01Church() {
         ctx.restore();
       }
 
-      // 1.9) 牧師「阿門。」期間極淡的螢幕級暖白金柔光帷幕
+      // 1.9) 牧師「阿門。」短暫全畫面柔和白金閃光（約 0.22s 淡出）＋螢幕級暖白金柔光帷幕
       if (this.cutscene?.phase === 'amen') {
-        const t = clamp(this.cutscene.amenElapsed / Math.max(0.01, FREED_ANGEL_CONFIG.priestAmenDuration), 0, 1);
-        const veilAlpha = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.14;
+        const cs = this.cutscene;
+        const flashFrac = clamp(1 - cs.amenElapsed / 0.24, 0, 1);
+        if (flashFrac > 0.01) {
+          ctx.save();
+          ctx.fillStyle = `rgba(252, 246, 232, ${(flashFrac * flashFrac * 0.36).toFixed(3)})`;
+          ctx.fillRect(0, 0, 1280, 760);
+          ctx.restore();
+        }
+        const t = clamp(cs.amenElapsed / Math.max(0.01, FREED_ANGEL_CONFIG.priestAmenDuration), 0, 1);
+        const veilAlpha = Math.sin(Math.min(1, t * 1.1) * Math.PI) * 0.22;
         if (veilAlpha > 0.005) {
           ctx.save();
-          const vGrad = ctx.createRadialGradient(640, 380, 40, 640, 380, 760);
-          vGrad.addColorStop(0, `rgba(248, 244, 232, ${veilAlpha.toFixed(3)})`);
-          vGrad.addColorStop(1, `rgba(232, 216, 181, ${(veilAlpha * 0.35).toFixed(3)})`);
+          const vGrad = ctx.createRadialGradient(640, 380, 40, 640, 380, 780);
+          vGrad.addColorStop(0, `rgba(255, 250, 238, ${veilAlpha.toFixed(3)})`);
+          vGrad.addColorStop(1, `rgba(232, 216, 181, ${(veilAlpha * 0.42).toFixed(3)})`);
           ctx.fillStyle = vGrad;
           ctx.fillRect(0, 0, 1280, 760);
           ctx.restore();
