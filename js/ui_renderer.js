@@ -1548,15 +1548,42 @@ export class TacticalTerminalUI {
     this.stampOverlay?.classList.add('hidden');
   }
 
+  _getNoteSvg(icon) {
+    if (icon === 'blast') {
+      return '<svg class="note-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 15H4L12 3z"/><path d="M12 10v3.5"/><circle cx="12" cy="16" r="0.6" fill="currentColor"/></svg>';
+    }
+    if (icon === 'eye_off') {
+      return '<svg class="note-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.8-6 9-6 9 6 9 6-3.8 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 20L20 4"/></svg>';
+    }
+    if (icon === 'altars') {
+      return '<svg class="note-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="6,9 9,12 6,15 3,12"/><polygon points="18,9 21,12 18,15 15,12"/><rect x="9.5" y="4" width="5" height="5"/><path d="M12 5.2v2.6M10.7 6.5h2.6"/></svg>';
+    }
+    return '<svg class="note-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="12,4 20,12 12,20 4,12"/></svg>';
+  }
+
+  _getBlueprintSvg(kind) {
+    if (kind === 'implant') {
+      return '<svg class="blueprint-svg" viewBox="0 0 120 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="44" y="10" width="32" height="24" rx="2"/><circle cx="60" cy="22" r="5"/><path d="M22 22h22M76 22h22M30 15h14M30 29h14M76 15h14M76 29h14"/><circle cx="20" cy="22" r="2"/><circle cx="100" cy="22" r="2"/></svg>';
+    }
+    if (kind === 'hammer') {
+      return '<svg class="blueprint-svg" viewBox="0 0 120 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 22h62"/><path d="M20 19v6"/><rect x="78" y="8" width="22" height="28" rx="1"/><path d="M84 8v28M94 12v20"/></svg>';
+    }
+    if (kind === 'launcher') {
+      return '<svg class="blueprint-svg" viewBox="0 0 120 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20h66v7H34l-16 6V20z"/><path d="M84 19h14v9H84"/><circle cx="56" cy="23.5" r="4"/><path d="M46 27l-4 9M70 27l2 6"/></svg>';
+    }
+    return '<svg class="blueprint-svg" viewBox="0 0 120 44" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="60" cy="22" r="11"/><path d="M36 22h14M70 22h14M60 6v7M60 31v7"/></svg>';
+  }
+
   showBriefing(data) {
     if (!data) return;
-    this.briefingTitleEl.textContent = data.title || 'REVIEW // 一隊情報復盤';
+    this.briefingTitleEl.textContent = data.title || '先讀懂它';
     this.briefingAnomalyEl.textContent = data.anomalyName || '核心異常體';
 
     this.briefingNotesEl.innerHTML = (data.notes || [])
       .map(
         (n) => `
         <div class="brief-note-row">
+          <span class="note-icon-wrap">${this._getNoteSvg(n.icon)}</span>
           <span class="note-code">${n.code}</span>
           <span class="note-text">${n.text}</span>
         </div>`
@@ -1566,15 +1593,19 @@ export class TacticalTerminalUI {
     this.briefingLoadoutEl.innerHTML = (data.loadout || [])
       .map(
         (ld) => `
-        <div class="loadout-card ${ld.rejected ? 'is-rejected' : ''}" style="border-top-color:${ld.color}">
-          ${ld.reviewLabel ? `<span class="ethics-review-tag">${ld.reviewLabel}</span>` : ''}
-          ${ld.rejected ? `<span class="rejected-stamp">${ld.rejectedText || '駁回'}</span>` : ''}
-          ${ld.approved ? `<span class="approved-stamp">核准</span>` : ''}
-          <div class="loadout-head">
-            <span class="loadout-slot" style="border-color:${ld.color}">${ld.slot}</span>
-            <span class="loadout-name">${ld.name}</span>
+        <div class="loadout-card ${ld.rejected ? 'is-rejected' : ''}">
+          <div class="loadout-blueprint" style="color:${ld.color || '#c8a048'}">
+            ${this._getBlueprintSvg(ld.blueprint)}
+            ${ld.rejected ? `<span class="rejected-stamp">${ld.rejectedText || '駁回'}</span>` : ''}
+            ${ld.approved ? `<span class="approved-stamp">核准</span>` : ''}
           </div>
-          <div class="loadout-gear">${ld.gear}</div>
+          <div class="loadout-body">
+            <div class="loadout-head">
+              <span class="loadout-slot" style="border-color:${ld.color || '#c8a048'}">${ld.slot}</span>
+              <span class="loadout-name">${ld.name}</span>
+            </div>
+            <div class="loadout-gear">${ld.gear}</div>
+          </div>
         </div>`
       )
       .join('');
@@ -1612,10 +1643,14 @@ export class TacticalTerminalUI {
             : member.status === 'evacuated'
             ? 'cast-evac'
             : 'cast-alive';
+        const teamBadge =
+          member.team === 1
+            ? '<span class="cast-team-badge team-1">一隊</span>'
+            : '<span class="cast-team-badge team-2">二隊</span>';
         return `
           <tr>
-            <td>${member.team === 1 ? '一隊（偵察組）' : '二隊（處置組）'}</td>
-            <td style="color:${member.color};font-weight:800;">${member.name}</td>
+            <td>${teamBadge}</td>
+            <td style="color:${member.color};font-weight:700;">${member.name}</td>
             <td>${member.role}</td>
             <td class="${statusClass}">${statusLabel}</td>
           </tr>`;

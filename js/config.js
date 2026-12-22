@@ -272,7 +272,7 @@ export const SUSPECT_SPAWNS = [
 
 export const RADIO_LINES = {
   start: ['一隊進入隔間搜索，保持警戒', '發現異常體立即回撤入口'],
-  expose: ['發現核心異常體！往入口撤離並保持視線 15s！', '邊退邊點射掩護，注意保命！'],
+  expose: ['已鎖定目標！保持視線撤離', '邊退邊點射掩護，注意保命！'],
   lostSight: ['目標脫離視線！倒數暫停！'],
   regainSight: ['重新鎖定視野，倒數繼續'],
   interrupt: ['撲擊打斷！', '掩護成功，快退！'],
