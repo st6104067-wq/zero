@@ -331,48 +331,34 @@ body {
 .loadout-card {
   position: relative;
   overflow: hidden;
-  padding-top: 24px !important;
-}
-.ethics-review-tag {
-  position: absolute;
-  top: 6px;
-  left: 8px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  color: #c8a048;
-  background: rgba(200, 160, 72, 0.1);
-  border: 1px solid rgba(200, 160, 72, 0.32);
-  border-radius: 0;
-  padding: 1px 5px;
+  padding: 0 !important;
 }
 .approved-stamp {
   position: absolute;
   top: 6px;
   right: 8px;
-  padding: 1px 6px;
-  border: 1px solid rgba(74, 222, 128, 0.65);
+  padding: 1px 5px;
+  border: 1px solid rgba(74, 222, 128, 0.45);
   border-radius: 0;
-  color: #86efac;
+  color: #6ee7a8;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 1px;
-  background: rgba(6, 32, 18, 0.72);
+  background: rgba(6, 26, 15, 0.72);
 }
 .loadout-card.is-rejected {
   opacity: 0.85;
-  background: rgba(20, 10, 12, 0.78);
-  padding-bottom: 28px !important;
+  background: rgba(18, 9, 11, 0.78);
 }
 .rejected-stamp {
   position: absolute;
-  bottom: 8px;
-  right: 10px;
-  padding: 2px 9px;
+  bottom: 7px;
+  right: 8px;
+  padding: 1px 8px;
   border: 2px solid #b84242;
   border-radius: 0;
   color: #f3b5b5;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 2px;
   transform: rotate(-12deg);
@@ -1059,79 +1045,113 @@ body {
   100% { transform: rotate(-13deg) scale(1); opacity: 1; }
 }
 
-/* STATE_BRIEFING 暗化極簡過場簡報卡（REVIEW / EQUIPMENT） */
+/* STATE_BRIEFING 暗化極簡過場簡報卡（REVIEW / EQUIPMENT — 對標《報告#004》） */
 .briefing-panel {
   width: min(760px, 100%);
-  border-color: rgba(200, 160, 72, 0.38);
+  border-color: rgba(200, 160, 72, 0.34);
   border-radius: 0;
+  padding-bottom: 24px;
 }
 .briefing-header {
   color: #c8a048;
-  background: rgba(11, 14, 20, 0.96);
-  border-bottom: 1px solid rgba(200, 160, 72, 0.24);
+  background: rgba(9, 12, 17, 0.96);
+  border-bottom: 1px solid rgba(200, 160, 72, 0.2);
   font-size: 10.5px;
   letter-spacing: 1.2px;
 }
 .briefing-title {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 900;
-  letter-spacing: 1.5px;
+  letter-spacing: 3px;
   color: #e2e8f0;
-  margin: 16px 28px 10px;
+  margin: 20px 32px 14px;
 }
 .briefing-section-label {
   text-align: left;
-  padding: 0 28px;
-  margin: 12px 0 7px;
-  font-size: 10.5px;
+  padding: 0 32px;
+  margin: 14px 0 8px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 1.2px;
-  color: #c8a048;
+  letter-spacing: 1.4px;
+  color: #8f9cad;
 }
 .briefing-notes {
-  display: grid;
-  gap: 6px;
-  padding: 0 28px;
-  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  padding: 0 32px;
+  margin-bottom: 16px;
   text-align: left;
 }
 .brief-note-row {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 8px 12px;
-  background: rgba(10, 13, 19, 0.9);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-left: 2px solid rgba(200, 160, 72, 0.55);
-  border-radius: 0;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 2px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.brief-note-row:last-child {
+  border-bottom: none;
+}
+.note-icon-wrap {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #c8a048;
+  flex-shrink: 0;
+}
+.note-svg {
+  width: 18px;
+  height: 18px;
 }
 .note-code {
   font-family: "Consolas", monospace;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 1px 6px;
-  border-radius: 0;
-  background: rgba(200, 160, 72, 0.12);
-  border: 1px solid rgba(200, 160, 72, 0.38);
-  color: #e2c275;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #c8a048;
+  letter-spacing: 0.8px;
   flex-shrink: 0;
 }
-.note-text { font-size: 12px; line-height: 1.5; color: #cbd5e1; }
+.note-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #dbe4ef;
+}
 
 .briefing-loadout {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  padding: 0 28px;
-  margin-bottom: 20px;
+  gap: 12px;
+  padding: 0 32px;
+  margin-bottom: 22px;
   text-align: left;
 }
 .loadout-card {
-  padding: 10px 12px;
-  background: rgba(10, 13, 19, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  border-top: 2px solid #c8a048;
+  background: rgba(8, 11, 16, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+.loadout-blueprint {
+  position: relative;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 7, 11, 0.82);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+.blueprint-svg {
+  width: 116px;
+  height: 42px;
+  opacity: 0.88;
+}
+.loadout-body {
+  padding: 10px 12px 12px;
 }
 .loadout-head {
   display: flex;
@@ -1149,11 +1169,36 @@ body {
   place-items: center;
   font-family: "Consolas", monospace;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 700;
+  color: #cbd5e1;
   flex-shrink: 0;
 }
 .loadout-name { font-size: 13px; font-weight: 800; color: #e2e8f0; }
 .loadout-gear { font-size: 11px; line-height: 1.48; color: #94a3b8; }
+
+.tactical-confirm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 260px;
+  padding: 9px 26px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #e2c275;
+  background: rgba(8, 11, 16, 0.9);
+  border: 1px solid rgba(200, 160, 72, 0.52);
+  border-radius: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.tactical-confirm-btn:hover {
+  background: rgba(200, 160, 72, 0.14);
+  border-color: rgba(226, 194, 117, 0.85);
+  color: #f8fafc;
+}
 
 /* CAST // 本期出演 結算名單表（去多餘框線、隊伍色塊清晰） */
 .cast-table-wrap {
