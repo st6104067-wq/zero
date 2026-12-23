@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>STAGE 01 // 墮天使 3D 序列幀預覽驗證</title>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --panel: #0b1018;
+      --border: rgba(148, 163, 184, 0.24);
+      --gold: #c8a048;
+      --crimson: #b84255;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Consolas", sans-serif;
+      min-height: 100vh;
+      padding: 18px 22px 28px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(200, 160, 72, 0.34);
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+    .title-block h1 {
+      font-size: 16px;
+      letter-spacing: 1.4px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .title-block .sub {
+      font-family: "Consolas", monospace;
+      font-size: 11px;
+      color: var(--gold);
+      margin-top: 2px;
+      letter-spacing: 0.8px;
+    }
+    .status-pill {
+      font-family: "Consolas", monospace;
+      font-size: 11px;
+      padding: 4px 10px;
+      background: rgba(15, 23, 34, 0.85);
+      border: 1px solid rgba(200, 160, 72, 0.42);
+      color: #cbd5e1;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 460px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 12px;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: "Consolas", "Microsoft JhengHei", monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.9px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+    #stage-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #0c1015;
+      border: 1px solid rgba(200, 160, 72, 0.28);
+    }
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    button {
+      font-family: "Consolas", "Microsoft JhengHei", sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 8px;
+      background: #0f1622;
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: var(--gold);
+      color: #fff;
+    }
+    button.active {
+      background: rgba(184, 66, 85, 0.22);
+      border-color: var(--crimson);
+      color: #f8fafc;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .row input[type="range"] {
+      flex: 1;
+      accent-color: var(--gold);
+    }
+    .row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      color: #cbd5e1;
+    }
+    .meta-note {
+      font-family: "Consolas", monospace;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.5;
+      background: rgba(6, 9, 14, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      padding: 7px 9px;
+    }
+    .keyframes-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .kf-block-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .kf-block-title span.tag {
+      font-family: "Consolas", monospace;
+      font-size: 10px;
+      color: var(--gold);
+    }
+    .kf-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #0c1015;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    @media (max-width: 1040px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-block">
+      <h1>FILE // #004 聖骸教堂 — 墮天使 3D 序列幀實測預覽</h1>
+      <div class="sub">ASSET: assets/fallen_angel_3d/ · 3/4 TOP-DOWN LOCKED CAMERA · LOW-SATURATION BLUEPRINT SPEC</div>
+    </div>
+    <div id="status-pill" class="status-pill">LOADING...</div>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <div class="panel-head">
+        <span>LIVE STAGE // 祭壇密室暗底實測</span>
+        <span id="frame-readout">F 0 / 0</span>
+      </div>
+      <canvas id="stage-canvas" width="436" height="436"></canvas>
+
+      <div class="controls">
+        <div class="btn-grid" id="anim-buttons"></div>
+        <div class="row">
+          <button id="btn-play">PAUSE</button>
+          <button id="btn-prev">◀ PREV</button>
+          <button id="btn-next">NEXT ▶</button>
+          <label><input type="checkbox" id="chk-mirror" /> 鏡像 (Mirror)</label>
+          <label><input type="checkbox" id="chk-checker" /> 透明格底</label>
+        </div>
+        <div class="row">
+          <span>影格</span>
+          <input type="range" id="frame-slider" min="0" max="7" value="0" />
+          <span id="fps-label">8 FPS</span>
+        </div>
+        <div class="meta-note" id="meta-note">
+          載入 metadata.json 中...
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span>KEYFRAME VERIFICATION // 關鍵影格與圖層關係對照</span>
+        <span>SCALE 1:1 SANCTUM FLOOR</span>
+      </div>
+      <div class="keyframes-grid">
+        <div>
+          <div class="kf-block-title">
+            <span>SWEEP 斜下揮翼斬 — 前（蓄勢反弓）／中（軀幹扭轉＋斜劈遮擋）／後（收勢）＋ 鏡像</span>
+            <span class="tag">sweep.png (10F · mirrorable)</span>
+          </div>
+          <canvas id="kf-sweep" class="kf-canvas" width="768" height="168"></canvas>
+        </div>
+        <div>
+          <div class="kf-block-title">
+            <span>FEATHER 蓄勢黑羽 — 獨立 fallen_angel_feather.png 嚴格位於本體下方射出（不遮擋兜帽）</span>
+            <span class="tag">feather.png + fallen_angel_feather.png (layer: below_body)</span>
+          </div>
+          <canvas id="kf-feather" class="kf-canvas" width="768" height="196"></canvas>
+        </div>
+        <div>
+          <div class="kf-block-title">
+            <span>ALL 6 STATES — 待機 / 黑羽 / 揮翼 / 波紋 / 盾震硬直 / 白金收容</span>
+            <span class="tag">idle · feather · sweep · ripple · interrupt · amen</span>
+          </div>
+          <canvas id="kf-states" class="kf-canvas" width="768" height="168"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    const ASSET_BASE = '../../assets/fallen_angel_3d/';
+    const stageCanvas = document.getElementById('stage-canvas');
+    const stageCtx = stageCanvas.getContext('2d');
+    const statusPill = document.getElementById('status-pill');
+    const frameReadout = document.getElementById('frame-readout');
+    const animButtonsEl = document.getElementById('anim-buttons');
+    const frameSlider = document.getElementById('frame-slider');
+    const fpsLabel = document.getElementById('fps-label');
+    const metaNote = document.getElementById('meta-note');
+    const btnPlay = document.getElementById('btn-play');
+    const btnPrev = document.getElementById('btn-prev');
+    const btnNext = document.getElementById('btn-next');
+    const chkMirror = document.getElementById('chk-mirror');
+    const chkChecker = document.getElementById('chk-checker');
+
+    const state = {
+      meta: null,
+      sheets: {},
+      featherImg: null,
+      anim: 'sweep',
+      frame: 0,
+      playing: true,
+      mirror: false,
+      checker: false,
+      accum: 0,
+      lastTs: 0,
+    };
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`Failed to load image: ${src}`));
+        img.src = src;
+      });
+    }
+
+    /**
+     * Draw Stage 01 Sanctum dark church floor matching js/stage_01_church.js buildChurchArtCache()
+     */
+    function drawChurchFloor(ctx, w, h, options = {}) {
+      if (options.checker) {
+        const sz = 16;
+        for (let y = 0; y < h; y += sz) {
+          for (let x = 0; x < w; x += sz) {
+            ctx.fillStyle = ((x / sz + y / sz) & 1) === 0 ? '#181d26' : '#11151d';
+            ctx.fillRect(x, y, sz, sz);
+          }
+        }
+        return;
+      }
+
+      ctx.fillStyle = '#0c1015';
+      ctx.fillRect(0, 0, w, h);
+
+      // Warm dark brown-red staggered sanctum tiles (36x22)
+      const tileW = 36;
+      const tileH = 22;
+      for (let row = 0, y = 0; y < h; row++, y += tileH) {
+        const offsetX = (row % 2) * (tileW / 2);
+        for (let x = -tileW; x < w + tileW; x += tileW) {
+          const shade = ((Math.floor(x / tileW) + row * 3) & 1) === 0;
+          ctx.fillStyle = shade ? 'rgba(72, 40, 38, 0.56)' : 'rgba(56, 32, 31, 0.54)';
+          ctx.fillRect(x + offsetX, y, tileW, tileH);
+          ctx.strokeStyle = 'rgba(18, 12, 13, 0.62)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + offsetX + 0.5, y + 0.5, tileW - 1, tileH - 1);
+        }
+      }
+
+      if (options.carpet !== false) {
+        const cw = Math.min(84, w * 0.24);
+        const cx = (w - cw) / 2;
+        ctx.fillStyle = 'rgba(116, 22, 46, 0.62)';
+        ctx.fillRect(cx, 0, cw, h);
+        ctx.strokeStyle = 'rgba(212, 168, 72, 0.34)';
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(cx + 4, 2, cw - 8, h - 4);
+      }
+
+      if (options.magicCircle) {
+        const cx = w * 0.5;
+        const cy = h * 0.54;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(184, 66, 85, 0.26)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(200, 160, 72, 0.22)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    /**
+     * Render one frame of Fallen Angel with optional ground effects & strictly-below feather layer.
+     */
+    function drawAngelComposite(ctx, animName, frameIdx, cx, cy, drawSize, opts = {}) {
+      const spec = state.meta.animations[animName];
+      const sheet = state.sheets[animName];
+      if (!spec || !sheet) return;
+
+      const fw = state.meta.frameWidth;
+      const fh = state.meta.frameHeight;
+      const safeFrame = ((frameIdx % spec.frames) + spec.frames) % spec.frames;
+      const p = spec.frames > 1 ? safeFrame / (spec.frames - 1) : 0;
+
+      // Ground contact shadow
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 6, 9, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + drawSize * 0.24, drawSize * 0.24, drawSize * 0.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 1) Ground / below-body VFX layer
+      if (animName === 'ripple') {
+        const rBase = drawSize * (0.18 + p * 0.42);
+        ctx.save();
+        ctx.strokeStyle = `rgba(184, 66, 85, ${(0.55 * (1 - p * 0.65)).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + drawSize * 0.16, rBase, rBase * 0.55, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(200, 160, 72, ${(0.32 * (1 - p * 0.7)).toFixed(2)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + drawSize * 0.16, rBase * 0.68, rBase * 0.37, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (animName === 'amen') {
+        const rWave = drawSize * (0.15 + p * 0.46);
+        ctx.save();
+        ctx.strokeStyle = `rgba(216, 226, 238, ${(0.48 * (1 - p * 0.45)).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + drawSize * 0.16, rWave, rWave * 0.58, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (animName === 'feather' && state.featherImg) {
+        // STRICTLY BELOW FALLEN ANGEL BODY: giant black feather emerges underneath & launches downward
+        const fImg = state.featherImg;
+        const aspect = fImg.width / fImg.height;
+        const fH = drawSize * 0.72;
+        const fW = fH * aspect;
+        // Start tucked beneath torso, then launch downward (+Y) after charge frame 4
+        const launchT = Math.max(0, (p - 0.35) / 0.65);
+        const yOffset = drawSize * (0.04 + launchT * 0.44);
+        const alpha = p < 0.15 ? p / 0.15 : 0.96;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // Subtle dark crimson telegraph line along trajectory beneath angel
+        ctx.strokeStyle = 'rgba(184, 66, 85, 0.38)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + drawSize * 0.08);
+        ctx.lineTo(cx, cy + drawSize * 0.78);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.drawImage(fImg, cx - fW / 2, cy + yOffset - fH * 0.28, fW, fH);
+        ctx.restore();
+      }
+
+      // 2) Fallen Angel 3D baked sprite frame (ALWAYS above feather!)
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (opts.mirror) {
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(
+        sheet,
+        safeFrame * fw, 0, fw, fh,
+        -drawSize / 2, -drawSize / 2, drawSize, drawSize
+      );
+      ctx.restore();
+    }
+
+    function renderStage() {
+      const w = stageCanvas.width;
+      const h = stageCanvas.height;
+      drawChurchFloor(stageCtx, w, h, { checker: state.checker, magicCircle: !state.checker });
+
+      // Crosshair reference ticks (blueprint feel)
+      stageCtx.save();
+      stageCtx.strokeStyle = 'rgba(200, 160, 72, 0.16)';
+      stageCtx.lineWidth = 1;
+      stageCtx.beginPath();
+      stageCtx.moveTo(w / 2 - 14, h / 2);
+      stageCtx.lineTo(w / 2 + 14, h / 2);
+      stageCtx.moveTo(w / 2, h / 2 - 14);
+      stageCtx.lineTo(w / 2, h / 2 + 14);
+      stageCtx.stroke();
+      stageCtx.restore();
+
+      const drawSize = state.anim === 'feather' ? 236 : 264;
+      const cy = state.anim === 'feather' ? h * 0.40 : h * 0.48;
+      drawAngelComposite(stageCtx, state.anim, state.frame, w / 2, cy, drawSize, {
+        mirror: state.mirror,
+      });
+
+      // Corner HUD tag
+      const spec = state.meta.animations[state.anim];
+      stageCtx.save();
+      stageCtx.fillStyle = 'rgba(7, 10, 15, 0.78)';
+      stageCtx.fillRect(10, 10, 178, 22);
+      stageCtx.strokeStyle = 'rgba(200, 160, 72, 0.4)';
+      stageCtx.strokeRect(10.5, 10.5, 177, 21);
+      stageCtx.fillStyle = '#e2e8f0';
+      stageCtx.font = 'bold 11px Consolas, "Microsoft JhengHei", monospace';
+      stageCtx.fillText(
+        `${state.anim.toUpperCase()} · F${state.frame}/${spec.frames - 1}${state.mirror ? ' [MIRROR]' : ''}`,
+        18,
+        25
+      );
+      stageCtx.restore();
+
+      frameReadout.textContent = `F ${state.frame} / ${spec.frames - 1}`;
+      frameSlider.value = String(state.frame);
+    }
+
+    function renderKeyframeStrips() {
+      // 1) Sweep before / mid / after + mirrored mid
+      {
+        const c = document.getElementById('kf-sweep');
+        const ctx = c.getContext('2d');
+        drawChurchFloor(ctx, c.width, c.height, { carpet: false });
+        const samples = [
+          { f: 0, label: 'F0 起始', mirror: false },
+          { f: 2, label: 'F2 反弓蓄勢', mirror: false },
+          { f: 4, label: 'F4 軀幹先轉', mirror: false },
+          { f: 5, label: 'F5 斜下揮劈', mirror: false },
+          { f: 6, label: 'F6 前後遮擋', mirror: false },
+          { f: 5, label: 'F5 鏡像反劈', mirror: true },
+        ];
+        const cellW = c.width / samples.length;
+        samples.forEach((s, i) => {
+          const cx = cellW * (i + 0.5);
+          drawAngelComposite(ctx, 'sweep', s.f, cx, 78, 128, { mirror: s.mirror });
+          ctx.fillStyle = 'rgba(7,10,15,0.82)';
+          ctx.fillRect(i * cellW + 4, c.height - 24, cellW - 8, 18);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '10.5px Consolas, "Microsoft JhengHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(s.label, cx, c.height - 11);
+          if (i > 0) {
+            ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+            ctx.beginPath();
+            ctx.moveTo(i * cellW + 0.5, 0);
+            ctx.lineTo(i * cellW + 0.5, c.height);
+            ctx.stroke();
+          }
+        });
+      }
+
+      // 2) Feather layering comparison (feather strictly below body)
+      {
+        const c = document.getElementById('kf-feather');
+        const ctx = c.getContext('2d');
+        drawChurchFloor(ctx, c.width, c.height, { carpet: false });
+        const frames = [
+          { f: 0, label: 'F0 初始' },
+          { f: 2, label: 'F2 雙翼後張蓄勢' },
+          { f: 4, label: 'F4 巨羽由身下現形' },
+          { f: 6, label: 'F6 巨羽向下方射出' },
+          { f: 7, label: 'F7 收翼（不覆蓋兜帽）' },
+        ];
+        const cellW = c.width / frames.length;
+        frames.forEach((s, i) => {
+          const cx = cellW * (i + 0.5);
+          drawAngelComposite(ctx, 'feather', s.f, cx, 70, 122, {});
+          ctx.fillStyle = 'rgba(7,10,15,0.82)';
+          ctx.fillRect(i * cellW + 4, c.height - 24, cellW - 8, 18);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '10.5px Consolas, "Microsoft JhengHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(s.label, cx, c.height - 11);
+          if (i > 0) {
+            ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+            ctx.beginPath();
+            ctx.moveTo(i * cellW + 0.5, 0);
+            ctx.lineTo(i * cellW + 0.5, c.height);
+            ctx.stroke();
+          }
+        });
+      }
+
+      // 3) All 6 states side-by-side
+      {
+        const c = document.getElementById('kf-states');
+        const ctx = c.getContext('2d');
+        drawChurchFloor(ctx, c.width, c.height, { carpet: false });
+        const states = [
+          { a: 'idle', f: 2, label: 'IDLE F2' },
+          { a: 'feather', f: 5, label: 'FEATHER F5' },
+          { a: 'sweep', f: 5, label: 'SWEEP F5' },
+          { a: 'ripple', f: 4, label: 'RIPPLE F4' },
+          { a: 'interrupt', f: 2, label: 'INTERRUPT F2' },
+          { a: 'amen', f: 5, label: 'AMEN F5' },
+        ];
+        const cellW = c.width / states.length;
+        states.forEach((s, i) => {
+          const cx = cellW * (i + 0.5);
+          drawAngelComposite(ctx, s.a, s.f, cx, 76, 124, {});
+          ctx.fillStyle = 'rgba(7,10,15,0.82)';
+          ctx.fillRect(i * cellW + 4, c.height - 24, cellW - 8, 18);
+          ctx.fillStyle = '#c8a048';
+          ctx.font = 'bold 10px Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(s.label, cx, c.height - 11);
+          if (i > 0) {
+            ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+            ctx.beginPath();
+            ctx.moveTo(i * cellW + 0.5, 0);
+            ctx.lineTo(i * cellW + 0.5, c.height);
+            ctx.stroke();
+          }
+        });
+      }
+    }
+
+    function selectAnim(animName, resetFrame = true) {
+      if (!state.meta.animations[animName]) return;
+      state.anim = animName;
+      const spec = state.meta.animations[animName];
+      if (resetFrame) state.frame = 0;
+      frameSlider.max = String(spec.frames - 1);
+      fpsLabel.textContent = `${spec.fps} FPS`;
+      for (const btn of animButtonsEl.querySelectorAll('button')) {
+        btn.classList.toggle('active', btn.dataset.anim === animName);
+      }
+      metaNote.textContent =
+        `動作：${spec.label} | 貼圖：${spec.sheet} (${spec.sheetWidth}x${spec.sheetHeight}, ${spec.frames} 格) | ` +
+        `循環：${spec.loop ? '是' : '否'} | 鏡像支援：${spec.mirrorable ? '是' : '否'} | 巨羽圖層：${state.meta.featherLayerOrder}`;
+      renderStage();
+    }
+
+    function tick(ts) {
+      if (!state.lastTs) state.lastTs = ts;
+      const dt = Math.min(0.1, (ts - state.lastTs) / 1000);
+      state.lastTs = ts;
+
+      if (state.playing && state.meta) {
+        const spec = state.meta.animations[state.anim];
+        state.accum += dt;
+        const step = 1 / spec.fps;
+        if (state.accum >= step) {
+          state.accum -= step;
+          state.frame = (state.frame + 1) % spec.frames;
+          renderStage();
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+
+    async function init() {
+      const res = await fetch(`${ASSET_BASE}metadata.json`);
+      if (!res.ok) throw new Error(`metadata.json HTTP ${res.status}`);
+      state.meta = await res.json();
+
+      const entries = Object.entries(state.meta.animations);
+      const loads = entries.map(async ([name, spec]) => {
+        state.sheets[name] = await loadImage(`${ASSET_BASE}${spec.sheet}`);
+      });
+      loads.push(
+        loadImage(`${ASSET_BASE}${state.meta.featherTexture}`).then((img) => {
+          state.featherImg = img;
+        })
+      );
+      await Promise.all(loads);
+
+      for (const [name, spec] of entries) {
+        const btn = document.createElement('button');
+        btn.dataset.anim = name;
+        btn.textContent = `${name} (${spec.frames}F)`;
+        btn.addEventListener('click', () => selectAnim(name, true));
+        animButtonsEl.appendChild(btn);
+      }
+
+      btnPlay.addEventListener('click', () => {
+        state.playing = !state.playing;
+        btnPlay.textContent = state.playing ? 'PAUSE' : 'PLAY';
+      });
+      btnPrev.addEventListener('click', () => {
+        state.playing = false;
+        btnPlay.textContent = 'PLAY';
+        const n = state.meta.animations[state.anim].frames;
+        state.frame = (state.frame - 1 + n) % n;
+        renderStage();
+      });
+      btnNext.addEventListener('click', () => {
+        state.playing = false;
+        btnPlay.textContent = 'PLAY';
+        const n = state.meta.animations[state.anim].frames;
+        state.frame = (state.frame + 1) % n;
+        renderStage();
+      });
+      frameSlider.addEventListener('input', () => {
+        state.playing = false;
+        btnPlay.textContent = 'PLAY';
+        state.frame = parseInt(frameSlider.value, 10) || 0;
+        renderStage();
+      });
+      chkMirror.addEventListener('change', () => {
+        state.mirror = chkMirror.checked;
+        renderStage();
+      });
+      chkChecker.addEventListener('change', () => {
+        state.checker = chkChecker.checked;
+        renderStage();
+      });
+
+      renderKeyframeStrips();
+      selectAnim('sweep', true);
+      statusPill.textContent = `READY · ${entries.length} SHEETS + FEATHER OK`;
+
+      window.__PREVIEW_API__ = {
+        setState({ anim, frame, mirror, playing, checker }) {
+          if (typeof playing === 'boolean') {
+            state.playing = playing;
+            btnPlay.textContent = playing ? 'PAUSE' : 'PLAY';
+          }
+          if (typeof mirror === 'boolean') {
+            state.mirror = mirror;
+            chkMirror.checked = mirror;
+          }
+          if (typeof checker === 'boolean') {
+            state.checker = checker;
+            chkChecker.checked = checker;
+          }
+          if (anim) selectAnim(anim, false);
+          if (typeof frame === 'number') state.frame = frame;
+          renderStage();
+        },
+        getInfo() {
+          return {
+            animations: Object.keys(state.meta.animations),
+            featherSize: [state.featherImg.width, state.featherImg.height],
+          };
+        },
+      };
+      window.__PREVIEW_READY__ = true;
+      requestAnimationFrame(tick);
+    }
+
+    init().catch((err) => {
+      statusPill.textContent = `ERROR: ${err.message}`;
+      console.error(err);
+    });
+  </script>
+</body>
+</html>

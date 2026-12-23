@@ -1,0 +1,87 @@
+{
+  "asset": "fallen_angel_3d",
+  "generator": "tools/fallen_angel_3d/bake.py (Three.js + Playwright headless WebGL)",
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "anchor": {
+    "x": 0.5,
+    "y": 0.56
+  },
+  "camera": {
+    "fov": 28,
+    "position": [
+      0,
+      6.2,
+      10.6
+    ],
+    "target": [
+      0,
+      1.45,
+      0
+    ]
+  },
+  "featherTexture": "fallen_angel_feather.png",
+  "featherLayerOrder": "below_body",
+  "animations": {
+    "idle": {
+      "sheet": "idle.png",
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "mirrorable": false,
+      "label": "待機 Idle",
+      "sheetWidth": 2048,
+      "sheetHeight": 256
+    },
+    "feather": {
+      "sheet": "feather.png",
+      "frames": 8,
+      "fps": 10,
+      "loop": false,
+      "mirrorable": false,
+      "label": "蓄勢黑羽 Feather",
+      "sheetWidth": 2048,
+      "sheetHeight": 256
+    },
+    "sweep": {
+      "sheet": "sweep.png",
+      "frames": 10,
+      "fps": 14,
+      "loop": false,
+      "mirrorable": true,
+      "label": "斜下揮翼斬 Sweep",
+      "sheetWidth": 2560,
+      "sheetHeight": 256
+    },
+    "ripple": {
+      "sheet": "ripple.png",
+      "frames": 8,
+      "fps": 10,
+      "loop": false,
+      "mirrorable": false,
+      "label": "理智波紋 Ripple",
+      "sheetWidth": 2048,
+      "sheetHeight": 256
+    },
+    "interrupt": {
+      "sheet": "interrupt.png",
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "mirrorable": false,
+      "label": "破勢硬直 Interrupt",
+      "sheetWidth": 1536,
+      "sheetHeight": 256
+    },
+    "amen": {
+      "sheet": "amen.png",
+      "frames": 10,
+      "fps": 10,
+      "loop": false,
+      "mirrorable": false,
+      "label": "白金收容 Amen",
+      "sheetWidth": 2560,
+      "sheetHeight": 256
+    }
+  }
+}

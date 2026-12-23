@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <title>Fallen Angel 3D Baker</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      background: transparent;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="render-canvas" width="256" height="256"></canvas>
+  <script type="module">
+    import { createFallenAngelScene, ANIM_SPECS, CAMERA_CONFIG } from './fallen_angel_scene.js';
+
+    const params = new URLSearchParams(location.search);
+    const size = parseInt(params.get('size') || '256', 10);
+    const canvas = document.getElementById('render-canvas');
+    canvas.width = size;
+    canvas.height = size;
+
+    const rig = createFallenAngelScene(canvas, { width: size, height: size });
+
+    window.__BAKER_API__ = {
+      ANIM_SPECS,
+      CAMERA_CONFIG,
+      size,
+      renderFrame(animName, frameIndex, totalFrames) {
+        rig.setPose(animName, frameIndex, totalFrames);
+        rig.render();
+        return canvas.toDataURL('image/png');
+      },
+    };
+    window.__BAKER_READY__ = true;
+  </script>
+</body>
+</html>

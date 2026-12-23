@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""
+Headless WebGL baker for Stage 01 Boss Fallen Angel 3D sprite sheets.
+Renders 6 animations from tools/fallen_angel_3d/bake.html via Playwright Chromium
+and packs transparent RGBA horizontal sprite sheets + metadata.json into assets/fallen_angel_3d/.
+"""
+import base64
+import functools
+import http.server
+import io
+import json
+import socketserver
+import threading
+import time
+from pathlib import Path
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parents[1]
+OUT_DIR = REPO_ROOT / "assets" / "fallen_angel_3d"
+FRAME_SIZE = 256
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+def start_server(directory: Path):
+    handler = functools.partial(QuietHandler, directory=str(directory))
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    return httpd, port
+
+
+def decode_data_url(data_url: str) -> Image.Image:
+    header, b64 = data_url.split(",", 1)
+    raw = base64.b64decode(b64)
+    return Image.open(io.BytesIO(raw)).convert("RGBA")
+
+
+def main():
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    httpd, port = start_server(REPO_ROOT)
+    url = f"http://127.0.0.1:{port}/tools/fallen_angel_3d/bake.html?size={FRAME_SIZE}"
+    console_errors = []
+    page_errors = []
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                headless=True,
+                args=[
+                    "--use-gl=angle",
+                    "--use-angle=swiftshader",
+                    "--enable-webgl",
+                    "--enable-unsafe-swiftshader",
+                    "--ignore-gpu-blocklist",
+                    "--no-sandbox",
+                ],
+            )
+            page = browser.new_page(viewport={"width": FRAME_SIZE, "height": FRAME_SIZE})
+            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+            page.goto(url, wait_until="networkidle")
+            page.wait_for_function("() => window.__BAKER_READY__ === true", timeout=20000)
+
+            api_info = page.evaluate("() => ({ specs: window.__BAKER_API__.ANIM_SPECS, camera: window.__BAKER_API__.CAMERA_CONFIG })")
+            specs = api_info["specs"]
+            camera_cfg = api_info["camera"]
+
+            metadata = {
+                "asset": "fallen_angel_3d",
+                "generator": "tools/fallen_angel_3d/bake.py (Three.js + Playwright headless WebGL)",
+                "frameWidth": FRAME_SIZE,
+                "frameHeight": FRAME_SIZE,
+                "anchor": {"x": 0.5, "y": 0.56},
+                "camera": camera_cfg,
+                "featherTexture": "fallen_angel_feather.png",
+                "featherLayerOrder": "below_body",
+                "animations": {},
+            }
+
+            all_rows = []
+            max_cols = max(s["frames"] for s in specs.values())
+
+            for anim_name, spec in specs.items():
+                n_frames = spec["frames"]
+                sheet = Image.new("RGBA", (FRAME_SIZE * n_frames, FRAME_SIZE), (0, 0, 0, 0))
+                row_imgs = []
+
+                for i in range(n_frames):
+                    data_url = page.evaluate(
+                        "([a, idx, tot]) => window.__BAKER_API__.renderFrame(a, idx, tot)",
+                        [anim_name, i, n_frames],
+                    )
+                    frame_img = decode_data_url(data_url)
+                    sheet.paste(frame_img, (i * FRAME_SIZE, 0))
+                    row_imgs.append(frame_img)
+
+                sheet_path = OUT_DIR / f"{anim_name}.png"
+                sheet.save(sheet_path)
+                metadata["animations"][anim_name] = {
+                    "sheet": f"{anim_name}.png",
+                    "frames": n_frames,
+                    "fps": spec["fps"],
+                    "loop": bool(spec.get("loop", False)),
+                    "mirrorable": bool(spec.get("mirrorable", False)),
+                    "label": spec.get("label", anim_name),
+                    "sheetWidth": sheet.width,
+                    "sheetHeight": sheet.height,
+                }
+                all_rows.append((anim_name, row_imgs))
+                print(f"Baked {anim_name}: {n_frames} frames -> {sheet_path.relative_to(REPO_ROOT)}")
+
+            browser.close()
+
+        meta_path = OUT_DIR / "metadata.json"
+        meta_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote metadata: {meta_path.relative_to(REPO_ROOT)}")
+
+        # Save dark-background contact sheet for quick visual inspection
+        cell = 160
+        contact = Image.new("RGBA", (cell * max_cols, cell * len(all_rows)), (14, 16, 22, 255))
+        for r_idx, (anim_name, imgs) in enumerate(all_rows):
+            for c_idx, img in enumerate(imgs):
+                thumb = img.resize((cell, cell), Image.Resampling.LANCZOS)
+                contact.alpha_composite(thumb, (c_idx * cell, r_idx * cell))
+        contact_path = SCRIPT_DIR / "frames_contact.png"
+        contact.save(contact_path)
+        print(f"Wrote contact sheet: {contact_path.relative_to(REPO_ROOT)}")
+
+    finally:
+        httpd.shutdown()
+
+    if page_errors or console_errors:
+        print("ERRORS FOUND:")
+        for e in page_errors:
+            print("  pageerror:", e)
+        for e in console_errors:
+            print("  console.error:", e)
+        raise SystemExit(1)
+
+    print("Bake complete with 0 console/page errors.")
+
+
+if __name__ == "__main__":
+    main()
