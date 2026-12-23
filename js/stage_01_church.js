@@ -2948,6 +2948,14 @@ export function createStage01Church() {
       return Boolean(this.freedMode && this.freedSkillState?.active);
     },
 
+    getHazardZones() {
+      return this.freedMode && Array.isArray(this.freedAoeZones) ? this.freedAoeZones : [];
+    },
+
+    getSanityRipples() {
+      return this.freedMode && Array.isArray(this.freedSanityRipples) ? this.freedSanityRipples : [];
+    },
+
     interruptBossCharge(boss, ctx) {
       const act = this.freedSkillState?.active;
       if (!act) return false;

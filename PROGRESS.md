@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-22 / `feat/fallen-angel-freed-kit`（墮天使脫困 4 招慢節奏技能組＋牧師收容過場動畫）
-- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊與全站風格統一皆已合併 `main`。本分支於 [stage_01_church.js](file:///home/antigravity/zero/js/stage_01_church.js) 實作三座祭壇全毀後的 `FREED_ANGEL_CONFIG` 脫困技能組（1px 暗紅穿牆理智波紋＋雷鳴／盤石分段弱化與 `[動搖]` 提示、餃子完全免疫；單根巨型蓄力黑羽；揮翅近戰扇形；地上 1px 紅圈定點 AOE）以及墮天使 HP 歸零後的「牧師走入喊『阿門。』＋白金擴散波紋＋『已收容』印章」收尾過場。
-- 上次更動的關鍵檔案：`js/stage_01_church.js`、`js/squad.js`、`js/character_combat.js`、`js/game_flow.js`、`js/main.js`、`DESIGN.md`、`PROGRESS.md`。
+- 最後更新日期與分支：2026-12-22 / `feat/smart-squad-ai`（隊友輕量 Utility AI 升級，略弱於玩家與角色差異化弱點）
+- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊、全站風格統一與 `feat/panshi-rework`（`0ab9c15`）皆已合併 `main`。本分支於 [character_ai.js](file:///home/antigravity/st6104067-wq/zero/js/character_ai.js) 實作輕量 Utility AI（自然決策延遲 `0.35–0.50s`、開火節奏 `65%–75%`、隊員自然間距 `65–85px`、平滑轉向與移動阻尼防抽搐），並強化三名隊員定位與弱點（1 雷鳴絕不自動滑步躲紅圈且延遲 `0.80–0.92s` 才步行拉開；2 磐石維持隊伍與 Boss 軸線舉盾並在蓄力時短暫延遲嘗試「破勢盾震」打斷、紅圈時維持舉盾 `60%` 移速慢移；3 餃子無視理智波紋躲避權重，平時側翼游走、破綻窗口爆發重擊）。另於 `js/stage_01_church.js` 與 `js/main.js` 新增唯讀 `getHazardZones` / `getSanityRipples` 介面供 AI 判斷。
+- 上次更動的關鍵檔案：`js/character_ai.js`、`js/main.js`、`js/stage_01_church.js`、`PROGRESS.md`。
 - 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留一隊直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
 - 下一步單一任務：可視化調參面板＋調慢整體節奏。

@@ -104,6 +104,8 @@ const world = {
     flow.stage?.onExplosiveAt?.(x, y, radius, flowContext) || false,
   isBossCharging: () => flow.stage?.isBossCharging?.() || false,
   interruptBossCharge: (boss) => flow.stage?.interruptBossCharge?.(boss, flowContext) || false,
+  getHazardZones: () => flow.stage?.getHazardZones?.() || [],
+  getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
 };
 
 function resolveProjectiles() {
