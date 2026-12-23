@@ -267,9 +267,13 @@ function makeFeatherTexture512(variant = 'primary') {
     ctx.stroke();
   }
 
-  // Dark outline border inside clip for crisp separation between layered feathers
-  ctx.strokeStyle = 'rgba(10, 9, 12, 0.85)';
-  ctx.lineWidth = 8;
+  // Crisp hand-drawn dark ink border inside clip for sharp 256x256 tier separation
+  ctx.strokeStyle = 'rgba(7, 6, 9, 0.94)';
+  ctx.lineWidth = 12;
+  ctx.stroke();
+  // Subtle cool-charcoal inner rim highlight just inside the ink border
+  ctx.strokeStyle = 'rgba(136, 132, 150, 0.16)';
+  ctx.lineWidth = 3;
   ctx.stroke();
   ctx.restore();
 
@@ -376,19 +380,65 @@ function createRobeDrapeGeometry(width, length, curlZ = 0.10, sway = 0.08, seed 
 }
 
 /**
- * Razor-thin, needle-tipped crimson slash blade arc hugging the outer wingtip sweep.
+ * 256x64 razor-sharp dark crimson slash blade gradient texture:
+ * crisp muted-crimson leading outer edge fading smoothly to transparent inner wake & tail.
  */
-function createSlashCrescentGeometry(innerR = 1.82, outerR = 2.04, arc = Math.PI * 0.78) {
-  const segs = 40;
+function makeSlashBladeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 64);
+
+  // Build pixel-exact 2D gradient: u = along arc (0=tail -> 1=leading tip), v = across blade (0=inner -> 1=outer razor)
+  const img = ctx.createImageData(256, 64);
+  const d = img.data;
+  for (let y = 0; y < 64; y++) {
+    const v = 1 - y / 63; // 0 = inner edge, 1 = outer razor edge
+    const radial = Math.pow(v, 1.75);
+    const core = Math.exp(-Math.pow((v - 0.86) / 0.14, 2));
+    for (let x = 0; x < 256; x++) {
+      const u = x / 255; // 0 = trailing tail, 1 = leading blade tip
+      let along = 0;
+      if (u < 0.82) {
+        along = Math.pow(u / 0.82, 1.35);
+      } else {
+        along = Math.pow(1 - (u - 0.82) / 0.18, 0.7);
+      }
+      const alpha = Math.max(0, Math.min(1, radial * along * 1.35));
+      const r = Math.round(162 + core * 78);
+      const g = Math.round(36 + core * 54);
+      const b = Math.round(42 + core * 40);
+      const idx = (y * 256 + x) * 4;
+      d[idx] = r;
+      d[idx + 1] = g;
+      d[idx + 2] = b;
+      d[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Razor-thin, needle-tipped crimson slash blade arc with UVs hugging the outer wingtip sweep.
+ */
+function createSlashCrescentGeometry(innerR = 1.66, outerR = 2.02, arc = Math.PI * 0.88) {
+  const segs = 44;
   const positions = [];
+  const uvs = [];
   const indices = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
     const a = -arc * 0.5 + t * arc;
-    const taper = Math.pow(Math.sin(t * Math.PI), 1.8);
+    const taper = Math.pow(Math.sin(t * Math.PI), 1.45);
     const rOut = innerR + (outerR - innerR) * taper;
     positions.push(Math.cos(a) * innerR, Math.sin(a) * innerR, 0);
     positions.push(Math.cos(a) * rOut, Math.sin(a) * rOut, 0);
+    uvs.push(t, 0);
+    uvs.push(t, 1);
   }
   for (let i = 0; i < segs; i++) {
     const k = i * 2;
@@ -397,6 +447,7 @@ function createSlashCrescentGeometry(innerR = 1.82, outerR = 2.04, arc = Math.PI
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(indices);
   g.computeVertexNormals();
   return g;
@@ -667,13 +718,52 @@ export function createFallenAngelScene(canvas, options = {}) {
       side: THREE.DoubleSide,
     }),
     slashTrail: new THREE.MeshBasicMaterial({
-      color: 0xa62a32,
+      map: makeSlashBladeTexture(),
+      color: 0xffffff,
       transparent: true,
       opacity: 0.0,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   };
+
+  // --- Helpers for Hand-Drawn Ink Silhouette & Sculpted Cloth Folds ---
+  const inkOutlineMat = new THREE.MeshBasicMaterial({
+    color: 0x09070c,
+    side: THREE.BackSide,
+  });
+  const crimsonInkOutlineMat = new THREE.MeshBasicMaterial({
+    color: 0x240c10,
+    side: THREE.BackSide,
+  });
+  mats.inkOutline = inkOutlineMat;
+  mats.crimsonInkOutline = crimsonInkOutlineMat;
+
+  function addInkOutline(parentMesh, scaleX = 1.055, scaleY = 1.035, scaleZ = 1.055, mat = inkOutlineMat) {
+    const hull = new THREE.Mesh(parentMesh.geometry, mat);
+    hull.scale.set(scaleX, scaleY, scaleZ);
+    parentMesh.add(hull);
+    return hull;
+  }
+
+  function sculptClothFolds(geom, amp = 0.045, freq = 7, phase = 0.4) {
+    const pos = geom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const r = Math.hypot(x, z);
+      if (r < 0.025) continue;
+      const angle = Math.atan2(z, x);
+      const fold = Math.sin(angle * freq + y * 1.4 + phase) * 0.65 + Math.cos(angle * (freq - 2) - y * 0.9) * 0.35;
+      const factor = 1 + fold * amp;
+      pos.setX(i, x * factor);
+      pos.setZ(i, z * factor);
+    }
+    pos.needsUpdate = true;
+    geom.computeVertexNormals();
+    return geom;
+  }
 
   // --- Root Skeleton ---
   const angelRoot = new THREE.Group();
@@ -683,7 +773,7 @@ export function createFallenAngelScene(canvas, options = {}) {
   torsoPivot.position.set(0, 1.50, 0);
   angelRoot.add(torsoPivot);
 
-  // Flowing sculpted Gothic lower robe core
+  // Flowing sculpted Gothic lower robe core with creased drapery folds
   const skirtPoints = [
     new THREE.Vector2(0.06, -1.42),
     new THREE.Vector2(0.22, -1.16),
@@ -693,22 +783,22 @@ export function createFallenAngelScene(canvas, options = {}) {
     new THREE.Vector2(0.38, 0.36),
     new THREE.Vector2(0.32, 0.64),
   ];
-  const lowerRobe = new THREE.Mesh(
-    new THREE.LatheGeometry(skirtPoints, 22),
-    mats.robe
-  );
+  const lowerRobeGeom = sculptClothFolds(new THREE.LatheGeometry(skirtPoints, 26), 0.075, 7, 0.3);
+  const lowerRobe = new THREE.Mesh(lowerRobeGeom, mats.robe);
   lowerRobe.scale.set(0.98, 1.0, 0.80);
+  addInkOutline(lowerRobe, 1.05, 1.02, 1.05);
   torsoPivot.add(lowerRobe);
 
-  // Multi-layered wide-to-narrow flowing tattered cloak panels (NO uniform spikes)
+  // Multi-layered staggered tattered cloak panels with varied heights & organic asymmetry
   const drapeDefs = [
-    { x: -0.34, y: -0.06, z: 0.22, w: 0.38, l: 1.24, curl: 0.14, sway: -0.18, rz: -0.14, seed: 1 },
-    { x: 0.34, y: -0.06, z: 0.22, w: 0.38, l: 1.28, curl: 0.14, sway: 0.18, rz: 0.14, seed: 2 },
-    { x: -0.12, y: -0.16, z: 0.32, w: 0.34, l: 1.38, curl: 0.12, sway: -0.06, rz: -0.04, seed: 3 },
-    { x: 0.14, y: -0.18, z: 0.31, w: 0.36, l: 1.46, curl: 0.13, sway: 0.08, rz: 0.05, seed: 4 },
-    { x: -0.46, y: -0.04, z: -0.02, w: 0.36, l: 1.18, curl: -0.06, sway: -0.22, rz: -0.22, seed: 5 },
-    { x: 0.46, y: -0.04, z: -0.02, w: 0.36, l: 1.22, curl: -0.06, sway: 0.22, rz: 0.22, seed: 6 },
-    { x: 0.0, y: -0.18, z: -0.30, w: 0.56, l: 1.42, curl: -0.14, sway: 0.0, rz: 0.0, seed: 7 },
+    { x: -0.36, y: -0.02, z: 0.21, w: 0.36, l: 1.06, curl: 0.14, sway: -0.22, rz: -0.16, seed: 1 },
+    { x: 0.35, y: -0.08, z: 0.22, w: 0.40, l: 1.38, curl: 0.15, sway: 0.20, rz: 0.15, seed: 2 },
+    { x: -0.15, y: -0.14, z: 0.32, w: 0.32, l: 1.52, curl: 0.12, sway: -0.08, rz: -0.05, seed: 3 },
+    { x: 0.12, y: -0.20, z: 0.31, w: 0.35, l: 1.24, curl: 0.13, sway: 0.10, rz: 0.06, seed: 4 },
+    { x: -0.46, y: -0.06, z: -0.02, w: 0.38, l: 1.32, curl: -0.06, sway: -0.24, rz: -0.24, seed: 5 },
+    { x: 0.46, y: -0.02, z: -0.03, w: 0.34, l: 1.04, curl: -0.06, sway: 0.24, rz: 0.22, seed: 6 },
+    { x: -0.04, y: -0.16, z: -0.29, w: 0.50, l: 1.56, curl: -0.14, sway: -0.05, rz: -0.02, seed: 7 },
+    { x: 0.24, y: -0.24, z: -0.24, w: 0.34, l: 1.18, curl: -0.11, sway: 0.12, rz: 0.08, seed: 8 },
   ];
   for (const d of drapeDefs) {
     const mesh = new THREE.Mesh(
@@ -735,19 +825,18 @@ export function createFallenAngelScene(canvas, options = {}) {
   chestPivot.position.set(0, 0.14, 0);
   torsoPivot.add(chestPivot);
 
-  // Broad, thick sculpted Gothic shoulder mantle with dark crimson vine filigree
+  // Broad, creased Gothic shoulder mantle with dark crimson vine filigree & ink outline
   const mantlePts = [
-    new THREE.Vector2(0.76, -0.04),
-    new THREE.Vector2(0.70, 0.18),
+    new THREE.Vector2(0.78, -0.06),
+    new THREE.Vector2(0.71, 0.18),
     new THREE.Vector2(0.56, 0.40),
     new THREE.Vector2(0.40, 0.56),
     new THREE.Vector2(0.24, 0.68),
   ];
-  const mantle = new THREE.Mesh(
-    new THREE.LatheGeometry(mantlePts, 24),
-    mats.mantle
-  );
+  const mantleGeom = sculptClothFolds(new THREE.LatheGeometry(mantlePts, 28), 0.055, 8, 0.7);
+  const mantle = new THREE.Mesh(mantleGeom, mats.mantle);
   mantle.scale.set(1.06, 1.0, 0.78);
+  addInkOutline(mantle, 1.045, 1.03, 1.055, crimsonInkOutlineMat);
   chestPivot.add(mantle);
 
   // Flowing Gothic front lapels with crimson trim (matching fallen_angel.png front V-drapes)
@@ -789,44 +878,44 @@ export function createFallenAngelScene(canvas, options = {}) {
     arm.add(innerDrape);
   }
 
-  // --- Sculpted Thick Gothic Hood ---
+  // --- Sculpted Thick Gothic Hood (creased cowl + ink outline, zero smooth sphere look) ---
   const headPivot = new THREE.Group();
   headPivot.position.set(0, 0.64, 0.06);
   chestPivot.add(headPivot);
 
-  // Thick Gothic pointed cowl with broad draped cheeks
   const cowlPts = [
-    new THREE.Vector2(0.38, -0.16),
-    new THREE.Vector2(0.40, 0.02),
-    new THREE.Vector2(0.36, 0.22),
-    new THREE.Vector2(0.26, 0.40),
-    new THREE.Vector2(0.13, 0.54),
-    new THREE.Vector2(0.02, 0.62),
+    new THREE.Vector2(0.39, -0.16),
+    new THREE.Vector2(0.41, 0.02),
+    new THREE.Vector2(0.35, 0.22),
+    new THREE.Vector2(0.24, 0.42),
+    new THREE.Vector2(0.11, 0.56),
+    new THREE.Vector2(0.015, 0.66),
   ];
-  const hoodOuter = new THREE.Mesh(
-    new THREE.LatheGeometry(cowlPts, 20),
-    mats.robe
-  );
+  const hoodGeom = sculptClothFolds(new THREE.LatheGeometry(cowlPts, 24), 0.065, 5, 0.2);
+  const hoodOuter = new THREE.Mesh(hoodGeom, mats.robe);
   hoodOuter.scale.set(0.94, 1.0, 1.08);
-  hoodOuter.rotation.x = 0.16;
+  hoodOuter.rotation.x = 0.18;
+  addInkOutline(hoodOuter, 1.07, 1.045, 1.07);
   headPivot.add(hoodOuter);
 
   // Thick forward brow peak & side cowl drapes
   const hoodBrow = new THREE.Mesh(
-    new THREE.ConeGeometry(0.28, 0.42, 14),
+    new THREE.ConeGeometry(0.28, 0.44, 14),
     mats.robe
   );
-  hoodBrow.position.set(0, 0.30, 0.15);
-  hoodBrow.rotation.x = 0.86;
-  hoodBrow.scale.set(1.06, 1.0, 0.68);
+  hoodBrow.position.set(0, 0.31, 0.16);
+  hoodBrow.rotation.x = 0.88;
+  hoodBrow.scale.set(1.04, 1.0, 0.66);
+  addInkOutline(hoodBrow, 1.08, 1.05, 1.08);
   headPivot.add(hoodBrow);
 
   const hoodPeak = new THREE.Mesh(
-    new THREE.ConeGeometry(0.24, 0.46, 12),
+    new THREE.ConeGeometry(0.24, 0.48, 12),
     mats.robe
   );
-  hoodPeak.position.set(0, 0.24, -0.22);
+  hoodPeak.position.set(0, 0.25, -0.22);
   hoodPeak.rotation.x = -0.82;
+  addInkOutline(hoodPeak, 1.08, 1.05, 1.08);
   headPivot.add(hoodPeak);
 
   // Crisp dark crimson inner cowl rim border
@@ -1017,39 +1106,39 @@ export function createFallenAngelScene(canvas, options = {}) {
 
       const torsoYaw = sampleCurve([
         [0.0, 0.0],
-        [0.11, 0.05],
-        [0.26, 0.30],    // coil torso back-right
-        [0.44, -0.12],   // torso leads forward-left FIRST
-        [0.58, -0.34],   // drives diagonal cleave (moderate so wings stay broad!)
-        [0.72, -0.24],
+        [0.11, 0.06],
+        [0.26, 0.34],    // coil torso back-right
+        [0.44, -0.16],   // torso leads forward-left FIRST
+        [0.58, -0.44],   // strong cross-body twist while keeping wing plane broad
+        [0.72, -0.34],
         [1.0, 0.0],
       ], p);
       const chestYaw = sampleCurve([
         [0.0, 0.0],
-        [0.26, 0.16],
-        [0.44, -0.18],
-        [0.58, -0.24],
-        [0.74, -0.14],
+        [0.26, 0.18],
+        [0.44, -0.22],
+        [0.58, -0.28],
+        [0.74, -0.18],
         [1.0, 0.0],
       ], p);
       const torsoPitch = sampleCurve([
         [0.0, 0.06],
-        [0.26, -0.14],   // anti-arch back
+        [0.26, -0.15],   // anti-arch back
         [0.52, 0.18],    // lean forward into cleave
-        [0.68, 0.22],
+        [0.68, 0.24],
         [1.0, 0.06],
       ], p);
       const torsoRoll = sampleCurve([
         [0.0, 0.0],
         [0.26, -0.10],
-        [0.56, 0.12],
+        [0.56, 0.14],
         [1.0, 0.0],
       ], p);
 
       angelRoot.position.x = sampleCurve([
         [0.0, 0.0],
         [0.26, 0.16],
-        [0.58, -0.18],
+        [0.58, -0.20],
         [1.0, 0.0],
       ], p);
       angelRoot.position.y = sampleCurve([
@@ -1061,104 +1150,114 @@ export function createFallenAngelScene(canvas, options = {}) {
       angelRoot.position.z = sampleCurve([
         [0.0, 0.0],
         [0.26, -0.12],
-        [0.58, 0.22],
+        [0.58, 0.24],
         [1.0, 0.0],
       ], p);
 
       torsoPivot.rotation.set(torsoPitch, torsoYaw, torsoRoll);
       chestPivot.rotation.set(0.04, chestYaw, torsoRoll * 0.4);
-      headPivot.rotation.set(0.12 - torsoPitch * 0.35, -(torsoYaw + chestYaw) * 0.55, -torsoRoll * 0.45);
+      headPivot.rotation.set(0.12 - torsoPitch * 0.35, -(torsoYaw + chestYaw) * 0.60, -torsoRoll * 0.45);
 
-      // NON-SLASHING LEFT WING (-X): opens WIDE (>=50° flared outward-back) during F2-F6 to balance!
+      // NON-SLASHING LEFT WING (-X): counter-opens WIDE outward-left in world space despite torso twist!
       const lwSpread = sampleCurve([
         [0.0, 0.0],
         [0.11, 0.15],
         [0.26, 0.92],    // F2-F3: wide open counterbalance
-        [0.56, 1.0],     // F4-F6: STAYS WIDE OPEN!
-        [0.74, 0.65],
+        [0.56, 1.0],     // F4-F6: STAYS WIDE OPEN in world space!
+        [0.74, 0.68],
         [1.0, 0.0],
       ], p);
-      leftWing.wingBase.rotation.set(-0.06 * lwSpread, -0.14 - lwSpread * 0.18, 0.0);
-      leftWing.shoulder.rotation.set(0.05 - 0.16 * lwSpread, 0.0, 0.02 - lwSpread * 0.26);
+      const lwCounterYaw = sampleCurve([
+        [0.0, -0.14],
+        [0.26, -0.34],   // flares back-left during coil
+        [0.56, 0.32],    // counter-rotates against torsoYaw so left wing stays wide open to the left!
+        [0.76, 0.10],
+        [1.0, -0.14],
+      ], p);
+      leftWing.wingBase.rotation.set(-0.08 * lwSpread, lwCounterYaw, 0.0);
+      leftWing.shoulder.rotation.set(0.05 - 0.18 * lwSpread, 0.0, 0.02 - lwSpread * 0.30);
       leftWing.elbow.rotation.set(0.04, -0.04, 0.02 - lwSpread * 0.18);
       leftWing.tip.rotation.set(0.0, -0.04, 0.02 - lwSpread * 0.10);
 
-      // SLASHING RIGHT WING (+X): keeps BROAD OPEN WING FACE facing the 3/4 camera while cleaving upper-right -> lower-left!
+      // SLASHING RIGHT WING (+X): F5 sweeps broad diagonal front-center, F6 snaps across toward lower-left!
       const rwBaseYaw = sampleCurve([
         [0.0, 0.14],
-        [0.11, 0.22],
-        [0.28, 0.56],    // F2-F3: pulled high-back behind right shoulder line
-        [0.44, 0.06],    // F4: starts sweeping forward-down
-        [0.56, -0.68],   // F5: sweeps cleanly across front chest/robe (true 3D occlusion!)
-        [0.67, -0.82],   // F6: deep lower-left cleave follow-through
-        [0.82, -0.22],
+        [0.11, 0.24],
+        [0.28, 0.60],    // F2-F3: pulled high-back behind right shoulder line
+        [0.44, -0.06],   // F4: wide sweeping mid-entry
+        [0.56, -0.70],   // F5: broad open feather blade sweeping diagonally front-down
+        [0.67, -1.24],   // F6: snaps all the way across front torso to lower-left!
+        [0.82, -0.32],
         [1.0, 0.14],
       ], p);
-      // Negative pitch tilts the broad feathered wing surface UP toward the 3/4 camera (NEVER edge-on!)
+      // Negative pitch tilts broad feathered wing surface UP toward 3/4 camera (zero umbrella!)
       const rwBasePitch = sampleCurve([
         [0.0, 0.0],
-        [0.28, -0.24],   // lifted high upper-right
-        [0.46, -0.34],   // broadside face pitched toward 3/4 camera during sweep!
-        [0.60, -0.28],   // broad wing face remains lush & readable at F5/F6!
-        [0.80, -0.10],
+        [0.28, -0.24],
+        [0.46, -0.36],
+        [0.58, -0.34],
+        [0.68, -0.24],
+        [0.82, -0.10],
         [1.0, 0.0],
       ], p);
       const rwShoulderZ = sampleCurve([
         [0.0, -0.02],
-        [0.28, 0.34],    // F2-F3: high upper-right wind-up
-        [0.46, 0.06],    // F4: sweeping through mid-high diagonal
-        [0.58, -0.32],   // F5: cleaves diagonally down-left
-        [0.68, -0.40],   // F6: lower-left follow-through
+        [0.28, 0.36],    // F2-F3: high upper-right wind-up
+        [0.46, 0.06],    // F4: upper-front diagonal sweep
+        [0.58, -0.32],   // F5: broad diagonal cleave down
+        [0.68, -0.44],   // F6: lower-left follow-through
         [0.82, -0.16],
         [1.0, -0.02],
       ], p);
+      // Positive elbowYaw opens outer primary feathers broadside toward camera as wing crosses front!
       const rwElbowYaw = sampleCurve([
         [0.0, 0.04],
         [0.28, 0.18],
-        [0.46, 0.12],
-        [0.60, 0.16],
-        [0.78, 0.08],
+        [0.46, 0.16],
+        [0.58, 0.28],
+        [0.68, 0.36],
+        [0.80, 0.12],
         [1.0, 0.04],
       ], p);
       const rwElbowZ = sampleCurve([
         [0.0, -0.02],
-        [0.30, 0.24],    // whip lag
+        [0.30, 0.24],
         [0.46, 0.16],
-        [0.62, -0.14],   // open sweeping extension
+        [0.62, -0.12],
         [1.0, -0.02],
       ], p);
       const rwTipZ = sampleCurve([
         [0.0, -0.02],
         [0.34, 0.22],
         [0.50, 0.14],
-        [0.66, -0.14],
+        [0.66, -0.12],
         [1.0, -0.02],
       ], p);
 
       rightWing.wingBase.rotation.set(rwBasePitch, rwBaseYaw, 0.0);
-      rightWing.shoulder.rotation.set(0.05 + rwBasePitch * 0.35, 0.0, rwShoulderZ);
+      rightWing.shoulder.rotation.set(0.05 + rwBasePitch * 0.36, 0.0, rwShoulderZ);
       rightWing.elbow.rotation.set(0.04, rwElbowYaw, rwElbowZ);
       rightWing.tip.rotation.set(0.0, rwElbowYaw * 0.35, rwTipZ);
 
-      // Razor-thin crimson blade arc hugging outer wingtip path during F4-F6 (upper-right -> lower-left)
+      // Sharp gradient crimson blade arc tightly hugging wingtip path from upper-right -> lower-left
       const slashAlpha = sampleCurve([
         [0.0, 0.0],
         [0.36, 0.0],
-        [0.46, 0.56],
-        [0.58, 0.66],
-        [0.69, 0.22],
+        [0.46, 0.85],
+        [0.58, 1.0],
+        [0.69, 0.58],
         [0.78, 0.0],
         [1.0, 0.0],
       ], p);
       mats.slashTrail.opacity = slashAlpha;
       const slashT = smoothstep(0.38, 0.72, p);
-      slashArc.rotation.z = lerp(0.45, -1.85, slashT);
+      slashArc.rotation.z = lerp(0.40, -2.15, slashT);
       slashArc.position.set(
-        lerp(0.36, -0.32, slashT),
-        lerp(1.78, 1.02, slashT),
-        1.22
+        lerp(0.24, -0.48, slashT),
+        lerp(1.68, 0.94, slashT),
+        1.32
       );
-      crimsonFill.intensity = 0.85 + slashAlpha * 1.4;
+      crimsonFill.intensity = 0.85 + slashAlpha * 1.25;
     } else if (animName === 'ripple') {
       const lift = sampleCurve([
         [0.0, 0.0],
