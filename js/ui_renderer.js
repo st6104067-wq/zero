@@ -790,33 +790,56 @@ export class TacticalRenderer {
     const tagText = isBuffer ? `待援 ${op.downBufferTimer.toFixed(1)}s` : op.name;
     this._drawCallsignBadge(ctx, tagText, -r - 11, color, isActive ? '#FFFFFF' : '#E2E8F0');
 
-    // 極細理智條（數值降低時變色告警：綠→琥珀→紅）
+    // 極細理智條（低飽和藍圖色票：灰綠→暗琥珀→暗紅）
     const sanity = Math.max(0, Math.min(100, op.sanity ?? 100));
-    const sanColor = sanity > 65 ? '#22C55E' : sanity > 35 ? '#C8963E' : '#B84242';
+    const sanColor = sanity > 65 ? '#5A8F73' : sanity > 35 ? '#B88B3E' : '#B84242';
     const sw = 24;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(-sw / 2, r + 3.5, sw, 2.4);
+    ctx.fillStyle = 'rgba(11, 15, 21, 0.85)';
+    ctx.fillRect(-sw / 2, r + 3.5, sw, 2.0);
     ctx.fillStyle = sanColor;
-    ctx.fillRect(-sw / 2, r + 3.5, sw * (sanity / 100), 2.4);
+    ctx.fillRect(-sw / 2, r + 3.5, sw * (sanity / 100), 2.0);
 
-    // 場上僅顯示「非預設緊急狀態」的精簡提示（避免 30/30 在窄走廊重疊打架）
-    let statusCue = '';
-    let cueColor = '#CBD5E1';
+    // 極簡低飽和藍圖風冷卻／換彈環形細弧（避開磐石舉盾弧線，完成即自然消失）
+    let cdProgress = null;
+    let cdColor = 'rgba(200, 160, 72, 0.72)';
+    let cdDashed = false;
     if (op.maxAmmo && op.reloadTimer > 0) {
-      statusCue = '換彈中';
-      cueColor = '#FDE047';
+      const dur = Math.max(0.01, op.reloadDuration || 1.4);
+      cdProgress = Math.max(0, Math.min(1, 1 - op.reloadTimer / dur));
+      cdColor = 'rgba(200, 168, 100, 0.72)';
+      cdDashed = true;
     } else if (op.id === 'jiaozi' && op.attackCd > 0.05) {
-      statusCue = `${op.attackCd.toFixed(1)}s`;
-      cueColor = '#FCA5A5';
+      const dur = Math.max(0.01, op.attackCooldown || 4.0);
+      cdProgress = Math.max(0, Math.min(1, 1 - op.attackCd / dur));
+      cdColor = 'rgba(184, 74, 74, 0.78)';
     } else if (op.id === 'panshi' && op.skillCd > 0.05) {
-      statusCue = `${op.skillCd.toFixed(1)}s`;
-      cueColor = '#7DD3FC';
+      const dur = Math.max(0.01, op.skillCooldown || 8.0);
+      cdProgress = Math.max(0, Math.min(1, 1 - op.skillCd / dur));
+      cdColor = 'rgba(123, 166, 199, 0.78)';
+    } else if (op.id === 'leiming' && op.skillCd > 0.05) {
+      const dur = Math.max(0.01, op.skillCooldown || 8.5);
+      cdProgress = Math.max(0, Math.min(1, 1 - op.skillCd / dur));
+      cdColor = 'rgba(200, 150, 62, 0.72)';
     }
-    if (statusCue) {
-      ctx.font = '700 8.5px "Consolas", "Microsoft JhengHei", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = cueColor;
-      ctx.fillText(statusCue, 0, r + 15);
+    if (cdProgress !== null) {
+      const cdR = op.id === 'panshi' ? r + 3.0 : r + 4.5;
+      const startAngle = -Math.PI / 2;
+      const endAngle = startAngle + Math.PI * 2 * cdProgress;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, cdR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = cdColor;
+      ctx.lineWidth = 1.5;
+      if (cdDashed) ctx.setLineDash([2.5, 2.5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, cdR, startAngle, endAngle);
+      ctx.stroke();
+      if (cdDashed) ctx.setLineDash([]);
+      ctx.restore();
     }
 
     if (op.id === 'jiaozi' && op.status === 'alive' && !op.isCapturing && enemyMgr.canCapture(enemyMgr.boss)) {
