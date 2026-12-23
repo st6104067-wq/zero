@@ -693,4 +693,40 @@ const defaultStage = STAGE_REGISTRY[0].factory();
 renderer.setSceneSpec(defaultStage.getSceneSpec());
 ui.setMissionHeader(defaultStage.getMeta());
 applyStageCamera(defaultStage, true);
+
+// 本地即時觀察捷徑：開啟 ?demo=freed 可直接進入 Stage 01 墮天使脫困戰並讓三位隊員全由 AI 接手實戰
+if (new URLSearchParams(window.location.search).get('demo') === 'freed') {
+  window.__ALL_AI_DEMO = true;
+  flow.startStage(STAGE_REGISTRY[0].factory, flowContext);
+  if (flow.stage) {
+    flow.stage.lampsCleared = true;
+    flow.stage.jiaoziVesselTriggered = true;
+    flow.stage.angelAwake = true;
+    flow._enterDisposal(flowContext);
+    for (const a of flow.stage.altars || []) {
+      a.hp = 0;
+      a.destroyed = true;
+    }
+    const boss = enemyMgr.boss;
+    if (boss && typeof flow.stage._enterFreedMode === 'function') {
+      boss.x = 640;
+      boss.y = 128;
+      flow.stage._enterFreedMode(flowContext, boss);
+    }
+    const startPositions = {
+      leiming: { x: 560, y: 318 },
+      panshi: { x: 640, y: 222 },
+      jiaozi: { x: 735, y: 268 },
+    };
+    for (const op of squad.operatives) {
+      const sp = startPositions[op.id];
+      if (sp) {
+        op.x = sp.x;
+        op.y = sp.y;
+      }
+      op.aimAngle = -Math.PI / 2;
+    }
+    applyStageCamera(flow.stage, true);
+  }
+}
 requestAnimationFrame(frame);

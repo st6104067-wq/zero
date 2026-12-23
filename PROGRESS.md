@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-22 / `feat/smart-squad-ai`（隊友輕量 Utility AI 升級，略弱於玩家與角色差異化弱點）
-- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊、全站風格統一與 `feat/panshi-rework`（`0ab9c15`）皆已合併 `main`。本分支於 [character_ai.js](file:///home/antigravity/st6104067-wq/zero/js/character_ai.js) 實作輕量 Utility AI（自然決策延遲 `0.35–0.50s`、開火節奏 `65%–75%`、隊員自然間距 `65–85px`、平滑轉向與移動阻尼防抽搐），並強化三名隊員定位與弱點（1 雷鳴絕不自動滑步躲紅圈且延遲 `0.80–0.92s` 才步行拉開；2 磐石維持隊伍與 Boss 軸線舉盾並在蓄力時短暫延遲嘗試「破勢盾震」打斷、紅圈時維持舉盾 `60%` 移速慢移；3 餃子無視理智波紋躲避權重，平時側翼游走、破綻窗口爆發重擊）。另於 `js/stage_01_church.js` 與 `js/main.js` 新增唯讀 `getHazardZones` / `getSanityRipples` 介面供 AI 判斷。
-- 上次更動的關鍵檔案：`js/character_ai.js`、`js/main.js`、`js/stage_01_church.js`、`PROGRESS.md`。
+- 最後更新日期與分支：2026-12-22 / `feat/smart-squad-ai`（隊友輕量 Utility AI 升級＋`?demo=freed` 測試捷徑＋修正 Stage 01 墮天使舊收容提示殘留）
+- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊、全站風格統一與 `feat/panshi-rework`（`0ab9c15`）皆已合併 `main`。本分支於 [character_ai.js](file:///home/antigravity/st6104067-wq/zero/js/character_ai.js) 實作輕量 Utility AI（自然決策延遲 `0.35–0.50s`、開火節奏 `65%–75%`、隊員自然間距 `65–85px`、平滑轉向與移動阻尼防抽搐），並強化三名隊員定位與弱點；另保留僅於網址帶 `?demo=freed` 時生效的脫困戰觀察捷徑（[main.js](file:///home/antigravity/st6104067-wq/zero/js/main.js)、[squad.js](file:///home/antigravity/st6104067-wq/zero/js/squad.js)，不影響正常流程）。已修正 Stage 01 墮天使在 `<=25%` HP 時觸發舊版 `[E 收容]`／虛弱提示與 AI 停火的殘留問題（[enemy.js](file:///home/antigravity/st6104067-wq/zero/js/enemy.js) 支援 `disableManualCapture` 旗標，[stage_01_church.js](file:///home/antigravity/st6104067-wq/zero/js/stage_01_church.js) 啟用該旗標並固定 `capturable: false`，確保打至 `0` HP 觸發牧師壓軸過場）。
+- 上次更動的關鍵檔案：`js/character_ai.js`、`js/main.js`、`js/squad.js`、`js/enemy.js`、`js/stage_01_church.js`、`PROGRESS.md`。
 - 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留一隊直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
 - 下一步單一任務：可視化調參面板＋調慢整體節奏。

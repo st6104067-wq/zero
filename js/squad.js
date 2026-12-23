@@ -325,7 +325,7 @@ export class SquadManager {
         let moveX = 0;
         let moveY = 0;
 
-        if (op.index === this.activeIndex) {
+        if (op.index === this.activeIndex && !window.__ALL_AI_DEMO) {
           if (input.keys.has('KeyW') || input.keys.has('ArrowUp')) moveY -= 1;
           if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) moveY += 1;
           if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) moveX -= 1;

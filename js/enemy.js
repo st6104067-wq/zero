@@ -121,10 +121,10 @@ export class EnemyManager {
     return this.targets.find((t) => t.isReal && !t.cleared && !t.dead && !t.captured) || null;
   }
 
-  // 情況 A 可活捉收容判定（未狂暴 + 非無敵 + 血量 <= 25%）
+  // 情況 A 可活捉收容判定（未狂暴 + 非無敵 + 血量 <= 25%；關卡專屬 Boss 若標記 disableManualCapture 則走擊破至 0 流程）
   canCapture(boss) {
     if (this.phase !== 2 || !boss || boss.dead || boss.captured || boss.invulnerable) return false;
-    if (this.berserk) return false;
+    if (this.berserk || boss.disableManualCapture) return false;
     return boss.hp <= boss.maxHp * ANOMALY_CONFIG.capturableRatio;
   }
 
@@ -299,7 +299,13 @@ export class EnemyManager {
       effects.spawnLabel(boss.x, boss.y - 30, `重擊 ${Math.round(dmg)}`, '#FDBA74', 0.72);
     }
 
-    if (!this.berserk && !this.weakNoticeShown && boss.hp > 0 && boss.hp <= boss.maxHp * ANOMALY_CONFIG.capturableRatio) {
+    if (
+      !this.berserk &&
+      !boss.disableManualCapture &&
+      !this.weakNoticeShown &&
+      boss.hp > 0 &&
+      boss.hp <= boss.maxHp * ANOMALY_CONFIG.capturableRatio
+    ) {
       this.weakNoticeShown = true;
       audio.playRadarPing();
       effects.spawnPing(boss.x, boss.y, COLORS.JIAOZI_ORANGE, 110);

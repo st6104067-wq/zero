@@ -896,7 +896,7 @@ export function createStage01Church() {
           ? '祭壇已全毀！墮天使護盾崩潰，可集中火力輸出至 HP 歸零完成收容'
           : '近戰砸毀三座祭壇',
         berserk: this.angelAwake || maxCharge >= 60,
-        capturable: Boolean(boss && enemyMgr?.canCapture?.(boss)),
+        capturable: false,
         hideThreshold: remaining === 0,
       };
     },
@@ -954,6 +954,7 @@ export function createStage01Church() {
           id: 1,
           isReal: true,
           isFallenAngel: true,
+          disableManualCapture: true,
           exposed: phase === 2,
           cleared: false,
           dead: false,
