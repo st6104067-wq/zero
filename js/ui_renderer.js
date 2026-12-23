@@ -533,9 +533,10 @@ export class TacticalRenderer {
       this._drawDeadMinion(ctx, dm);
     }
 
-    // 5. 視野迷霧 + 雙層冷灰藍牆壁
+    // 5. 視野迷霧 + 低飽和環境照明圈 + 雙層冷灰藍牆壁
     this._renderFogMask(squad);
     ctx.drawImage(this.fogCanvas, 0, 0);
+    this._drawOperativeAmbientLights(ctx, squad);
     ctx.drawImage(this.wallOverlayCanvas, 0, 0);
 
     // 6. 技能、撤離區進度環、陣亡紅色 ✕ 標記
