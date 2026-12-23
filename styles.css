@@ -614,7 +614,7 @@ body {
 #hud-bottom {
   bottom: 0;
   padding: 8px 22px 11px;
-  background: linear-gradient(0deg, rgba(6, 9, 14, 0.95) 0%, rgba(6, 9, 14, 0.8) 72%, transparent 100%);
+  background: transparent;
 }
 
 .ruler-line {

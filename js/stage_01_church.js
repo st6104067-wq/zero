@@ -769,7 +769,7 @@ export function createStage01Church() {
           checkerSize: 38,
           enableAO: true,
           focusedLights: true,
-          fogAlpha: 0.78,
+          fogAlpha: 0.50,
           wallStyle: 'solid',
           wallCore: '#070B12',
           wallTopFace: '#0D131E',
