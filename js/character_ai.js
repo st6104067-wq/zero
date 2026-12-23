@@ -9,7 +9,10 @@ import { dist } from './config.js';
 import { EXTRACTION_POINT, getSteerPoint, segmentHitsWall } from './map.js';
 import { executePrimaryAttack, executeSkill, triggerDash } from './character_combat.js';
 
-const AI_TUNING = {
+export const AI_TUNING = {
+  // 開發用調參面板即時倍率（預設 1.0，不改變原有手感）
+  reactionDelayScale: 1.0,
+  fireCadenceScale: 1.0,
   // 一般決策／目標切換的自然反應延遲（秒）
   decisionMin: 0.35,
   decisionMax: 0.50,
@@ -45,7 +48,8 @@ function _randRange(min, max) {
 }
 
 function _ensureAiState(op) {
-  if (op.aiDecisionTimer === undefined) op.aiDecisionTimer = _randRange(0.15, AI_TUNING.decisionMax);
+  const reactScale = Math.max(0.2, AI_TUNING.reactionDelayScale ?? 1.0);
+  if (op.aiDecisionTimer === undefined) op.aiDecisionTimer = _randRange(0.15, AI_TUNING.decisionMax) * reactScale;
   if (op.aiFireTimer === undefined) op.aiFireTimer = _randRange(0.08, 0.28);
   if (op.aiIntent === undefined) op.aiIntent = 'keep_distance';
   if (op.aiIntentLock === undefined) op.aiIntentLock = 0;
@@ -54,12 +58,12 @@ function _ensureAiState(op) {
   if (op.aiCachedTarget === undefined) op.aiCachedTarget = null;
   if (op.aiHazardDelay === undefined) op.aiHazardDelay = null;
   if (op.aiInterruptTargetDelay === undefined) {
-    op.aiInterruptTargetDelay = _randRange(0.38, 0.52);
+    op.aiInterruptTargetDelay = _randRange(0.38, 0.52) * reactScale;
   }
   if (op.aiInterruptDelay === undefined) op.aiInterruptDelay = 0;
   if (op.aiPounceReaction === undefined) op.aiPounceReaction = 0;
   if (op.aiPounceThreshold === undefined) {
-    op.aiPounceThreshold = _randRange(0.32, 0.46);
+    op.aiPounceThreshold = _randRange(0.32, 0.46) * reactScale;
   }
   if (op.aiRippleBiasX === undefined) op.aiRippleBiasX = 0;
   if (op.aiRippleBiasY === undefined) op.aiRippleBiasY = 0;
@@ -169,7 +173,7 @@ function _getActiveAoeThreat(op, world) {
   // 每位幹員每次踩進紅圈時給定一次獨立反應延遲（帶抖動）
   if (op.aiHazardDelay === null) {
     const [minR, maxR] = AI_TUNING.aoeReaction[op.archetype] || [0.48, 0.64];
-    op.aiHazardDelay = _randRange(minR, maxR);
+    op.aiHazardDelay = _randRange(minR, maxR) * Math.max(0.2, AI_TUNING.reactionDelayScale ?? 1.0);
   }
 
   const reacted = worst.elapsed >= op.aiHazardDelay;
@@ -229,8 +233,8 @@ function _pickBestUtilityIntent(op, scores) {
 function _canAiFireRifle(op, dt, baseCooldown, mult = 1.0) {
   op.aiFireTimer = Math.max(0, op.aiFireTimer - dt);
   if (op.aiFireTimer > 0) return false;
-  const cadence = _randRange(AI_TUNING.fireCadenceMin, AI_TUNING.fireCadenceMax) * mult;
-  const interval = (baseCooldown || 0.165) / Math.max(0.35, cadence);
+  const cadence = _randRange(AI_TUNING.fireCadenceMin, AI_TUNING.fireCadenceMax) * mult * Math.max(0.2, AI_TUNING.fireCadenceScale ?? 1.0);
+  const interval = (baseCooldown || 0.165) / Math.max(0.2, cadence);
   op.aiFireTimer = interval * _randRange(0.92, 1.12);
   return true;
 }
@@ -440,7 +444,7 @@ function _leimingRangedAI(op, dt, world) {
 
   // 自然反應延遲更新目標選擇（避免每幀瞬切目標）
   if (op.aiDecisionTimer <= 0 || !op.aiCachedTarget || op.aiCachedTarget.dead || op.aiCachedTarget.destroyed) {
-    op.aiDecisionTimer = _randRange(AI_TUNING.decisionMin, AI_TUNING.decisionMax);
+    op.aiDecisionTimer = _randRange(AI_TUNING.decisionMin, AI_TUNING.decisionMax) * Math.max(0.2, AI_TUNING.reactionDelayScale ?? 1.0);
     const nearMinion = _findNearestVisibleMinion(op, world, 310);
     op.aiCachedTarget = nearMinion || (boss && !boss.invulnerable ? boss : altarTarget || boss);
   }
@@ -559,7 +563,7 @@ function _panshiShieldGuardAI(op, dt, world) {
 
   // 自然決策節奏更新目標
   if (op.aiDecisionTimer <= 0 || !op.aiCachedTarget || op.aiCachedTarget.dead || op.aiCachedTarget.destroyed) {
-    op.aiDecisionTimer = _randRange(AI_TUNING.decisionMin, AI_TUNING.decisionMax);
+    op.aiDecisionTimer = _randRange(AI_TUNING.decisionMin, AI_TUNING.decisionMax) * Math.max(0.2, AI_TUNING.reactionDelayScale ?? 1.0);
     op.aiCachedTarget = (boss && !boss.invulnerable ? boss : altarTarget) || _findNearestVisibleMinion(op, world, 280) || boss;
   }
 
@@ -591,7 +595,7 @@ function _panshiShieldGuardAI(op, dt, world) {
       op.aiInterruptDelay += dt;
       if (op.aiInterruptDelay >= op.aiInterruptTargetDelay) {
         op.aiInterruptDelay = 0;
-        op.aiInterruptTargetDelay = _randRange(0.38, 0.52);
+        op.aiInterruptTargetDelay = _randRange(0.38, 0.52) * Math.max(0.2, AI_TUNING.reactionDelayScale ?? 1.0);
         executeSkill(op, boss.x, boss.y, world);
       }
     } else if (intent === 'support_interrupt') {

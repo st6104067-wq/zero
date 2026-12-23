@@ -452,10 +452,12 @@ export class TacticalRenderer {
 
   _renderFogMask(squad) {
     const fctx = this.fogCanvas.getContext('2d');
-    const fogAlpha = this.sceneSpec?.theme?.fogAlpha ?? 0.72;
+    const baseFogAlpha = this.sceneSpec?.theme?.fogAlpha ?? 0.72;
+    const bright = this.ambientBrightness ?? 1.0;
+    const fogAlpha = Math.max(0.12, Math.min(0.94, baseFogAlpha * (2 - bright)));
     fctx.globalCompositeOperation = 'source-over';
     fctx.clearRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    fctx.fillStyle = `rgba(3, 6, 11, ${fogAlpha})`;
+    fctx.fillStyle = `rgba(3, 6, 11, ${fogAlpha.toFixed(3)})`;
     fctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
     fctx.globalCompositeOperation = 'destination-out';

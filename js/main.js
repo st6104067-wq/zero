@@ -19,6 +19,7 @@ import { GAME_STATES, GameFlowStateMachine } from './game_flow.js';
 import { triggerTestExplosive } from './character_combat.js';
 import { STAGE_REGISTRY as DEFAULT_STAGE_REGISTRY } from './stage_default.js';
 import { STAGE_CHURCH_REGISTRY } from './stage_01_church.js';
+import { DevTuningPanel } from './dev_tuning.js';
 
 const STAGE_REGISTRY = [...STAGE_CHURCH_REGISTRY, ...DEFAULT_STAGE_REGISTRY];
 
@@ -44,6 +45,7 @@ const squad = new SquadManager();
 const enemyMgr = new EnemyManager();
 const renderer = new TacticalRenderer();
 const camera = new CameraSystem();
+const devTuning = new DevTuningPanel({ camera, renderer, squad, enemyMgr, canvas });
 
 const view = {
   cssW: window.innerWidth,
@@ -169,6 +171,7 @@ function applyStageCamera(stage, snapToActive = true) {
   } else {
     camera.configure({ zoom: 1.0, mode: 'locked' });
   }
+  devTuning.onCameraConfigured();
   if (snapToActive && squad.active) {
     camera.snapTo(squad.active.x, squad.active.y);
   }
@@ -186,6 +189,7 @@ const flow = new GameFlowStateMachine({
     }
     if (nextState === GAME_STATES.RECON || nextState === GAME_STATES.DISPOSAL) {
       hitstopTimer = 0;
+      devTuning.applyAll({ applyZoom: false });
       applyStageCamera(fm.stage, true);
       buildSquadCards();
       updateHUD();
@@ -537,6 +541,11 @@ function handleKeyDown(e) {
     e.preventDefault();
   }
   if (e.repeat) return;
+  if (e.code === 'Backquote' || e.code === 'F2') {
+    e.preventDefault();
+    devTuning.toggle();
+    return;
+  }
   if (e.key === '?' || e.code === 'KeyH') {
     toggleKeysPopover();
     return;
@@ -589,6 +598,7 @@ function frame(timestamp) {
   const rawDt = (timestamp - lastTimestamp) / 1000;
   lastTimestamp = timestamp;
   const dt = Math.min(rawDt, 0.05);
+  const simDt = dt * devTuning.getPacingScale();
 
   camera.update(dt, {
     target: squad.active,
@@ -599,18 +609,18 @@ function frame(timestamp) {
 
   if (flow.isSimulationRunning()) {
     if (hitstopTimer > 0) {
-      hitstopTimer = Math.max(0, hitstopTimer - dt);
-      effects.update(dt * 0.25, PLAY_BOUNDS);
+      hitstopTimer = Math.max(0, hitstopTimer - simDt);
+      effects.update(simDt * 0.25, PLAY_BOUNDS);
     } else {
-      flow.update(dt, flowContext);
+      flow.update(simDt, flowContext);
     }
     updateHUD();
   } else {
     // 印章演出期間仍需更新狀態機的過場計時器；簡報/選關/結算時則凍結物理與戰鬥
     if (flow.pendingNextState) {
-      flow.update(dt, flowContext);
+      flow.update(simDt, flowContext);
     }
-    effects.update(dt * 0.5, PLAY_BOUNDS);
+    effects.update(simDt * 0.5, PLAY_BOUNDS);
   }
 
   renderer.render(ctx, view, {

@@ -218,7 +218,7 @@ const CHAIN_ANCHORS = [
 ];
 
 // 一隊三人理智直視抗性（唯有直視 40° 內且無遮擋時流失；已補償 squad.js +2.0/s 基礎恢復，約 10～12 秒歸零）
-const TEAM1_GAZE_DRAIN = {
+export const TEAM1_GAZE_DRAIN = {
   recon_1: 10.2, // 鷹眼：最慢（淨流失 ~8.2/s，約 12.2s）
   recon_2: 11.2, // 夜梟：標準（淨流失 ~9.2/s，約 10.9s）
   recon_3: 12.6, // 灰狼：最快（淨流失 ~10.6/s，約 9.4s）

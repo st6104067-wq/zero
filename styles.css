@@ -2014,3 +2014,174 @@ body {
   display: none !important;
 }
 
+/* ================================================================
+   開發用即時調參抽屜（預設完全隱藏，按 F2 / ~ 由右側滑出）
+   嚴格沿用低飽和深色半透明底 + 1px 暗金細框 + 等寬數字 + .term-btn
+   ================================================================ */
+.dev-tuning-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 268px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(6, 8, 12, 0.90);
+  border-left: 1px solid rgba(200, 160, 72, 0.34);
+  backdrop-filter: blur(8px);
+  color: #e2e8f0;
+  z-index: 40;
+  transform: translateX(100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 160ms ease, visibility 160ms ease;
+}
+
+.dev-tuning-panel.open {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.dtp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(200, 160, 72, 0.24);
+  background: rgba(5, 7, 11, 0.56);
+}
+
+.dtp-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.dtp-title {
+  font-family: "Consolas", "Microsoft JhengHei", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: var(--gold);
+}
+
+.dtp-hotkey {
+  font-family: "Consolas", monospace;
+  font-size: 9px;
+  color: #7d8999;
+}
+
+.dtp-close-btn {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.dtp-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dtp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.dtp-group:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.dtp-group-title {
+  font-family: "Consolas", "Microsoft JhengHei", monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #94a3b8;
+}
+
+.dtp-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: default;
+}
+
+.dtp-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dtp-label {
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+
+.dtp-val {
+  font-family: "Consolas", monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+
+.dtp-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  background: rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  outline: none;
+  cursor: pointer;
+}
+
+.dtp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px;
+  height: 12px;
+  background: var(--gold);
+  border: 1px solid rgba(5, 7, 11, 0.9);
+  cursor: pointer;
+}
+
+.dtp-slider::-moz-range-thumb {
+  width: 8px;
+  height: 12px;
+  background: var(--gold);
+  border: 1px solid rgba(5, 7, 11, 0.9);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.dtp-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid rgba(200, 160, 72, 0.24);
+  background: rgba(5, 7, 11, 0.56);
+}
+
+.dtp-btn {
+  width: 100%;
+  padding: 6px 8px;
+  font-family: "Consolas", "Microsoft JhengHei", monospace;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+}
