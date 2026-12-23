@@ -3,6 +3,8 @@
 Headless WebGL baker for Stage 01 Boss Fallen Angel 3D sprite sheets.
 Renders 6 animations from tools/fallen_angel_3d/bake.html via Playwright Chromium
 and packs transparent RGBA horizontal sprite sheets + metadata.json into assets/fallen_angel_3d/.
+Automatically uses assets/fallen_angel_3d/fallen_angel_v21_textured.glb when present,
+or gracefully falls back to the procedural 3D model with 0 console errors.
 """
 import base64
 import functools
@@ -11,7 +13,6 @@ import io
 import json
 import socketserver
 import threading
-import time
 from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -19,6 +20,7 @@ from playwright.sync_api import sync_playwright
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
 OUT_DIR = REPO_ROOT / "assets" / "fallen_angel_3d"
+EXTERNAL_GLB = OUT_DIR / "fallen_angel_v21_textured.glb"
 FRAME_SIZE = 256
 
 
@@ -45,7 +47,8 @@ def decode_data_url(data_url: str) -> Image.Image:
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     httpd, port = start_server(REPO_ROOT)
-    url = f"http://127.0.0.1:{port}/tools/fallen_angel_3d/bake.html?size={FRAME_SIZE}"
+    glb_flag = "force" if EXTERNAL_GLB.exists() else "none"
+    url = f"http://127.0.0.1:{port}/tools/fallen_angel_3d/bake.html?size={FRAME_SIZE}&glb={glb_flag}"
     console_errors = []
     page_errors = []
 
@@ -67,15 +70,35 @@ def main():
             page.on("pageerror", lambda err: page_errors.append(str(err)))
 
             page.goto(url, wait_until="networkidle")
-            page.wait_for_function("() => window.__BAKER_READY__ === true", timeout=20000)
+            page.wait_for_function("() => window.__BAKER_READY__ === true", timeout=30000)
 
-            api_info = page.evaluate("() => ({ specs: window.__BAKER_API__.ANIM_SPECS, camera: window.__BAKER_API__.CAMERA_CONFIG })")
+            api_info = page.evaluate("""() => {
+                const api = window.__BAKER_API__;
+                const sweepN = api.ANIM_SPECS.sweep.frames;
+                const sweepCurve = [];
+                for (let i = 0; i < sweepN; i++) {
+                    const rawP = sweepN > 1 ? i / (sweepN - 1) : 0;
+                    sweepCurve.push(Number(api.remapSweepProgress(rawP).toFixed(4)));
+                }
+                return {
+                    specs: api.ANIM_SPECS,
+                    camera: api.CAMERA_CONFIG,
+                    modelSource: api.modelSource,
+                    externalGlbTarget: api.externalGlbTarget,
+                    externalNormalization: api.externalNormalization,
+                    sweepCurve,
+                };
+            }""")
             specs = api_info["specs"]
             camera_cfg = api_info["camera"]
+            print(f"Baker modelSource: {api_info['modelSource']} (external target: {api_info['externalGlbTarget']})")
 
             metadata = {
                 "asset": "fallen_angel_3d",
-                "generator": "tools/fallen_angel_3d/bake.py (Three.js + Playwright headless WebGL)",
+                "generator": "tools/fallen_angel_3d/bake.py (Three.js + GLTFLoader + Playwright headless WebGL)",
+                "modelSource": api_info["modelSource"],
+                "externalGlbTarget": api_info["externalGlbTarget"],
+                "externalNormalization": api_info["externalNormalization"],
                 "frameWidth": FRAME_SIZE,
                 "frameHeight": FRAME_SIZE,
                 "anchor": {"x": 0.5, "y": 0.56},
@@ -104,16 +127,20 @@ def main():
 
                 sheet_path = OUT_DIR / f"{anim_name}.png"
                 sheet.save(sheet_path)
-                metadata["animations"][anim_name] = {
+                anim_meta = {
                     "sheet": f"{anim_name}.png",
                     "frames": n_frames,
                     "fps": spec["fps"],
                     "loop": bool(spec.get("loop", False)),
                     "mirrorable": bool(spec.get("mirrorable", False)),
+                    "timingCurve": spec.get("timingCurve", "linear"),
                     "label": spec.get("label", anim_name),
                     "sheetWidth": sheet.width,
                     "sheetHeight": sheet.height,
                 }
+                if anim_name == "sweep":
+                    anim_meta["curveSamples"] = api_info["sweepCurve"]
+                metadata["animations"][anim_name] = anim_meta
                 all_rows.append((anim_name, row_imgs))
                 print(f"Baked {anim_name}: {n_frames} frames -> {sheet_path.relative_to(REPO_ROOT)}")
 
@@ -124,7 +151,7 @@ def main():
         print(f"Wrote metadata: {meta_path.relative_to(REPO_ROOT)}")
 
         # Save dark-background contact sheet for quick visual inspection
-        cell = 160
+        cell = 112
         contact = Image.new("RGBA", (cell * max_cols, cell * len(all_rows)), (14, 16, 22, 255))
         for r_idx, (anim_name, imgs) in enumerate(all_rows):
             for c_idx, img in enumerate(imgs):

@@ -7,13 +7,45 @@ import * as THREE from './vendor/three.module.js';
  */
 
 export const ANIM_SPECS = {
-  idle: { frames: 8, fps: 8, loop: true, label: '待機 Idle' },
-  feather: { frames: 8, fps: 10, loop: false, label: '蓄勢黑羽 Feather' },
-  sweep: { frames: 10, fps: 14, loop: false, mirrorable: true, label: '斜下揮翼斬 Sweep' },
-  ripple: { frames: 8, fps: 10, loop: false, label: '理智波紋 Ripple' },
-  interrupt: { frames: 6, fps: 12, loop: false, label: '破勢硬直 Interrupt' },
-  amen: { frames: 10, fps: 10, loop: false, label: '白金收容 Amen' },
+  idle: { frames: 16, fps: 14, loop: true, timingCurve: 'linear_sine', label: '待機 Idle' },
+  feather: { frames: 16, fps: 18, loop: false, timingCurve: 'ease_in_out', label: '蓄勢黑羽 Feather' },
+  sweep: {
+    frames: 20,
+    fps: 22,
+    loop: false,
+    mirrorable: true,
+    timingCurve: 'nonlinear_anticipation_snap_easeout',
+    label: '斜下揮翼斬 Sweep',
+  },
+  ripple: { frames: 16, fps: 16, loop: false, timingCurve: 'ease_in_out', label: '理智波紋 Ripple' },
+  interrupt: { frames: 12, fps: 18, loop: false, timingCurve: 'impact_recoil', label: '破勢硬直 Interrupt' },
+  amen: { frames: 16, fps: 14, loop: false, timingCurve: 'ease_out', label: '白金收容 Amen' },
 };
+
+/**
+ * Non-linear sweep time remapping (rawP in [0, 1] -> logical pose p in [0, 1]):
+ * - 0.00..0.42 (slow anticipation): maps slowly to 0.00..0.30 (蓄力慢)
+ * - 0.42..0.68 (fast mid-slash snap): accelerates across 0.30..0.72 (揮斬中段加速)
+ * - 0.68..1.00 (buffered recovery): eases smoothly across 0.72..1.00 (收尾緩衝)
+ */
+export function remapSweepProgress(rawP) {
+  const x = Math.max(0, Math.min(1, rawP));
+  if (x <= 0.42) {
+    const u = x / 0.42;
+    const eased = u * u * (3 - 2 * u);
+    return 0.30 * eased;
+  }
+  if (x <= 0.68) {
+    const u = (x - 0.42) / 0.26;
+    // Steep mid-slash acceleration (fast whip through impact window)
+    const snap = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    return 0.30 + 0.42 * (0.28 * u + 0.72 * snap);
+  }
+  const u = (x - 0.68) / 0.32;
+  // Ease-out cubic recovery buffer
+  const easeOut = 1 - Math.pow(1 - u, 3);
+  return 0.72 + 0.28 * easeOut;
+}
 
 // Framed so wide majestic M-wings & sweeping diagonal slash fit cleanly inside 256x256
 export const CAMERA_CONFIG = {
@@ -1050,7 +1082,8 @@ export function createFallenAngelScene(canvas, options = {}) {
     applyNeutralPose();
     const spec = ANIM_SPECS[animName] || ANIM_SPECS.idle;
     const N = totalFrames || spec.frames;
-    const p = spec.loop ? frameIndex / N : (N > 1 ? frameIndex / (N - 1) : 0);
+    const rawP = spec.loop ? frameIndex / N : (N > 1 ? frameIndex / (N - 1) : 0);
+    const p = animName === 'sweep' ? remapSweepProgress(rawP) : rawP;
 
     if (animName === 'idle') {
       const w = p * Math.PI * 2;
@@ -1375,6 +1408,11 @@ export function createFallenAngelScene(canvas, options = {}) {
     scene,
     camera,
     renderer,
+    angelRoot,
+    slashArc,
+    mats,
+    crimsonFill,
+    sampleCurve,
     setPose,
     render,
     ANIM_SPECS,

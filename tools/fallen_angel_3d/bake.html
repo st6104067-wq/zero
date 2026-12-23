@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
-  <title>Fallen Angel 3D Baker</title>
+  <title>Fallen Angel 3D Baker (Procedural + External GLB PBR)</title>
   <style>
     html, body {
       margin: 0;
@@ -15,31 +15,287 @@
       background: transparent;
     }
   </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
 </head>
 <body>
   <canvas id="render-canvas" width="256" height="256"></canvas>
   <script type="module">
-    import { createFallenAngelScene, ANIM_SPECS, CAMERA_CONFIG } from './fallen_angel_scene.js';
+    import * as THREE from 'three';
+    import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
+    import {
+      createFallenAngelScene,
+      ANIM_SPECS,
+      CAMERA_CONFIG,
+      remapSweepProgress,
+    } from './fallen_angel_scene.js';
+
+    const DEFAULT_GLB_FILENAME = 'fallen_angel_v21_textured.glb';
+    const DEFAULT_GLB_URL = `../../assets/fallen_angel_3d/${DEFAULT_GLB_FILENAME}`;
 
     const params = new URLSearchParams(location.search);
     const size = parseInt(params.get('size') || '256', 10);
+    const glbMode = (params.get('glb') || 'auto').trim();
     const canvas = document.getElementById('render-canvas');
     canvas.width = size;
     canvas.height = size;
 
     const rig = createFallenAngelScene(canvas, { width: size, height: size });
 
-    window.__BAKER_API__ = {
-      ANIM_SPECS,
-      CAMERA_CONFIG,
-      size,
-      renderFrame(animName, frameIndex, totalFrames) {
-        rig.setPose(animName, frameIndex, totalFrames);
-        rig.render();
-        return canvas.toDataURL('image/png');
-      },
-    };
-    window.__BAKER_READY__ = true;
+    let modelSource = 'procedural';
+    let externalWrapper = null;
+    let externalMixer = null;
+    let externalClips = {};
+    let externalMaterials = [];
+    let externalNormMeta = null;
+
+    /**
+     * Check whether the default external GLB exists without causing a browser 404 console error.
+     * Uses HTTP 200 directory listing when available; falls back cleanly to false if absent.
+     */
+    async function detectDefaultGlbExists() {
+      try {
+        const res = await fetch('../../assets/fallen_angel_3d/', { cache: 'no-store' });
+        if (!res.ok) return false;
+        const text = await res.text();
+        return text.includes(DEFAULT_GLB_FILENAME);
+      } catch {
+        return false;
+      }
+    }
+
+    /**
+     * Center bounding box and uniformly normalize external GLB to match the 3/4 camera framing.
+     */
+    function normalizeExternalModel(gltfScene, targetHeight = 3.35) {
+      const wrapper = new THREE.Group();
+      const pivot = new THREE.Group();
+      wrapper.add(pivot);
+      pivot.add(gltfScene);
+
+      gltfScene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(gltfScene);
+      const sizeVec = new THREE.Vector3();
+      const centerVec = new THREE.Vector3();
+      box.getSize(sizeVec);
+      box.getCenter(centerVec);
+
+      const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z, 0.001);
+      const refDim = sizeVec.y > 0.001 ? sizeVec.y : maxDim;
+      const scale = targetHeight / refDim;
+
+      gltfScene.scale.setScalar(scale);
+      gltfScene.position.set(
+        -centerVec.x * scale,
+        -box.min.y * scale + 0.08,
+        -centerVec.z * scale
+      );
+
+      // Prepare PBR materials for low-saturation Sanctum lighting + transparent alpha output
+      const matsList = [];
+      gltfScene.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.frustumCulled = false;
+        const arr = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of arr) {
+          if (!m) continue;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.62;
+          m.needsUpdate = true;
+          matsList.push({
+            mat: m,
+            origTransparent: Boolean(m.transparent),
+            origOpacity: typeof m.opacity === 'number' ? m.opacity : 1.0,
+          });
+        }
+      });
+
+      return {
+        wrapper,
+        pivot,
+        matsList,
+        normMeta: {
+          originalSize: [Number(sizeVec.x.toFixed(4)), Number(sizeVec.y.toFixed(4)), Number(sizeVec.z.toFixed(4))],
+          appliedScale: Number(scale.toFixed(4)),
+          targetHeight,
+        },
+      };
+    }
+
+    function applyExternalPose(animName, frameIndex, totalFrames) {
+      if (!externalWrapper) return;
+      const spec = ANIM_SPECS[animName] || ANIM_SPECS.idle;
+      const N = totalFrames || spec.frames;
+      const rawP = spec.loop ? frameIndex / N : (N > 1 ? frameIndex / (N - 1) : 0);
+      const p = animName === 'sweep' ? remapSweepProgress(rawP) : rawP;
+      const sampleCurve = rig.sampleCurve;
+
+      // Reset wrapper transforms, slash arc, and material opacities
+      externalWrapper.position.set(0, 0, 0);
+      externalWrapper.rotation.set(0, 0, 0);
+      externalWrapper.scale.setScalar(1);
+      rig.mats.slashTrail.opacity = 0.0;
+      rig.crimsonFill.intensity = 0.85;
+      for (const entry of externalMaterials) {
+        entry.mat.transparent = entry.origTransparent;
+        entry.mat.opacity = entry.origOpacity;
+      }
+
+      // 1) If external GLB has a matching embedded AnimationClip, evaluate it at normalized p
+      const matchedClip = externalClips[animName.toLowerCase()];
+      if (externalMixer && matchedClip) {
+        externalMixer.stopAllAction();
+        const action = externalMixer.clipAction(matchedClip);
+        action.reset();
+        action.play();
+        externalMixer.setTime(p * Math.max(0.001, matchedClip.duration));
+      }
+
+      // 2) Apply stage choreography (ensures static PBR .glb models still animate cleanly for all 6 states)
+      if (animName === 'idle') {
+        const w = p * Math.PI * 2;
+        externalWrapper.position.y = Math.sin(w) * 0.07;
+        externalWrapper.rotation.x = Math.sin(w) * 0.025;
+        externalWrapper.rotation.z = Math.sin(w * 0.5) * 0.018;
+      } else if (animName === 'feather') {
+        const charge = sampleCurve([[0, 0], [0.32, 0.88], [0.64, 1.0], [0.84, 0.90], [1, 0.22]], p);
+        externalWrapper.position.y = charge * 0.16;
+        externalWrapper.rotation.x = charge * 0.14;
+        rig.crimsonFill.intensity = 0.85 + charge * 0.9;
+      } else if (animName === 'sweep') {
+        const yaw = sampleCurve([[0, 0], [0.12, 0.08], [0.28, 0.42], [0.46, -0.18], [0.60, -0.52], [0.76, -0.30], [1, 0]], p);
+        const pitch = sampleCurve([[0, 0], [0.28, -0.16], [0.54, 0.22], [0.70, 0.20], [1, 0]], p);
+        const roll = sampleCurve([[0, 0], [0.28, -0.12], [0.58, 0.16], [1, 0]], p);
+        externalWrapper.position.set(
+          sampleCurve([[0, 0], [0.28, 0.16], [0.58, -0.22], [1, 0]], p),
+          sampleCurve([[0, 0], [0.28, 0.14], [0.58, -0.05], [1, 0]], p),
+          sampleCurve([[0, 0], [0.28, -0.14], [0.58, 0.26], [1, 0]], p)
+        );
+        externalWrapper.rotation.set(pitch, yaw, roll);
+
+        const slashAlpha = sampleCurve([[0, 0], [0.34, 0], [0.46, 0.85], [0.58, 1.0], [0.70, 0.52], [0.78, 0], [1, 0]], p);
+        rig.mats.slashTrail.opacity = slashAlpha;
+        const slashT = Math.max(0, Math.min(1, (p - 0.36) / 0.36));
+        rig.slashArc.rotation.z = 0.40 + (-2.15 - 0.40) * slashT;
+        rig.slashArc.position.set(
+          0.24 + (-0.48 - 0.24) * slashT,
+          1.68 + (0.94 - 1.68) * slashT,
+          1.32
+        );
+        rig.crimsonFill.intensity = 0.85 + slashAlpha * 1.25;
+      } else if (animName === 'ripple') {
+        const lift = sampleCurve([[0, 0], [0.34, 1.0], [0.74, 0.92], [1, 0.12]], p);
+        externalWrapper.position.y = lift * 0.24;
+        externalWrapper.rotation.x = -lift * 0.08;
+        rig.crimsonFill.intensity = 0.85 + lift * 1.4;
+      } else if (animName === 'interrupt') {
+        const recoil = sampleCurve([[0, 0.25], [0.22, 1.0], [0.60, 0.80], [1, 0.52]], p);
+        const shake = Math.sin(p * Math.PI * 6) * 0.04 * (1 - p * 0.4);
+        externalWrapper.position.set(shake, -recoil * 0.06, -recoil * 0.30);
+        externalWrapper.rotation.set(-recoil * 0.32, 0.14 * recoil, -0.14 * recoil);
+        rig.crimsonFill.intensity = 0.50;
+      } else if (animName === 'amen') {
+        const fold = sampleCurve([[0, 0], [0.45, 0.85], [0.75, 1.0], [1, 1.0]], p);
+        const fade = sampleCurve([[0, 1.0], [0.54, 1.0], [0.86, 0.48], [1, 0.15]], p);
+        externalWrapper.position.y = -fold * 0.26;
+        externalWrapper.scale.setScalar(1.0 - fold * 0.18);
+        externalWrapper.rotation.x = fold * 0.28;
+        rig.crimsonFill.intensity = 0.85 * (1 - fold);
+        if (fade < 0.999) {
+          for (const entry of externalMaterials) {
+            entry.mat.transparent = true;
+            entry.mat.opacity = entry.origOpacity * fade;
+          }
+        }
+      }
+    }
+
+    async function tryLoadExternalGlb(url) {
+      const loader = new GLTFLoader();
+      const gltf = await loader.loadAsync(url);
+
+      // Attach subtle low-saturation PBR IBL while keeping background 100% transparent
+      const pmrem = new THREE.PMREMGenerator(rig.renderer);
+      const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      rig.scene.environment = envTex;
+      if ('environmentIntensity' in rig.scene) {
+        rig.scene.environmentIntensity = 0.55;
+      }
+      rig.scene.background = null;
+      pmrem.dispose();
+
+      const { wrapper, matsList, normMeta } = normalizeExternalModel(gltf.scene, 3.35);
+      externalWrapper = wrapper;
+      externalMaterials = matsList;
+      externalNormMeta = normMeta;
+
+      if (gltf.animations && gltf.animations.length > 0) {
+        externalMixer = new THREE.AnimationMixer(gltf.scene);
+        for (const clip of gltf.animations) {
+          externalClips[clip.name.toLowerCase()] = clip;
+        }
+      }
+
+      // Hide procedural rig & activate normalized external PBR model
+      rig.angelRoot.visible = false;
+      rig.scene.add(externalWrapper);
+      modelSource = 'external_glb';
+    }
+
+    async function bootstrap() {
+      let targetUrl = null;
+      if (glbMode === 'none' || glbMode === 'procedural' || glbMode === '0') {
+        targetUrl = null;
+      } else if (glbMode === 'force' || glbMode === '1') {
+        targetUrl = DEFAULT_GLB_URL;
+      } else if (glbMode !== 'auto') {
+        targetUrl = glbMode;
+      } else {
+        const exists = await detectDefaultGlbExists();
+        if (exists) targetUrl = DEFAULT_GLB_URL;
+      }
+
+      if (targetUrl) {
+        try {
+          await tryLoadExternalGlb(targetUrl);
+        } catch (err) {
+          // Graceful fallback to procedural rig without interrupting baking
+          console.warn(`[bake.html] External GLB unavailable (${targetUrl}), using procedural model:`, err?.message || err);
+          rig.angelRoot.visible = true;
+          modelSource = 'procedural';
+        }
+      }
+
+      window.__BAKER_API__ = {
+        ANIM_SPECS,
+        CAMERA_CONFIG,
+        size,
+        modelSource,
+        externalGlbTarget: `assets/fallen_angel_3d/${DEFAULT_GLB_FILENAME}`,
+        externalNormalization: externalNormMeta,
+        remapSweepProgress,
+        renderFrame(animName, frameIndex, totalFrames) {
+          if (modelSource === 'external_glb') {
+            applyExternalPose(animName, frameIndex, totalFrames);
+          } else {
+            rig.setPose(animName, frameIndex, totalFrames);
+          }
+          rig.render();
+          return canvas.toDataURL('image/png');
+        },
+      };
+
+      // Render initial idle frame
+      window.__BAKER_API__.renderFrame('idle', 0, ANIM_SPECS.idle.frames);
+      window.__BAKER_READY__ = true;
+    }
+
+    bootstrap();
   </script>
 </body>
 </html>

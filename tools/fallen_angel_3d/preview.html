@@ -215,8 +215,8 @@
       <div class="keyframes-grid">
         <div>
           <div class="kf-block-title">
-            <span>SWEEP 斜下揮翼斬 — 前（蓄勢反弓）／中（軀幹扭轉＋斜劈遮擋）／後（收勢）＋ 鏡像</span>
-            <span class="tag">sweep.png (10F · mirrorable)</span>
+            <span>SWEEP 斜下揮翼斬 — 前（慢蓄反弓）／中（加速揮劈＋遮擋）／後（緩衝收勢）＋ 鏡像</span>
+            <span class="tag">sweep.png (20F · non-linear · mirrorable)</span>
           </div>
           <canvas id="kf-sweep" class="kf-canvas" width="768" height="168"></canvas>
         </div>
@@ -466,18 +466,27 @@
     }
 
     function renderKeyframeStrips() {
-      // 1) Sweep before / mid / after + mirrored mid
+      const idxAt = (animName, ratio) => {
+        const n = state.meta.animations[animName]?.frames || 1;
+        return Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
+      };
+
+      // 1) Sweep before / mid / after + mirrored mid (20F non-linear cadence)
       {
         const c = document.getElementById('kf-sweep');
         const ctx = c.getContext('2d');
         drawChurchFloor(ctx, c.width, c.height, { carpet: false });
+        const fCoil = idxAt('sweep', 0.30);
+        const fLead = idxAt('sweep', 0.47);
+        const fSlash = idxAt('sweep', 0.56);
+        const fOcclude = idxAt('sweep', 0.66);
         const samples = [
           { f: 0, label: 'F0 起始', mirror: false },
-          { f: 2, label: 'F2 反弓蓄勢', mirror: false },
-          { f: 4, label: 'F4 軀幹先轉', mirror: false },
-          { f: 5, label: 'F5 斜下揮劈', mirror: false },
-          { f: 6, label: 'F6 前後遮擋', mirror: false },
-          { f: 5, label: 'F5 鏡像反劈', mirror: true },
+          { f: fCoil, label: `F${fCoil} 慢蓄反弓`, mirror: false },
+          { f: fLead, label: `F${fLead} 軀幹先轉`, mirror: false },
+          { f: fSlash, label: `F${fSlash} 加速揮劈`, mirror: false },
+          { f: fOcclude, label: `F${fOcclude} 跨前遮擋`, mirror: false },
+          { f: fSlash, label: `F${fSlash} 鏡像反劈`, mirror: true },
         ];
         const cellW = c.width / samples.length;
         samples.forEach((s, i) => {
@@ -504,12 +513,16 @@
         const c = document.getElementById('kf-feather');
         const ctx = c.getContext('2d');
         drawChurchFloor(ctx, c.width, c.height, { carpet: false });
+        const f2 = idxAt('feather', 0.27);
+        const f4 = idxAt('feather', 0.53);
+        const f6 = idxAt('feather', 0.80);
+        const fEnd = idxAt('feather', 1.0);
         const frames = [
           { f: 0, label: 'F0 初始' },
-          { f: 2, label: 'F2 雙翼後張蓄勢' },
-          { f: 4, label: 'F4 巨羽由身下現形' },
-          { f: 6, label: 'F6 巨羽向下方射出' },
-          { f: 7, label: 'F7 收翼（不覆蓋兜帽）' },
+          { f: f2, label: `F${f2} 雙翼後張蓄勢` },
+          { f: f4, label: `F${f4} 巨羽由身下現形` },
+          { f: f6, label: `F${f6} 巨羽向下方射出` },
+          { f: fEnd, label: `F${fEnd} 收翼（不覆蓋兜帽）` },
         ];
         const cellW = c.width / frames.length;
         frames.forEach((s, i) => {
@@ -537,12 +550,12 @@
         const ctx = c.getContext('2d');
         drawChurchFloor(ctx, c.width, c.height, { carpet: false });
         const states = [
-          { a: 'idle', f: 2, label: 'IDLE F2' },
-          { a: 'feather', f: 5, label: 'FEATHER F5' },
-          { a: 'sweep', f: 5, label: 'SWEEP F5' },
-          { a: 'ripple', f: 4, label: 'RIPPLE F4' },
-          { a: 'interrupt', f: 2, label: 'INTERRUPT F2' },
-          { a: 'amen', f: 5, label: 'AMEN F5' },
+          { a: 'idle', f: idxAt('idle', 0.25), label: `IDLE F${idxAt('idle', 0.25)}` },
+          { a: 'feather', f: idxAt('feather', 0.65), label: `FEATHER F${idxAt('feather', 0.65)}` },
+          { a: 'sweep', f: idxAt('sweep', 0.56), label: `SWEEP F${idxAt('sweep', 0.56)}` },
+          { a: 'ripple', f: idxAt('ripple', 0.50), label: `RIPPLE F${idxAt('ripple', 0.50)}` },
+          { a: 'interrupt', f: idxAt('interrupt', 0.36), label: `INTERRUPT F${idxAt('interrupt', 0.36)}` },
+          { a: 'amen', f: idxAt('amen', 0.55), label: `AMEN F${idxAt('amen', 0.55)}` },
         ];
         const cellW = c.width / states.length;
         states.forEach((s, i) => {
@@ -576,8 +589,8 @@
         btn.classList.toggle('active', btn.dataset.anim === animName);
       }
       metaNote.textContent =
-        `動作：${spec.label} | 貼圖：${spec.sheet} (${spec.sheetWidth}x${spec.sheetHeight}, ${spec.frames} 格) | ` +
-        `循環：${spec.loop ? '是' : '否'} | 鏡像支援：${spec.mirrorable ? '是' : '否'} | 巨羽圖層：${state.meta.featherLayerOrder}`;
+        `動作：${spec.label} | 貼圖：${spec.sheet} (${spec.sheetWidth}x${spec.sheetHeight}, ${spec.frames}F) | ` +
+        `曲線：${spec.timingCurve || 'linear'} | 模型來源：${state.meta.modelSource || 'procedural'} | 巨羽圖層：${state.meta.featherLayerOrder}`;
       renderStage();
     }
 
