@@ -2679,7 +2679,7 @@ export function createStage01Church() {
         ctx.fill();
         ctx.shadowBlur = 0;
 
-        const badgeText = boss.invulnerable ? '墮天使 [祭壇護盾]' : '墮天使 [解除護盾]';
+        const badgeText = boss.invulnerable ? '墮天使 [祭壇護盾]' : '墮天使';
         const badgeColor = boss.invulnerable ? '#B84255' : '#D4A848';
         const badgeTextCol = boss.invulnerable ? '#FECDD3' : '#FEF08A';
         drawPillLabel(ctx, badgeText, 0, -boss.radius - 13, badgeColor, badgeTextCol, 9);

@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-22 / `feat/dev-tuning-panel`（開發用即時調參抽屜面板：預設收合隱藏、`F2` / `~` 展開／收合、`localStorage` 持久化、`Reset` / `Copy JSON`）
-- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊、全站風格統一、`feat/panshi-rework`（`0ab9c15`）與 `feat/smart-squad-ai`（`87d0354`、`44f8c46`）皆已包含於基底。本分支新增 [dev_tuning.js](file:///home/antigravity/st6104067-wq/zero/js/dev_tuning.js) 並沿用 `styles.css` 既有低飽和深色半透明底＋`1px` 暗金細框＋等寬數字＋`.term-btn` 樣式，做成靠右滑出窄抽屜（`268px`、預設完全隱藏無常駐 HUD 版位）。可即時調整並儲存至 `localStorage`：`pacingScale`、`zoom`、`ambientBrightness`、`TEAM1_GAZE_DRAIN`、`bossMaxHp`、`aoeCooldown`、`featherCooldown`、`wingSweepCooldown`、`sanityRippleInterval`、`squadMoveSpeedScale`、`aiReactionDelayScale`、`aiFireCadenceScale`。支援 `Reset`（清除覆寫還原預設）與 `Copy JSON`（複製可貼回 `js/config.js` 的 JSON）。
-- 上次更動的關鍵檔案：`js/dev_tuning.js`、`js/main.js`、`js/character_ai.js`、`js/ui_renderer.js`、`js/stage_01_church.js`、`styles.css`、`PROGRESS.md`。
+- 最後更新日期與分支：2026-12-23 / `feat/ui-cooldown-polish`（移除墮天使破盾後 `[解除護盾]` 標籤、重設計幹員冷卻環形細弧與低飽和理智條、修正 `PROGRESS.md` 相對路徑）
+- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊、全站風格統一、`feat/panshi-rework`（`0ab9c15`）、`feat/smart-squad-ai`（`87d0354`、`44f8c46`）與 `feat/dev-tuning-panel`（`72b72c8`，含 `js/dev_tuning.js` 開發用即時調參抽屜面板）皆已包含於基底。本分支完成三項低飽和藍圖風格微調：(1) `js/stage_01_church.js` 墮天使護盾解除後（`!boss.invulnerable`）改為只顯示 `'墮天使'`；(2) `js/ui_renderer.js` 移除角色腳下浮動高飽和冷卻秒數／換彈中文字，改為外環 `1.5px` 低飽和環形回復細弧（換彈中為淡金虛線弧，冷卻完成即消失，避開磐石舉盾弧線），並收斂腳下極細理智條色票（`#5A8F73` → `#B88B3E` → `#B84242`）；(3) 修正 `PROGRESS.md` 中 `js/dev_tuning.js` 的誤寫雲端路徑為相對路徑。
+- 上次更動的關鍵檔案：`js/stage_01_church.js`、`js/ui_renderer.js`、`PROGRESS.md`。
 - 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留一隊直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
 - 下一步單一任務：使用調參面板實測 Stage 01 整體節奏、Boss 技能冷卻與小隊 AI 手感後，將定案數值寫回 `js/config.js` / `js/stage_01_church.js`。
