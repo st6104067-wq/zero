@@ -42,6 +42,7 @@
     const params = new URLSearchParams(location.search);
     const size = parseInt(params.get('size') || '256', 10);
     const glbMode = (params.get('glb') || 'auto').trim();
+    const matMode = (params.get('mat') || 'auto').trim().toLowerCase();
     const canvas = document.getElementById('render-canvas');
     canvas.width = size;
     canvas.height = size;
@@ -49,11 +50,50 @@
     const rig = createFallenAngelScene(canvas, { width: size, height: size });
 
     let modelSource = 'procedural';
+    let loadedModelUrl = null;
+    let appliedMaterialMode = 'original';
     let externalWrapper = null;
     let externalMixer = null;
     let externalClips = {};
     let externalMaterials = [];
     let externalNormMeta = null;
+
+    /**
+     * Create a low-saturation dark-gold blueprint test PBR material for untextured white models.
+     * Matte deep slate-blue/dark-gray base with subtle dark-gold (#c8a048) Fresnel rim light,
+     * keeping existing scene lighting completely untouched.
+     */
+    function createBlueprintWhiteModelMaterial() {
+      const mat = new THREE.MeshStandardMaterial({
+        name: 'blueprint_clay_test_pbr',
+        color: new THREE.Color('#2c3542'),
+        roughness: 0.86,
+        metalness: 0.14,
+        envMapIntensity: 0.42,
+        side: THREE.DoubleSide,
+      });
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRimColor = { value: new THREE.Color('#c8a048') };
+        shader.uniforms.uRimStrength = { value: 0.34 };
+        shader.uniforms.uRimPower = { value: 2.8 };
+        shader.fragmentShader =
+          `uniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform float uRimPower;\n` +
+          shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `
+          vec3 rimN = normalize(vNormal);
+          vec3 rimV = normalize(vViewPosition);
+          float rimFresnel = pow(1.0 - clamp(dot(rimN, rimV), 0.0, 1.0), uRimPower);
+          float rimTopBias = smoothstep(-0.45, 0.75, rimN.y) * 0.65 + 0.35;
+          gl_FragColor.rgb += uRimColor * rimFresnel * rimTopBias * uRimStrength;
+          #include <dithering_fragment>
+          `
+        );
+      };
+      mat.customProgramCacheKey = () => 'blueprint_clay_test_pbr_v1';
+      return mat;
+    }
 
     /**
      * Check whether the default external GLB exists without causing a browser 404 console error.
@@ -72,8 +112,9 @@
 
     /**
      * Center bounding box and uniformly normalize external GLB to match the 3/4 camera framing.
+     * Preserves original aspect ratio and orientation; clamps wingspan so wide models stay inside frame.
      */
-    function normalizeExternalModel(gltfScene, targetHeight = 3.35) {
+    function normalizeExternalModel(gltfScene, targetHeight = 3.35, maxWidth = 4.65) {
       const wrapper = new THREE.Group();
       const pivot = new THREE.Group();
       wrapper.add(pivot);
@@ -88,32 +129,60 @@
 
       const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z, 0.001);
       const refDim = sizeVec.y > 0.001 ? sizeVec.y : maxDim;
-      const scale = targetHeight / refDim;
+      const heightScale = targetHeight / refDim;
+      const widthScale = sizeVec.x > 0.001 ? maxWidth / sizeVec.x : heightScale;
+      const scale = Math.min(heightScale, widthScale);
 
       gltfScene.scale.setScalar(scale);
       gltfScene.position.set(
         -centerVec.x * scale,
-        -box.min.y * scale + 0.08,
+        -box.min.y * scale + 0.22,
         -centerVec.z * scale
       );
 
       // Prepare PBR materials for low-saturation Sanctum lighting + transparent alpha output
       const matsList = [];
+      let overrideCount = 0;
+      const sharedBlueprintMat =
+        matMode === 'blueprint_clay' || matMode === 'auto'
+          ? createBlueprintWhiteModelMaterial()
+          : null;
+
       gltfScene.traverse((obj) => {
         if (!obj.isMesh) return;
         obj.frustumCulled = false;
-        const arr = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of arr) {
-          if (!m) continue;
+        if (obj.geometry && !obj.geometry.attributes.normal) {
+          obj.geometry.computeVertexNormals();
+        }
+        const isArr = Array.isArray(obj.material);
+        const arr = isArr ? obj.material : [obj.material];
+        const nextArr = arr.map((m) => {
+          if (!m) return m;
+          const isUntextured = !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap;
+          const shouldUseBlueprint =
+            matMode === 'blueprint_clay' || (matMode === 'auto' && isUntextured);
+          if (shouldUseBlueprint && sharedBlueprintMat) {
+            overrideCount += 1;
+            return sharedBlueprintMat;
+          }
           if ('envMapIntensity' in m) m.envMapIntensity = 0.62;
           m.needsUpdate = true;
-          matsList.push({
-            mat: m,
-            origTransparent: Boolean(m.transparent),
-            origOpacity: typeof m.opacity === 'number' ? m.opacity : 1.0,
-          });
+          return m;
+        });
+        obj.material = isArr ? nextArr : nextArr[0];
+        for (const m of nextArr) {
+          if (!m) continue;
+          if (!matsList.some((entry) => entry.mat === m)) {
+            matsList.push({
+              mat: m,
+              origTransparent: Boolean(m.transparent),
+              origOpacity: typeof m.opacity === 'number' ? m.opacity : 1.0,
+            });
+          }
         }
       });
+
+      appliedMaterialMode = overrideCount > 0 ? 'blueprint_clay_test_pbr' : 'original';
 
       return {
         wrapper,
@@ -123,6 +192,8 @@
           originalSize: [Number(sizeVec.x.toFixed(4)), Number(sizeVec.y.toFixed(4)), Number(sizeVec.z.toFixed(4))],
           appliedScale: Number(scale.toFixed(4)),
           targetHeight,
+          maxWidth,
+          materialMode: appliedMaterialMode,
         },
       };
     }
@@ -244,6 +315,7 @@
       // Hide procedural rig & activate normalized external PBR model
       rig.angelRoot.visible = false;
       rig.scene.add(externalWrapper);
+      loadedModelUrl = url;
       modelSource = 'external_glb';
     }
 
@@ -267,6 +339,7 @@
           // Graceful fallback to procedural rig without interrupting baking
           console.warn(`[bake.html] External GLB unavailable (${targetUrl}), using procedural model:`, err?.message || err);
           rig.angelRoot.visible = true;
+          loadedModelUrl = null;
           modelSource = 'procedural';
         }
       }
@@ -276,6 +349,8 @@
         CAMERA_CONFIG,
         size,
         modelSource,
+        loadedModelUrl,
+        materialMode: appliedMaterialMode,
         externalGlbTarget: `assets/fallen_angel_3d/${DEFAULT_GLB_FILENAME}`,
         externalNormalization: externalNormMeta,
         remapSweepProgress,

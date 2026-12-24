@@ -6,6 +6,7 @@ and packs transparent RGBA horizontal sprite sheets + metadata.json into assets/
 Automatically uses assets/fallen_angel_3d/fallen_angel_v21_textured.glb when present,
 or gracefully falls back to the procedural 3D model with 0 console errors.
 """
+import argparse
 import base64
 import functools
 import http.server
@@ -13,6 +14,7 @@ import io
 import json
 import socketserver
 import threading
+import urllib.parse
 from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -44,11 +46,59 @@ def decode_data_url(data_url: str) -> Image.Image:
     return Image.open(io.BytesIO(raw)).convert("RGBA")
 
 
+def resolve_model_param(model_arg: str | None) -> tuple[str, str | None]:
+    """
+    Resolve --model CLI argument into a bake.html `glb` query parameter.
+    Default (None) preserves automatic lookup of assets/fallen_angel_3d/fallen_angel_v21_textured.glb.
+    """
+    if not model_arg:
+        if EXTERNAL_GLB.exists():
+            return "force", str(EXTERNAL_GLB.relative_to(REPO_ROOT))
+        return "none", None
+
+    if model_arg.lower() in ("none", "procedural"):
+        return "none", None
+
+    candidate = Path(model_arg)
+    if not candidate.is_absolute():
+        if (REPO_ROOT / candidate).exists():
+            candidate = (REPO_ROOT / candidate).resolve()
+        elif (OUT_DIR / candidate).exists():
+            candidate = (OUT_DIR / candidate).resolve()
+        else:
+            candidate = (REPO_ROOT / candidate).resolve()
+
+    if not candidate.exists():
+        raise FileNotFoundError(f"Specified model not found: {candidate}")
+
+    rel_to_repo = candidate.relative_to(REPO_ROOT).as_posix()
+    # bake.html lives in tools/fallen_angel_3d/, so ../../ reaches REPO_ROOT
+    return f"../../{rel_to_repo}", rel_to_repo
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Bake Fallen Angel 3D sprite sheets via headless Playwright WebGL.")
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Optional GLB path (relative to repo root or assets/fallen_angel_3d/) to override default fallen_angel_v21_textured.glb",
+    )
+    parser.add_argument(
+        "--material",
+        choices=["auto", "blueprint_clay", "original"],
+        default="auto",
+        help="Material mode for external GLB (auto applies blueprint clay PBR only to untextured meshes)",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     httpd, port = start_server(REPO_ROOT)
-    glb_flag = "force" if EXTERNAL_GLB.exists() else "none"
-    url = f"http://127.0.0.1:{port}/tools/fallen_angel_3d/bake.html?size={FRAME_SIZE}&glb={glb_flag}"
+    glb_flag, resolved_model_rel = resolve_model_param(args.model)
+    query = urllib.parse.urlencode({"size": FRAME_SIZE, "glb": glb_flag, "mat": args.material})
+    url = f"http://127.0.0.1:{port}/tools/fallen_angel_3d/bake.html?{query}"
     console_errors = []
     page_errors = []
 
@@ -70,7 +120,7 @@ def main():
             page.on("pageerror", lambda err: page_errors.append(str(err)))
 
             page.goto(url, wait_until="networkidle")
-            page.wait_for_function("() => window.__BAKER_READY__ === true", timeout=30000)
+            page.wait_for_function("() => window.__BAKER_READY__ === true", timeout=60000)
 
             api_info = page.evaluate("""() => {
                 const api = window.__BAKER_API__;
@@ -84,6 +134,8 @@ def main():
                     specs: api.ANIM_SPECS,
                     camera: api.CAMERA_CONFIG,
                     modelSource: api.modelSource,
+                    loadedModelUrl: api.loadedModelUrl,
+                    materialMode: api.materialMode,
                     externalGlbTarget: api.externalGlbTarget,
                     externalNormalization: api.externalNormalization,
                     sweepCurve,
@@ -91,12 +143,19 @@ def main():
             }""")
             specs = api_info["specs"]
             camera_cfg = api_info["camera"]
-            print(f"Baker modelSource: {api_info['modelSource']} (external target: {api_info['externalGlbTarget']})")
+            print(
+                f"Baker modelSource: {api_info['modelSource']} "
+                f"(loaded: {resolved_model_rel or 'procedural'}, "
+                f"materialMode: {api_info['materialMode']}, "
+                f"default target: {api_info['externalGlbTarget']})"
+            )
 
             metadata = {
                 "asset": "fallen_angel_3d",
                 "generator": "tools/fallen_angel_3d/bake.py (Three.js + GLTFLoader + Playwright headless WebGL)",
                 "modelSource": api_info["modelSource"],
+                "loadedModel": resolved_model_rel or "procedural",
+                "materialMode": api_info["materialMode"],
                 "externalGlbTarget": api_info["externalGlbTarget"],
                 "externalNormalization": api_info["externalNormalization"],
                 "frameWidth": FRAME_SIZE,
