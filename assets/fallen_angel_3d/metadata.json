@@ -1,9 +1,21 @@
 {
   "asset": "fallen_angel_3d",
   "generator": "tools/fallen_angel_3d/bake.py (Three.js + GLTFLoader + Playwright headless WebGL)",
-  "modelSource": "procedural",
+  "modelSource": "external_glb",
+  "loadedModel": "assets/fallen_angel_3d/fallen_angel_white.glb",
+  "materialMode": "blueprint_clay_test_pbr",
   "externalGlbTarget": "assets/fallen_angel_3d/fallen_angel_v21_textured.glb",
-  "externalNormalization": null,
+  "externalNormalization": {
+    "originalSize": [
+      1.9947,
+      1.0271,
+      0.5974
+    ],
+    "appliedScale": 2.3312,
+    "targetHeight": 3.35,
+    "maxWidth": 4.65,
+    "materialMode": "blueprint_clay_test_pbr"
+  },
   "frameWidth": 256,
   "frameHeight": 256,
   "anchor": {
