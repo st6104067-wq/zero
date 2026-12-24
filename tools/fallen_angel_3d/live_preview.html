@@ -512,7 +512,7 @@
     const ANIM_DEFS = [
       { id: 'idle',      key: '1', label: '待機 Idle',     duration: 3.4, loop: true,  desc: '柔和呼吸起伏＋雙翼慢拍＋外翼晚一拍延遲擺動＋光環微飄' },
       { id: 'feather',   key: '2', label: '黑羽 Feather',  duration: 1.85, loop: true, desc: '雙翼後收蓄勢再微張，fallen_angel_feather.png 嚴格在 Boss 本體下方射出' },
-      { id: 'sweep',     key: '3', label: '揮斬 Sweep',    duration: 1.65, loop: true, desc: '反轉蓄力 (23°) → 半轉身 (41°) 送肩揮斬＋收尖暗紅月牙與細暗金外緣 → 微側頓住收勢（可鏡像切換左／右翼）' },
+      { id: 'sweep',     key: '3', label: '揮斬 Sweep',    duration: 1.85, loop: true, desc: '178° 地板外圈蓄力預警 (+55° 停頓 0.15s) → 0.20s 爆快半轉身 (-55°) 水平橫掃光弧 → 0.12s 重頓餘韻消散（可鏡像左右翼）' },
       { id: 'ripple',    key: '4', label: '波紋 Ripple',   duration: 2.0, loop: true,  desc: '雙翼張開微震＋暗紅理智波紋於腳底擴散' },
       { id: 'interrupt', key: '5', label: '硬直 Interrupt',duration: 1.15, loop: true, desc: '受擊後折、軀幹後仰硬直回彈與微幅震顫' },
       { id: 'amen',      key: '6', label: '收容 Amen',     duration: 2.6, loop: true,  desc: '雙翼緩慢垂落收攏＋白金收容環擴散' },
@@ -692,151 +692,312 @@
       depthWrite: false,
     });
 
-    // ---------- Tapered Dark-Red Crescent Slash + Ultra-Thin Dark-Gold (#c8a048) Outer Rim ----------
-    function makeCrescentSlashTexture() {
+    // ---------- Floor-Flat 178° Wide Horizontal Ground Telegraph & Sweeping Blade Arc ----------
+    // Strictly flat on the horizontal XZ floor plane (y = 0.22~0.27) so 3/4 top-down perspective
+    // foreshortening is exact, never upright, and never obscures the Boss silhouette above it.
+    const SWEEP_ARC_RADIUS = 3.66;      // ~2.0–2.1x single-wing width; dominates sanctum front floor
+    const SWEEP_ARC_CENTER_Z = -0.44;   // wraps from right-rear around entire front to left-rear
+    const SWEEP_START_ANGLE = -0.04;    // right-rear start (~ -2.3 deg behind +X)
+    const SWEEP_END_ANGLE = Math.PI + 0.04; // left-rear end (~ 182.3 deg, ~184°/178° wide coverage)
+    const SWEEP_RIBBON_SEGS = 72;
+
+    // 1) Ground Telegraph Texture (y=0 in canvas = uv.y=1 = OUTER perimeter rOuter; y=H = inner rInner)
+    function makeGroundTelegraphTexture() {
+      const w = 512, h = 256;
       const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 128;
+      c.width = w;
+      c.height = h;
       const ctx = c.getContext('2d');
-      // Low-saturation dark crimson gradient from inner concave edge (y=0) to outer blade edge (y=128)
-      const gradY = ctx.createLinearGradient(0, 0, 0, 128);
-      gradY.addColorStop(0.00, 'rgba(42, 10, 16, 0.0)');
-      gradY.addColorStop(0.30, 'rgba(84, 20, 30, 0.24)');
-      gradY.addColorStop(0.68, 'rgba(128, 30, 44, 0.66)');
-      gradY.addColorStop(0.92, 'rgba(146, 36, 52, 0.78)');
-      gradY.addColorStop(1.00, 'rgba(116, 28, 40, 0.12)');
+
+      // Thin sharp dark-red outer boundary line + rapid inward falloff into whisper-thin smoky mist
+      const gradY = ctx.createLinearGradient(0, 0, 0, h);
+      gradY.addColorStop(0.000, 'rgba(176, 50, 66, 0.00)');
+      gradY.addColorStop(0.008, 'rgba(172, 48, 62, 0.94)'); // razor-sharp dark-red outer perimeter
+      gradY.addColorStop(0.022, 'rgba(146, 36, 50, 0.62)'); // tight subtle rim glow
+      gradY.addColorStop(0.048, 'rgba(116, 26, 38, 0.24)'); // rapid drop to smoky mist
+      gradY.addColorStop(0.160, 'rgba(86, 18, 28, 0.11)');
+      gradY.addColorStop(0.400, 'rgba(60, 12, 20, 0.04)');
+      gradY.addColorStop(0.720, 'rgba(42, 8, 14, 0.00)');
+      gradY.addColorStop(1.000, 'rgba(42, 8, 14, 0.00)');
       ctx.fillStyle = gradY;
-      ctx.fillRect(0, 0, 512, 128);
+      ctx.fillRect(0, 0, w, h);
 
-      // Smoothly taper alpha at both crescent tips (longer trailing tail, sharper leading tip)
+      // Starting-side visual anchor (right-wing end, u in [0.02, 0.28]): slightly brighter dark-crimson/gold rim cue
+      const anchorGrad = ctx.createLinearGradient(0, 0, w * 0.34, 0);
+      anchorGrad.addColorStop(0.00, 'rgba(216, 180, 100, 0.00)');
+      anchorGrad.addColorStop(0.18, 'rgba(216, 180, 100, 0.56)');
+      anchorGrad.addColorStop(0.42, 'rgba(186, 62, 74, 0.48)');
+      anchorGrad.addColorStop(1.00, 'rgba(158, 45, 59, 0.00)');
+      ctx.fillStyle = anchorGrad;
+      ctx.fillRect(0, 0, w * 0.34, 10);
+
+      // Smooth fade at both angular ends so there are no hard square caps
       ctx.globalCompositeOperation = 'destination-in';
-      const gradX = ctx.createLinearGradient(0, 0, 512, 0);
-      gradX.addColorStop(0.00, 'rgba(255,255,255,0)');
-      gradX.addColorStop(0.16, 'rgba(255,255,255,0.42)');
-      gradX.addColorStop(0.56, 'rgba(255,255,255,0.96)');
-      gradX.addColorStop(0.86, 'rgba(255,255,255,0.84)');
-      gradX.addColorStop(1.00, 'rgba(255,255,255,0)');
+      const gradX = ctx.createLinearGradient(0, 0, w, 0);
+      gradX.addColorStop(0.00, 'rgba(255,255,255,0.0)');
+      gradX.addColorStop(0.04, 'rgba(255,255,255,0.92)');
+      gradX.addColorStop(0.14, 'rgba(255,255,255,1.0)');
+      gradX.addColorStop(0.92, 'rgba(255,255,255,0.95)');
+      gradX.addColorStop(1.00, 'rgba(255,255,255,0.0)');
       ctx.fillStyle = gradX;
-      ctx.fillRect(0, 0, 512, 128);
+      ctx.fillRect(0, 0, w, h);
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    function makeGoldRimTexture() {
+    // 2) Main Horizontal Blade Band Texture (#9e2d3b outer -> #5c1923 mid -> feathered dark-red mist)
+    function makeMainBladeTexture() {
+      const w = 512, h = 128;
       const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 16;
+      c.width = w;
+      c.height = h;
       const ctx = c.getContext('2d');
-      const gradX = ctx.createLinearGradient(0, 0, 512, 0);
-      gradX.addColorStop(0.00, 'rgba(200, 160, 72, 0)');
-      gradX.addColorStop(0.14, 'rgba(200, 160, 72, 0.48)');
-      gradX.addColorStop(0.58, 'rgba(200, 160, 72, 0.92)');
-      gradX.addColorStop(0.88, 'rgba(200, 160, 72, 0.76)');
-      gradX.addColorStop(1.00, 'rgba(200, 160, 72, 0)');
+
+      // y=0 is outer blade edge (uv.y=1), y=h is inner edge (uv.y=0)
+      const gradY = ctx.createLinearGradient(0, 0, 0, h);
+      gradY.addColorStop(0.00, 'rgba(216, 180, 100, 0.45)');
+      gradY.addColorStop(0.08, 'rgba(158, 45, 59, 0.96)');   // #9e2d3b iron-blood crimson
+      gradY.addColorStop(0.36, 'rgba(136, 36, 48, 0.86)');
+      gradY.addColorStop(0.68, 'rgba(92, 25, 35, 0.56)');    // #5c1923 deep blood red
+      gradY.addColorStop(0.90, 'rgba(64, 15, 22, 0.16)');
+      gradY.addColorStop(1.00, 'rgba(42, 10, 16, 0.00)');
+      ctx.fillStyle = gradY;
+      ctx.fillRect(0, 0, w, h);
+
+      // Front-loaded horizontal alpha: long smooth trailing tail -> dense 70%-85% front -> sharp leading tip
+      ctx.globalCompositeOperation = 'destination-in';
+      const gradX = ctx.createLinearGradient(0, 0, w, 0);
+      gradX.addColorStop(0.00, 'rgba(255,255,255,0.00)');
+      gradX.addColorStop(0.18, 'rgba(255,255,255,0.34)');
+      gradX.addColorStop(0.50, 'rgba(255,255,255,0.82)');
+      gradX.addColorStop(0.78, 'rgba(255,255,255,1.00)');
+      gradX.addColorStop(0.94, 'rgba(255,255,255,0.92)');
+      gradX.addColorStop(1.00, 'rgba(255,255,255,0.00)');
       ctx.fillStyle = gradX;
-      ctx.fillRect(0, 0, 512, 16);
+      ctx.fillRect(0, 0, w, h);
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    function crescentTaper(t) {
-      // Pinches smoothly to 0 at t=0 and t=1, peaking near t~0.60 for directional slash feel
-      const base = Math.sin(t * Math.PI);
-      return Math.pow(Math.max(0, base), 1.32) * (0.68 + 0.44 * t);
+    // 3) Outermost Matte Bright-Dark-Gold Blade Edge (#d8b464)
+    function makeBladeGoldRimTexture() {
+      const w = 512, h = 16;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      const gradX = ctx.createLinearGradient(0, 0, w, 0);
+      gradX.addColorStop(0.00, 'rgba(216, 180, 100, 0.00)');
+      gradX.addColorStop(0.20, 'rgba(216, 180, 100, 0.35)');
+      gradX.addColorStop(0.55, 'rgba(216, 180, 100, 0.88)');
+      gradX.addColorStop(0.82, 'rgba(216, 180, 100, 1.00)');
+      gradX.addColorStop(0.96, 'rgba(216, 180, 100, 0.85)');
+      gradX.addColorStop(1.00, 'rgba(216, 180, 100, 0.00)');
+      ctx.fillStyle = gradX;
+      ctx.fillRect(0, 0, w, h);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
     }
 
-    function createCrescentSlashGeometry(outerR = 2.32, maxThickness = 0.44, arc = Math.PI * 0.86) {
-      const segs = 72;
-      const pos = [];
-      const uvs = [];
+    // 4) Inner Feathered Mist Texture (rapidly fades to 0% before reaching Boss center)
+    function makeInnerMistTexture() {
+      const w = 512, h = 128;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      const gradY = ctx.createLinearGradient(0, 0, 0, h);
+      gradY.addColorStop(0.00, 'rgba(92, 25, 35, 0.36)');
+      gradY.addColorStop(0.35, 'rgba(72, 18, 26, 0.16)');
+      gradY.addColorStop(0.75, 'rgba(48, 12, 18, 0.04)');
+      gradY.addColorStop(1.00, 'rgba(32, 8, 12, 0.00)');
+      ctx.fillStyle = gradY;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.globalCompositeOperation = 'destination-in';
+      const gradX = ctx.createLinearGradient(0, 0, w, 0);
+      gradX.addColorStop(0.00, 'rgba(255,255,255,0.00)');
+      gradX.addColorStop(0.25, 'rgba(255,255,255,0.45)');
+      gradX.addColorStop(0.75, 'rgba(255,255,255,0.92)');
+      gradX.addColorStop(1.00, 'rgba(255,255,255,0.00)');
+      ctx.fillStyle = gradX;
+      ctx.fillRect(0, 0, w, h);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Allocate a reusable horizontal XZ ribbon geometry (zero GC during 60fps updates)
+    function createHorizontalRibbonGeometry(segs = SWEEP_RIBBON_SEGS) {
+      const pos = new Float32Array((segs + 1) * 2 * 3);
+      const uvs = new Float32Array((segs + 1) * 2 * 2);
       const idx = [];
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
-        const a = -arc * 0.5 + t * arc;
-        const taper = crescentTaper(t);
-        const rIn = outerR - maxThickness * taper;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        pos.push(ca * rIn, sa * rIn, 0);
-        pos.push(ca * outerR, sa * outerR, 0);
-        uvs.push(t, 0);
-        uvs.push(t, 1);
+        uvs[i * 4 + 0] = t; uvs[i * 4 + 1] = 0; // inner
+        uvs[i * 4 + 2] = t; uvs[i * 4 + 3] = 1; // outer
       }
       for (let i = 0; i < segs; i++) {
         const k = i * 2;
         idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       }
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       g.setIndex(idx);
-      g.computeVertexNormals();
       return g;
     }
 
-    function createGoldRimGeometry(outerR = 2.32, rimWidth = 0.024, arc = Math.PI * 0.86) {
-      const segs = 72;
-      const pos = [];
-      const uvs = [];
-      const idx = [];
+    // Front-loaded blade taper: widest at t ~ 0.78 (70%-85% leading edge), razor-sharp 0 at both ends
+    function frontLoadedBladeTaper(t) {
+      const x = clamp01(t);
+      const raw = Math.pow(x, 1.85) * Math.pow(1 - x, 0.52);
+      return Math.min(1, raw / 0.296);
+    }
+
+    function rimEdgeTaper(t) {
+      const x = clamp01(t);
+      const raw = Math.pow(x, 1.15) * Math.pow(1 - x, 0.42);
+      return Math.min(1, raw / 0.445);
+    }
+
+    // Update horizontal XZ ribbon vertices in-place between [startA, endA]
+    function updateHorizontalArcRibbon(geom, rOuter, maxWidth, startA, endA, taperFn) {
+      const posAttr = geom.attributes.position;
+      const arr = posAttr.array;
+      const segs = SWEEP_RIBBON_SEGS;
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
-        const a = -arc * 0.5 + t * arc;
-        const taper = Math.pow(Math.max(0, Math.sin(t * Math.PI)), 0.72);
-        const rIn = outerR - rimWidth * taper;
-        const rOut = outerR + rimWidth * 0.25 * taper;
+        const a = startA + (endA - startA) * t;
+        const taper = taperFn ? taperFn(t) : 1.0;
+        const rIn = Math.max(0.2, rOuter - maxWidth * taper);
         const ca = Math.cos(a);
         const sa = Math.sin(a);
-        pos.push(ca * rIn, sa * rIn, 0);
-        pos.push(ca * rOut, sa * rOut, 0);
-        uvs.push(t, 0);
-        uvs.push(t, 1);
+        const off = i * 6;
+        // Inner vertex (y = 0, flat on XZ floor)
+        arr[off + 0] = ca * rIn;
+        arr[off + 1] = 0;
+        arr[off + 2] = sa * rIn;
+        // Outer vertex (y = 0, flat on XZ floor)
+        arr[off + 3] = ca * rOuter;
+        arr[off + 4] = 0;
+        arr[off + 5] = sa * rOuter;
       }
-      for (let i = 0; i < segs; i++) {
-        const k = i * 2;
-        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      return g;
+      posAttr.needsUpdate = true;
     }
 
-    const slashTex = makeCrescentSlashTexture();
-    const goldRimTex = makeGoldRimTexture();
-
-    const slashMatOuter = new THREE.MeshBasicMaterial({
-      map: slashTex,
+    // Static 178° ground telegraph mesh (flat on XZ floor at y = 0.21)
+    const telegraphTex = makeGroundTelegraphTexture();
+    const telegraphMat = new THREE.MeshBasicMaterial({
+      map: telegraphTex,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
       depthWrite: false,
+      depthTest: true,
       blending: THREE.NormalBlending,
     });
-    const slashMatRim = new THREE.MeshBasicMaterial({
-      map: goldRimTex,
+    const telegraphGeom = createHorizontalRibbonGeometry(SWEEP_RIBBON_SEGS);
+    updateHorizontalArcRibbon(telegraphGeom, SWEEP_ARC_RADIUS, 1.85, SWEEP_START_ANGLE, SWEEP_END_ANGLE, null);
+    const telegraphMesh = new THREE.Mesh(telegraphGeom, telegraphMat);
+    telegraphMesh.renderOrder = 1;
+    telegraphMesh.frustumCulled = false;
+
+    const telegraphGroup = new THREE.Group();
+    telegraphGroup.position.set(0, 0.21, SWEEP_ARC_CENTER_Z);
+    telegraphGroup.add(telegraphMesh);
+    telegraphGroup.visible = false;
+    rootStage.add(telegraphGroup);
+
+    // Dynamic horizontal sweeping blade arc group (flat on XZ floor at y = 0.25)
+    const bladeBodyTex = makeMainBladeTexture();
+    const bladeGoldTex = makeBladeGoldRimTexture();
+    const bladeMistTex = makeInnerMistTexture();
+
+    const bladeMistMat = new THREE.MeshBasicMaterial({
+      map: bladeMistTex,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+    });
+    const bladeBodyMat = new THREE.MeshBasicMaterial({
+      map: bladeBodyTex,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+    });
+    const bladeRimMat = new THREE.MeshBasicMaterial({
+      map: bladeGoldTex,
+      color: 0xd8b464, // matte bright-dark-gold blade edge (#d8b464)
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+    });
+    const bladeStreak1Mat = new THREE.MeshBasicMaterial({
+      map: bladeGoldTex,
       color: 0xc8a048,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
       depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+    });
+    const bladeStreak2Mat = new THREE.MeshBasicMaterial({
+      map: bladeGoldTex,
+      color: 0x9e2d3b,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      depthTest: true,
       blending: THREE.NormalBlending,
     });
 
-    const slashGroup = new THREE.Group();
-    const slashMeshCrescent = new THREE.Mesh(createCrescentSlashGeometry(2.04, 0.36, Math.PI * 0.86), slashMatOuter);
-    const slashMeshRim = new THREE.Mesh(createGoldRimGeometry(2.04, 0.020, Math.PI * 0.86), slashMatRim);
-    slashMeshRim.position.z = 0.015;
-    slashGroup.add(slashMeshCrescent, slashMeshRim);
-    slashGroup.position.set(0.0, 1.62, 0.96);
-    slashGroup.rotation.x = -0.74;
-    rootStage.add(slashGroup);
+    const bladeMistGeom = createHorizontalRibbonGeometry(SWEEP_RIBBON_SEGS);
+    const bladeBodyGeom = createHorizontalRibbonGeometry(SWEEP_RIBBON_SEGS);
+    const bladeRimGeom = createHorizontalRibbonGeometry(SWEEP_RIBBON_SEGS);
+    const bladeStreak1Geom = createHorizontalRibbonGeometry(SWEEP_RIBBON_SEGS);
+    const bladeStreak2Geom = createHorizontalRibbonGeometry(SWEEP_RIBBON_SEGS);
+
+    const bladeMistMesh = new THREE.Mesh(bladeMistGeom, bladeMistMat);
+    const bladeBodyMesh = new THREE.Mesh(bladeBodyGeom, bladeBodyMat);
+    const bladeRimMesh = new THREE.Mesh(bladeRimGeom, bladeRimMat);
+    const bladeStreak1Mesh = new THREE.Mesh(bladeStreak1Geom, bladeStreak1Mat);
+    const bladeStreak2Mesh = new THREE.Mesh(bladeStreak2Geom, bladeStreak2Mat);
+
+    bladeMistMesh.position.y = 0.00;
+    bladeBodyMesh.position.y = 0.01;
+    bladeStreak2Mesh.position.y = 0.015;
+    bladeStreak1Mesh.position.y = 0.020;
+    bladeRimMesh.position.y = 0.026;
+
+    for (const m of [bladeMistMesh, bladeBodyMesh, bladeStreak2Mesh, bladeStreak1Mesh, bladeRimMesh]) {
+      m.frustumCulled = false;
+      m.renderOrder = 2;
+    }
+
+    const sweepArcGroup = new THREE.Group();
+    sweepArcGroup.position.set(0, 0.24, SWEEP_ARC_CENTER_Z);
+    sweepArcGroup.add(bladeMistMesh, bladeBodyMesh, bladeStreak2Mesh, bladeStreak1Mesh, bladeRimMesh);
+    sweepArcGroup.visible = false;
+    rootStage.add(sweepArcGroup);
 
     // ---------- Afterimage ghosts (restrained blueprint-crimson motion echo during peak sweep) ----------
     const ghostGroup = new THREE.Group();
@@ -880,7 +1041,12 @@
       wingRShiftX: 0, wingRShiftY: 0, wingRShiftZ: 0,
       robeSwayZ: 0, robeSwayX: 0, robeFlare: 0,
       haloY: 0, haloPitch: 0, haloRoll: 0, haloScale: 1,
-      slashAlpha: 0, slashAngle: 0, slashX: 0, slashY: 1.48, slashZ: 0.92,
+      telegraphAlpha: 0,
+      sweepHeadAngle: SWEEP_START_ANGLE,
+      sweepTailAngle: SWEEP_START_ANGLE,
+      sweepBodyAlpha: 0,
+      sweepGoldAlpha: 0,
+      sweepStreakAlpha: 0,
       ghostAlpha: 0,
       crimsonIntensity: 0.85,
       featherAlpha: 0, featherProgress: 0,
@@ -1100,158 +1266,204 @@
         out.featherAlpha = sampleCurve([[0, 0], [0.10, 0.92], [0.85, 0.96], [1, 0.0]], p);
         out.featherProgress = p;
       } else if (animId === 'sweep') {
-        // 3-phase wing attack mechanics:
-        // 1) Wind-up (sp 0 -> 0.30, raw p ~0.26-0.34): counter-turn +23 deg, pull attacking shoulder back & open wing diagonally back-up
-        // 2) Strike  (sp 0.30 -> 0.68, raw p ~0.46-0.58): half-turn -41 deg, protract shoulder forward, whip entire wing across front
-        // 3) Hold & Return (sp 0.68 -> 0.78 -> 1.0, raw p ~0.66-0.76 hold): linger in slight half-turn as wingtip finishes arc, then return
-        const sp = remapSweepProgress(p);
-        const spLag = clamp01(sp - 0.065);
+        // Duration = 1.85s:
+        // 1) Windup Coil (p 0.00->0.27, 0.50s) + Tension Pause (p 0.27->0.36, ~0.165s):
+        //    Counter-turn to +55 deg (+0.96 rad), attacking shoulder pulls back, wings spread wide horizontally,
+        //    178° floor perimeter telegraph sharpens with starting-side anchor.
+        // 2) Explosive Horizontal Strike (p 0.36->0.47, ~0.204s):
+        //    Violent half-turn from +55 deg to -55 deg (-0.96 rad), horizontal shoulder protraction,
+        //    entire wing sweeps flat across front; outer #d8b464 blade + #9e2d3b->#5c1923 arc + 2 concentric speed-lines cleave right->left.
+        // 3) Heavy Recovery Hold (p 0.47->0.54, ~0.13s at -55 deg) + Staggered Dissipation + Slow Return (p 0.55->1.00):
+        //    Gold blade edge dissipates first (p 0.47->0.56), main dark-red band lingers ~0.20s longer (p 0.50->0.68).
+        const pLag = clamp01(p - 0.025);
 
-        // Torso yaw: +0.40 rad (+23 deg) counter-turn -> -0.72 rad (-41.3 deg) half-turn -> -0.58 rad (-33 deg) hold -> 0
+        // Torso yaw: +55 deg (+0.96 rad) windup + pause -> -55 deg (-0.96 rad) explosive snap + heavy hold -> slow return
         const yaw = sampleCurve([
           [0.00,  0.00],
-          [0.30,  0.40],
-          [0.46, -0.24],
-          [0.62, -0.72],
-          [0.76, -0.58],
-          [0.86, -0.28],
+          [0.27,  0.96],
+          [0.36,  0.96],
+          [0.415, 0.00],
+          [0.47, -0.96],
+          [0.54, -0.96],
+          [0.74, -0.42],
           [1.00,  0.00],
-        ], sp);
+        ], p);
         const pitch = sampleCurve([
           [0.00,  0.00],
-          [0.30, -0.15],
-          [0.48,  0.08],
-          [0.64,  0.22],
-          [0.76,  0.15],
+          [0.27, -0.10],
+          [0.36, -0.10],
+          [0.47,  0.14],
+          [0.54,  0.14],
+          [0.78,  0.06],
           [1.00,  0.00],
-        ], sp);
+        ], p);
         const roll = sampleCurve([
           [0.00,  0.00],
-          [0.30, -0.09],
-          [0.60,  0.13],
-          [0.76,  0.09],
+          [0.27, -0.06],
+          [0.36, -0.06],
+          [0.47,  0.08],
+          [0.54,  0.08],
           [1.00,  0.00],
-        ], sp);
+        ], p);
 
-        // Attacking shoulder (+X, wingR) retraction -> forward protraction -> follow-through hold
+        // Horizontal shoulder retraction (-Z) -> explosive forward protraction (+Z) -> heavy hold -> return
         const shProtract = sampleCurve([
           [0.00,  0.00],
-          [0.30, -0.14],
-          [0.46,  0.08],
-          [0.62,  0.24],
-          [0.76,  0.15],
+          [0.27, -0.18],
+          [0.36, -0.18],
+          [0.47,  0.28],
+          [0.54,  0.26],
+          [0.78,  0.08],
           [1.00,  0.00],
-        ], sp);
-        const shLift = sampleCurve([
-          [0.00,  0.00],
-          [0.30,  0.08],
-          [0.58, -0.05],
-          [0.76, -0.04],
-          [1.00,  0.00],
-        ], sp);
+        ], p);
         const shSlideX = sampleCurve([
           [0.00,  0.00],
-          [0.30,  0.06],
-          [0.62, -0.08],
-          [0.76, -0.05],
+          [0.27,  0.08],
+          [0.36,  0.08],
+          [0.47, -0.07],
+          [0.54, -0.06],
           [1.00,  0.00],
-        ], sp);
+        ], p);
 
-        // Inner wing (+X): +Y pulls back (wind-up), -Y whips forward across front (strike)
+        // Attacking wing (+X, wingR): wide horizontal spread back (+Y) -> flat whip across front (-Y)
         const wingSwingIn = sampleCurve([
           [0.00,  0.00],
-          [0.30,  0.44],
-          [0.45, -0.12],
-          [0.62, -0.74],
-          [0.76, -0.56],
-          [0.88, -0.24],
+          [0.27,  0.48],
+          [0.36,  0.50],
+          [0.42, -0.18],
+          [0.47, -0.78],
+          [0.54, -0.76],
+          [0.76, -0.32],
           [1.00,  0.00],
-        ], sp);
-        // Outer wing lags one beat behind inner wing so the wingtip glides through the arc during hold
+        ], p);
         const wingSwingOut = sampleCurve([
           [0.00,  0.00],
-          [0.28,  0.28],
-          [0.46, -0.06],
-          [0.64, -0.58],
-          [0.78, -0.46],
-          [0.90, -0.18],
+          [0.27,  0.34],
+          [0.36,  0.36],
+          [0.43, -0.10],
+          [0.49, -0.62],
+          [0.56, -0.60],
+          [0.78, -0.24],
           [1.00,  0.00],
-        ], spLag);
+        ], pLag);
 
-        // Diagonal elevation: +Z lifts attacking (+X) wing up during wind-up, -Z sweeps down-forward
+        // Keep wings level in a wide horizontal sweep plane (slight open lift during windup, level horizontal cut)
         const wingElevIn = sampleCurve([
           [0.00,  0.00],
-          [0.30,  0.26],
-          [0.56, -0.16],
-          [0.76, -0.14],
+          [0.27,  0.14],
+          [0.36,  0.14],
+          [0.47, -0.05],
+          [0.54, -0.05],
           [1.00,  0.00],
-        ], sp);
+        ], p);
         const wingElevOut = sampleCurve([
           [0.00,  0.00],
-          [0.28,  0.20],
-          [0.62, -0.20],
-          [0.78, -0.16],
+          [0.27,  0.12],
+          [0.36,  0.12],
+          [0.49, -0.06],
+          [0.56, -0.06],
           [1.00,  0.00],
-        ], spLag);
+        ], pLag);
 
-        // Non-attacking wing (-X, wingL): naturally presses back (-Y) and lowers slightly (+Z) for balance
+        // Non-attacking wing (-X, wingL): opens wide horizontally on windup, sweeps back (-Y) to counter-balance strike
         const offBack = sampleCurve([
           [0.00,  0.00],
-          [0.30, -0.22],
-          [0.62, -0.34],
-          [0.76, -0.26],
+          [0.27, -0.24],
+          [0.36, -0.26],
+          [0.47, -0.44],
+          [0.54, -0.42],
+          [0.78, -0.16],
           [1.00,  0.00],
-        ], sp);
+        ], p);
 
-        out.torsoY = sampleCurve([[0, 0], [0.30, 0.14], [0.60, -0.07], [0.76, -0.05], [1, 0]], sp);
-        out.torsoZ = sampleCurve([[0, 0], [0.30, -0.18], [0.62, 0.30], [0.76, 0.20], [1, 0]], sp);
+        out.torsoY = sampleCurve([[0, 0], [0.27, 0.09], [0.36, 0.09], [0.47, -0.04], [0.54, -0.04], [1, 0]], p);
+        out.torsoZ = sampleCurve([[0, 0], [0.27, -0.16], [0.36, -0.16], [0.47, 0.24], [0.54, 0.22], [1, 0]], p);
         out.torsoPitch = pitch;
         out.torsoYaw = yaw;
         out.torsoRoll = roll;
 
         // Attacking wing (wingR)
         out.wingRShiftX = shSlideX;
-        out.wingRShiftY = shLift;
+        out.wingRShiftY = 0;
         out.wingRShiftZ = shProtract;
         out.wingRInY = wingSwingIn;
         out.wingRInZ = wingElevIn;
-        out.wingRInX = -wingSwingIn * 0.16;
+        out.wingRInX = -wingSwingIn * 0.08;
         out.wingROutY = wingSwingOut;
         out.wingROutZ = wingElevOut;
-        out.wingROutX = -wingSwingOut * 0.10;
+        out.wingROutX = -wingSwingOut * 0.06;
 
-        // Non-attacking wing (wingL) counter-balance
-        out.wingLShiftZ = offBack * 0.22;
+        // Non-attacking wing (wingL) horizontal balance
+        out.wingLShiftZ = offBack * 0.20;
         out.wingLInY = offBack;
-        out.wingLInZ = 0.08 + Math.abs(offBack) * 0.18;
+        out.wingLInZ = -0.06;
         out.wingLOutY = offBack * 0.72;
-        out.wingLOutZ = 0.08 + Math.abs(offBack) * 0.22;
+        out.wingLOutZ = -0.04;
 
-        out.robeSwayX = -pitch * 0.28;
-        out.robeSwayZ = -roll * 0.36;
-        out.haloY = out.torsoY * 0.24;
-        out.haloPitch = pitch * 0.32;
+        out.robeSwayX = -pitch * 0.24;
+        out.robeSwayZ = -roll * 0.30;
+        out.haloY = out.torsoY * 0.22;
+        out.haloPitch = pitch * 0.26;
 
-        // Tapered dark-red crescent slash + thin #c8a048 outer rim (appears cleanly across strike arc)
-        out.slashAlpha = sampleCurve([
+        // 1) Ground Telegraph (flat 178° outer perimeter arc; visible during windup + pause, fades as blade consumes it)
+        out.telegraphAlpha = sampleCurve([
           [0.00, 0.00],
-          [0.35, 0.00],
-          [0.44, 0.88],
-          [0.56, 0.96],
-          [0.68, 0.56],
-          [0.77, 0.00],
+          [0.08, 0.58],
+          [0.26, 0.90],
+          [0.35, 1.00],
+          [0.42, 0.38],
+          [0.48, 0.00],
           [1.00, 0.00],
-        ], sp);
-        const slashT = smoothstep(0.36, 0.74, sp);
-        out.slashAngle = lerp(-0.14, -1.96, slashT);
-        out.slashX = lerp(0.22, -0.32, slashT);
-        out.slashY = lerp(1.94, 1.52, slashT);
-        out.slashZ = lerp(0.88, 1.18, slashT);
+        ], p);
+
+        // 2) Horizontal Sweeping Blade Arc (dynamic right-rear -> left-rear sweep along outer radius)
+        const headT = smoothstep(0.355, 0.475, p);
+        // Explosive ease-out lead so blade shoots rapidly across the 178° front
+        const headEased = 1 - Math.pow(1 - headT, 2.2);
+        const tailT = smoothstep(0.38, 0.67, p);
+        const tailEased = tailT * tailT * (3 - 2 * tailT);
+
+        out.sweepHeadAngle = lerp(SWEEP_START_ANGLE, SWEEP_END_ANGLE, headEased);
+        out.sweepTailAngle = lerp(SWEEP_START_ANGLE, SWEEP_END_ANGLE - 0.14, tailEased);
+
+        // Outermost #d8b464 blade edge fractures/fades FIRST during recovery hold (p 0.47->0.56)
+        out.sweepGoldAlpha = sampleCurve([
+          [0.00, 0.00],
+          [0.355, 0.00],
+          [0.38, 0.96],
+          [0.46, 1.00],
+          [0.51, 0.56],
+          [0.56, 0.00],
+          [1.00, 0.00],
+        ], p);
+
+        // Concentric speed-line tear streaks fade shortly after blade edge
+        out.sweepStreakAlpha = sampleCurve([
+          [0.00, 0.00],
+          [0.365, 0.00],
+          [0.40, 0.85],
+          [0.47, 0.92],
+          [0.54, 0.34],
+          [0.59, 0.00],
+          [1.00, 0.00],
+        ], p);
+
+        // Main dark-red blade band & inner mist linger ~0.20s longer (p 0.50->0.68)
+        out.sweepBodyAlpha = sampleCurve([
+          [0.00, 0.00],
+          [0.355, 0.00],
+          [0.385, 0.94],
+          [0.47, 1.00],
+          [0.54, 0.72],
+          [0.62, 0.34],
+          [0.69, 0.00],
+          [1.00, 0.00],
+        ], p);
 
         // Restrained afterimage & toned-down body crimson tint (preserves matte blueprint clay)
-        out.ghostAlpha = sampleCurve([[0, 0], [0.38, 0], [0.52, 0.22], [0.66, 0.10], [0.76, 0], [1, 0]], sp);
-        out.crimsonIntensity = 0.85 + out.slashAlpha * 0.16;
-        out.shadowScale = 1.0 + Math.abs(yaw) * 0.12;
+        out.ghostAlpha = sampleCurve([[0, 0], [0.36, 0], [0.42, 0.22], [0.48, 0.12], [0.54, 0], [1, 0]], p);
+        out.crimsonIntensity = 0.85 + out.sweepBodyAlpha * 0.14;
+        out.shadowScale = 1.0 + Math.abs(yaw) * 0.10;
       } else if (animId === 'ripple') {
         const lift = sampleCurve([[0, 0], [0.30, 1.0], [0.72, 0.88], [1, 0]], p);
         const tremble = Math.sin(p * Math.PI * 16) * 0.032 * lift;
@@ -1483,14 +1695,44 @@
         normAttr.needsUpdate = true;
       }
 
-      // Tapered dark-red crescent slash + ultra-thin dark-gold (#c8a048) outer rim line
-      slashMatOuter.opacity = pose.slashAlpha * 0.88;
-      slashMatRim.opacity = pose.slashAlpha * 0.86;
-      slashGroup.visible = pose.slashAlpha > 0.005;
-      if (slashGroup.visible) {
-        slashGroup.rotation.set(-0.74, -0.16 * mirrorSign, pose.slashAngle * mirrorSign);
-        slashGroup.position.set(pose.slashX * mirrorSign, pose.slashY, pose.slashZ);
-        slashGroup.scale.set(mirrorSign, 1, 1);
+      // 1) Floor-flat 178° ground telegraph (sharp outer dark-red boundary + starting-side anchor)
+      telegraphMat.opacity = pose.telegraphAlpha;
+      telegraphGroup.visible = pose.telegraphAlpha > 0.005;
+      if (telegraphGroup.visible) {
+        telegraphGroup.scale.set(mirrorSign, 1, 1);
+      }
+
+      // 2) Floor-flat dynamic horizontal sweeping blade arc (right->left, mirrored cleanly when mirror=true)
+      const headA = pose.sweepHeadAngle;
+      const tailA = pose.sweepTailAngle;
+      const arcSpan = headA - tailA;
+      const sweepVisible = (pose.sweepBodyAlpha > 0.005 || pose.sweepGoldAlpha > 0.005) && arcSpan > 0.04;
+      sweepArcGroup.visible = sweepVisible;
+      if (sweepVisible) {
+        sweepArcGroup.scale.set(mirrorSign, 1, 1);
+
+        // Inner feathered dark-red mist (rapidly fades to 0% before Boss center, never covers silhouette)
+        bladeMistMat.opacity = pose.sweepBodyAlpha * 0.72;
+        updateHorizontalArcRibbon(bladeMistGeom, SWEEP_ARC_RADIUS - 0.42, 1.05, tailA, headA, frontLoadedBladeTaper);
+
+        // Mid main blade band (#9e2d3b -> #5c1923, widest at 70%-85% leading edge, tapered both ends)
+        bladeBodyMat.opacity = pose.sweepBodyAlpha * 0.94;
+        updateHorizontalArcRibbon(bladeBodyGeom, SWEEP_ARC_RADIUS, 0.78, tailA, headA, frontLoadedBladeTaper);
+
+        // Outermost razor-sharp matte bright-dark-gold blade edge (#d8b464, fades out FIRST in recovery)
+        bladeRimMat.opacity = pose.sweepGoldAlpha * 0.96;
+        updateHorizontalArcRibbon(bladeRimGeom, SWEEP_ARC_RADIUS + 0.015, 0.058, Math.max(tailA, headA - arcSpan * 0.92), headA, rimEdgeTaper);
+
+        // Two ultra-thin concentric tear/speed lines trailing right behind the outer blade edge
+        const s1Start = Math.max(SWEEP_START_ANGLE, tailA - 0.04);
+        const s1End = Math.max(s1Start + 0.03, headA - 0.06);
+        bladeStreak1Mat.opacity = pose.sweepStreakAlpha * 0.46;
+        updateHorizontalArcRibbon(bladeStreak1Geom, SWEEP_ARC_RADIUS - 0.24, 0.022, s1Start, s1End, rimEdgeTaper);
+
+        const s2Start = Math.max(SWEEP_START_ANGLE, tailA - 0.08);
+        const s2End = Math.max(s2Start + 0.03, headA - 0.14);
+        bladeStreak2Mat.opacity = pose.sweepStreakAlpha * 0.42;
+        updateHorizontalArcRibbon(bladeStreak2Geom, SWEEP_ARC_RADIUS - 0.50, 0.018, s2Start, s2End, rimEdgeTaper);
       }
 
       // Restrained blueprint-slate afterimage echo during peak sweep
