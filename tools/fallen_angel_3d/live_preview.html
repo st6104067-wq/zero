@@ -502,11 +502,11 @@
     ];
     const FEATHER_URL = `${ASSET_BASE}fallen_angel_feather.png`;
 
-    // Locked Stage 01 3/4 top-down camera (matching fallen_angel_scene.js)
+    // Locked Stage 01 3/4 top-down camera (slightly lifted/pulled back so full 178° floor sweep stays above HUD)
     const BASE_CAMERA = {
       fov: 28,
-      position: new THREE.Vector3(0, 6.2, 11.6),
-      target: new THREE.Vector3(0, 1.48, 0.0),
+      position: new THREE.Vector3(0, 6.9, 12.8),
+      target: new THREE.Vector3(0, 1.25, 0.0),
     };
 
     const ANIM_DEFS = [
@@ -695,8 +695,8 @@
     // ---------- Floor-Flat 178° Wide Horizontal Ground Telegraph & Sweeping Blade Arc ----------
     // Strictly flat on the horizontal XZ floor plane (y = 0.22~0.27) so 3/4 top-down perspective
     // foreshortening is exact, never upright, and never obscures the Boss silhouette above it.
-    const SWEEP_ARC_RADIUS = 3.66;      // ~2.0–2.1x single-wing width; dominates sanctum front floor
-    const SWEEP_ARC_CENTER_Z = -0.44;   // wraps from right-rear around entire front to left-rear
+    const SWEEP_ARC_RADIUS = 3.10;      // clearly wider than Boss while keeping front-most arc above bottom HUD
+    const SWEEP_ARC_CENTER_Z = -0.42;   // wraps from right-rear around entire front to left-rear
     const SWEEP_START_ANGLE = -0.04;    // right-rear start (~ -2.3 deg behind +X)
     const SWEEP_END_ANGLE = Math.PI + 0.04; // left-rear end (~ 182.3 deg, ~184°/178° wide coverage)
     const SWEEP_RIBBON_SEGS = 72;
@@ -905,7 +905,7 @@
       blending: THREE.NormalBlending,
     });
     const telegraphGeom = createHorizontalRibbonGeometry(SWEEP_RIBBON_SEGS);
-    updateHorizontalArcRibbon(telegraphGeom, SWEEP_ARC_RADIUS, 1.85, SWEEP_START_ANGLE, SWEEP_END_ANGLE, null);
+    updateHorizontalArcRibbon(telegraphGeom, SWEEP_ARC_RADIUS, 1.55, SWEEP_START_ANGLE, SWEEP_END_ANGLE, null);
     const telegraphMesh = new THREE.Mesh(telegraphGeom, telegraphMat);
     telegraphMesh.renderOrder = 1;
     telegraphMesh.frustumCulled = false;
@@ -1713,26 +1713,26 @@
 
         // Inner feathered dark-red mist (rapidly fades to 0% before Boss center, never covers silhouette)
         bladeMistMat.opacity = pose.sweepBodyAlpha * 0.72;
-        updateHorizontalArcRibbon(bladeMistGeom, SWEEP_ARC_RADIUS - 0.42, 1.05, tailA, headA, frontLoadedBladeTaper);
+        updateHorizontalArcRibbon(bladeMistGeom, SWEEP_ARC_RADIUS - 0.36, 0.88, tailA, headA, frontLoadedBladeTaper);
 
         // Mid main blade band (#9e2d3b -> #5c1923, widest at 70%-85% leading edge, tapered both ends)
         bladeBodyMat.opacity = pose.sweepBodyAlpha * 0.94;
-        updateHorizontalArcRibbon(bladeBodyGeom, SWEEP_ARC_RADIUS, 0.78, tailA, headA, frontLoadedBladeTaper);
+        updateHorizontalArcRibbon(bladeBodyGeom, SWEEP_ARC_RADIUS, 0.68, tailA, headA, frontLoadedBladeTaper);
 
         // Outermost razor-sharp matte bright-dark-gold blade edge (#d8b464, fades out FIRST in recovery)
         bladeRimMat.opacity = pose.sweepGoldAlpha * 0.96;
-        updateHorizontalArcRibbon(bladeRimGeom, SWEEP_ARC_RADIUS + 0.015, 0.058, Math.max(tailA, headA - arcSpan * 0.92), headA, rimEdgeTaper);
+        updateHorizontalArcRibbon(bladeRimGeom, SWEEP_ARC_RADIUS + 0.014, 0.052, Math.max(tailA, headA - arcSpan * 0.92), headA, rimEdgeTaper);
 
         // Two ultra-thin concentric tear/speed lines trailing right behind the outer blade edge
         const s1Start = Math.max(SWEEP_START_ANGLE, tailA - 0.04);
         const s1End = Math.max(s1Start + 0.03, headA - 0.06);
         bladeStreak1Mat.opacity = pose.sweepStreakAlpha * 0.46;
-        updateHorizontalArcRibbon(bladeStreak1Geom, SWEEP_ARC_RADIUS - 0.24, 0.022, s1Start, s1End, rimEdgeTaper);
+        updateHorizontalArcRibbon(bladeStreak1Geom, SWEEP_ARC_RADIUS - 0.21, 0.020, s1Start, s1End, rimEdgeTaper);
 
         const s2Start = Math.max(SWEEP_START_ANGLE, tailA - 0.08);
         const s2End = Math.max(s2Start + 0.03, headA - 0.14);
         bladeStreak2Mat.opacity = pose.sweepStreakAlpha * 0.42;
-        updateHorizontalArcRibbon(bladeStreak2Geom, SWEEP_ARC_RADIUS - 0.50, 0.018, s2Start, s2End, rimEdgeTaper);
+        updateHorizontalArcRibbon(bladeStreak2Geom, SWEEP_ARC_RADIUS - 0.43, 0.016, s2Start, s2End, rimEdgeTaper);
       }
 
       // Restrained blueprint-slate afterimage echo during peak sweep
