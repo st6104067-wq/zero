@@ -82,11 +82,29 @@ def main():
             page.screenshot(path=str(SCRIPT_DIR / "live_preview_closeup_20k.png"))
             print("Captured live_preview_closeup_20k.png")
 
-            # 3) Sweep peak slash moment (thickened dark-red trail arc + afterimage + lean)
-            page.evaluate("() => { window.__LIVE_PREVIEW_API__.setView({ zoom: 1.0, orbitYaw: 0.0, orbitPitch: 0.0, matMode: 'blueprint' }); window.__LIVE_PREVIEW_API__.snapToAnimPhase('sweep', 0.56); }")
+            # 3a) Sweep Key Moment 1: 起手蓄力反轉 (wind-up counter-turn ~23 deg)
+            page.evaluate("() => { window.__LIVE_PREVIEW_API__.setView({ zoom: 1.0, orbitYaw: 0.0, orbitPitch: 0.0, mirror: false, matMode: 'blueprint' }); window.__LIVE_PREVIEW_API__.snapToAnimPhase('sweep', 0.30); }")
             page.wait_for_timeout(120)
+            page.screenshot(path=str(SCRIPT_DIR / "live_preview_sweep_windup.png"))
+            print("Captured live_preview_sweep_windup.png")
+
+            # 3b) Sweep Key Moment 2: 半轉身送肩揮斬 (half-turn ~41 deg + protraction + dark-red crescent & #c8a048 rim)
+            page.evaluate("() => { window.__LIVE_PREVIEW_API__.setView({ zoom: 1.0, orbitYaw: 0.0, orbitPitch: 0.0, mirror: false, matMode: 'blueprint' }); window.__LIVE_PREVIEW_API__.snapToAnimPhase('sweep', 0.52); }")
+            page.wait_for_timeout(120)
+            page.screenshot(path=str(SCRIPT_DIR / "live_preview_sweep_strike.png"))
             page.screenshot(path=str(SCRIPT_DIR / "live_preview_sweep.png"))
-            print("Captured live_preview_sweep.png")
+            print("Captured live_preview_sweep_strike.png & live_preview_sweep.png")
+
+            # 3c) Sweep Key Moment 3: 微側收勢 (slight side-turn hold as wingtip glides through arc)
+            page.evaluate("() => { window.__LIVE_PREVIEW_API__.setView({ zoom: 1.0, orbitYaw: 0.0, orbitPitch: 0.0, mirror: false, matMode: 'blueprint' }); window.__LIVE_PREVIEW_API__.snapToAnimPhase('sweep', 0.70); }")
+            page.wait_for_timeout(120)
+            page.screenshot(path=str(SCRIPT_DIR / "live_preview_sweep_recovery.png"))
+            print("Captured live_preview_sweep_recovery.png")
+
+            # 3d) Verify mirrored sweep (左翼揮) runs cleanly
+            page.evaluate("() => { window.__LIVE_PREVIEW_API__.setView({ mirror: true }); window.__LIVE_PREVIEW_API__.snapToAnimPhase('sweep', 0.52); }")
+            page.wait_for_timeout(100)
+            page.evaluate("() => window.__LIVE_PREVIEW_API__.setView({ mirror: false })")
 
             # 4) Feather below-body launch check
             page.evaluate("() => window.__LIVE_PREVIEW_API__.snapToAnimPhase('feather', 0.65)")

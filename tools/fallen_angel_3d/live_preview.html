@@ -422,7 +422,7 @@
           <span class="val" id="zoom-val">1.00x</span>
         </div>
         <div class="btn-row">
-          <button id="btn-mirror">鏡像翻轉</button>
+          <button id="btn-mirror">鏡像 (右翼揮)</button>
           <button id="btn-closeup">20K 近看</button>
           <button id="btn-reset-view">重置視角</button>
         </div>
@@ -512,7 +512,7 @@
     const ANIM_DEFS = [
       { id: 'idle',      key: '1', label: '待機 Idle',     duration: 3.4, loop: true,  desc: '柔和呼吸起伏＋雙翼慢拍＋外翼晚一拍延遲擺動＋光環微飄' },
       { id: 'feather',   key: '2', label: '黑羽 Feather',  duration: 1.85, loop: true, desc: '雙翼後收蓄勢再微張，fallen_angel_feather.png 嚴格在 Boss 本體下方射出' },
-      { id: 'sweep',     key: '3', label: '揮斬 Sweep',    duration: 1.55, loop: true, desc: '非線性快慢節奏：後仰蓄力 → 猛烈下壓前傾＋內翼帶動外翼甩斬＋暗紅弧線拖尾與殘影' },
+      { id: 'sweep',     key: '3', label: '揮斬 Sweep',    duration: 1.65, loop: true, desc: '反轉蓄力 (23°) → 半轉身 (41°) 送肩揮斬＋收尖暗紅月牙與細暗金外緣 → 微側頓住收勢（可鏡像切換左／右翼）' },
       { id: 'ripple',    key: '4', label: '波紋 Ripple',   duration: 2.0, loop: true,  desc: '雙翼張開微震＋暗紅理智波紋於腳底擴散' },
       { id: 'interrupt', key: '5', label: '硬直 Interrupt',duration: 1.15, loop: true, desc: '受擊後折、軀幹後仰硬直回彈與微幅震顫' },
       { id: 'amen',      key: '6', label: '收容 Amen',     duration: 2.6, loop: true,  desc: '雙翼緩慢垂落收攏＋白金收容環擴散' },
@@ -541,20 +541,28 @@
       return pts[pts.length - 1][1];
     };
 
-    // Non-linear sweep timing curve (matching fallen_angel_scene.js)
+    // Non-linear sweep timing curve: deliberate wind-up -> explosive whip strike -> weighty hold & slow return
     function remapSweepProgress(rawP) {
       const x = clamp01(rawP);
-      if (x <= 0.42) {
-        const u = x / 0.42;
+      if (x <= 0.34) {
+        // Deliberate coil wind-up (0 -> 0.30)
+        const u = x / 0.34;
         return 0.30 * (u * u * (3 - 2 * u));
       }
-      if (x <= 0.68) {
-        const u = (x - 0.42) / 0.26;
-        const snap = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-        return 0.30 + 0.42 * (0.28 * u + 0.72 * snap);
+      if (x <= 0.60) {
+        // Fast whip acceleration through the strike (0.30 -> 0.68)
+        const u = (x - 0.34) / 0.26;
+        const fastSlow = clamp01(u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+        return 0.30 + 0.38 * (0.24 * u + 0.76 * fastSlow);
       }
-      const u = (x - 0.68) / 0.32;
-      return 0.72 + 0.28 * (1 - Math.pow(1 - u, 3));
+      if (x <= 0.76) {
+        // Brief side-turn follow-through hold (0.68 -> 0.78)
+        const u = (x - 0.60) / 0.16;
+        return 0.68 + 0.10 * (u * u * (3 - 2 * u));
+      }
+      // Slow ease back to front-facing idle (0.78 -> 1.0)
+      const u = (x - 0.76) / 0.24;
+      return 0.78 + 0.22 * (u * u * (3 - 2 * u));
     }
 
     // ---------- DOM refs ----------
@@ -684,30 +692,30 @@
       depthWrite: false,
     });
 
-    // ---------- Thickened Dark-Red Slash Trail Arc (for sweep) ----------
-    function makeSlashGradientTexture() {
+    // ---------- Tapered Dark-Red Crescent Slash + Ultra-Thin Dark-Gold (#c8a048) Outer Rim ----------
+    function makeCrescentSlashTexture() {
       const c = document.createElement('canvas');
       c.width = 512;
       c.height = 128;
       const ctx = c.getContext('2d');
-      // Horizontal alpha sweep + vertical sharp crimson edge with dark-gold inner spine
+      // Low-saturation dark crimson gradient from inner concave edge (y=0) to outer blade edge (y=128)
       const gradY = ctx.createLinearGradient(0, 0, 0, 128);
-      gradY.addColorStop(0.0, 'rgba(64, 14, 22, 0.0)');
-      gradY.addColorStop(0.24, 'rgba(112, 24, 36, 0.56)');
-      gradY.addColorStop(0.64, 'rgba(164, 38, 54, 0.92)');
-      gradY.addColorStop(0.86, 'rgba(200, 160, 72, 0.78)');
-      gradY.addColorStop(1.0, 'rgba(200, 160, 72, 0.0)');
+      gradY.addColorStop(0.00, 'rgba(42, 10, 16, 0.0)');
+      gradY.addColorStop(0.30, 'rgba(84, 20, 30, 0.24)');
+      gradY.addColorStop(0.68, 'rgba(128, 30, 44, 0.66)');
+      gradY.addColorStop(0.92, 'rgba(146, 36, 52, 0.78)');
+      gradY.addColorStop(1.00, 'rgba(116, 28, 40, 0.12)');
       ctx.fillStyle = gradY;
       ctx.fillRect(0, 0, 512, 128);
 
-      // Fade arc ends smoothly along X
+      // Smoothly taper alpha at both crescent tips (longer trailing tail, sharper leading tip)
       ctx.globalCompositeOperation = 'destination-in';
       const gradX = ctx.createLinearGradient(0, 0, 512, 0);
-      gradX.addColorStop(0.0, 'rgba(255,255,255,0)');
-      gradX.addColorStop(0.18, 'rgba(255,255,255,0.62)');
-      gradX.addColorStop(0.55, 'rgba(255,255,255,1.0)');
-      gradX.addColorStop(0.86, 'rgba(255,255,255,0.88)');
-      gradX.addColorStop(1.0, 'rgba(255,255,255,0)');
+      gradX.addColorStop(0.00, 'rgba(255,255,255,0)');
+      gradX.addColorStop(0.16, 'rgba(255,255,255,0.42)');
+      gradX.addColorStop(0.56, 'rgba(255,255,255,0.96)');
+      gradX.addColorStop(0.86, 'rgba(255,255,255,0.84)');
+      gradX.addColorStop(1.00, 'rgba(255,255,255,0)');
       ctx.fillStyle = gradX;
       ctx.fillRect(0, 0, 512, 128);
 
@@ -716,18 +724,45 @@
       return tex;
     }
 
-    function createThickSlashGeometry(innerR = 1.52, outerR = 2.38, arc = Math.PI * 0.94) {
-      const segs = 56;
+    function makeGoldRimTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 16;
+      const ctx = c.getContext('2d');
+      const gradX = ctx.createLinearGradient(0, 0, 512, 0);
+      gradX.addColorStop(0.00, 'rgba(200, 160, 72, 0)');
+      gradX.addColorStop(0.14, 'rgba(200, 160, 72, 0.48)');
+      gradX.addColorStop(0.58, 'rgba(200, 160, 72, 0.92)');
+      gradX.addColorStop(0.88, 'rgba(200, 160, 72, 0.76)');
+      gradX.addColorStop(1.00, 'rgba(200, 160, 72, 0)');
+      ctx.fillStyle = gradX;
+      ctx.fillRect(0, 0, 512, 16);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function crescentTaper(t) {
+      // Pinches smoothly to 0 at t=0 and t=1, peaking near t~0.60 for directional slash feel
+      const base = Math.sin(t * Math.PI);
+      return Math.pow(Math.max(0, base), 1.32) * (0.68 + 0.44 * t);
+    }
+
+    function createCrescentSlashGeometry(outerR = 2.32, maxThickness = 0.44, arc = Math.PI * 0.86) {
+      const segs = 72;
       const pos = [];
       const uvs = [];
       const idx = [];
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
         const a = -arc * 0.5 + t * arc;
-        const taper = Math.pow(Math.sin(t * Math.PI), 0.95);
-        const rOut = innerR + (outerR - innerR) * taper;
-        pos.push(Math.cos(a) * innerR, Math.sin(a) * innerR, 0);
-        pos.push(Math.cos(a) * rOut, Math.sin(a) * rOut, 0);
+        const taper = crescentTaper(t);
+        const rIn = outerR - maxThickness * taper;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        pos.push(ca * rIn, sa * rIn, 0);
+        pos.push(ca * outerR, sa * outerR, 0);
         uvs.push(t, 0);
         uvs.push(t, 1);
       }
@@ -743,7 +778,39 @@
       return g;
     }
 
-    const slashTex = makeSlashGradientTexture();
+    function createGoldRimGeometry(outerR = 2.32, rimWidth = 0.024, arc = Math.PI * 0.86) {
+      const segs = 72;
+      const pos = [];
+      const uvs = [];
+      const idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const a = -arc * 0.5 + t * arc;
+        const taper = Math.pow(Math.max(0, Math.sin(t * Math.PI)), 0.72);
+        const rIn = outerR - rimWidth * taper;
+        const rOut = outerR + rimWidth * 0.25 * taper;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        pos.push(ca * rIn, sa * rIn, 0);
+        pos.push(ca * rOut, sa * rOut, 0);
+        uvs.push(t, 0);
+        uvs.push(t, 1);
+      }
+      for (let i = 0; i < segs; i++) {
+        const k = i * 2;
+        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    }
+
+    const slashTex = makeCrescentSlashTexture();
+    const goldRimTex = makeGoldRimTexture();
+
     const slashMatOuter = new THREE.MeshBasicMaterial({
       map: slashTex,
       transparent: true,
@@ -752,39 +819,26 @@
       depthWrite: false,
       blending: THREE.NormalBlending,
     });
-    const slashMatCore = new THREE.MeshBasicMaterial({
+    const slashMatRim = new THREE.MeshBasicMaterial({
+      map: goldRimTex,
       color: 0xc8a048,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     });
 
     const slashGroup = new THREE.Group();
-    const slashMeshOuter = new THREE.Mesh(createThickSlashGeometry(1.48, 2.42, Math.PI * 0.96), slashMatOuter);
-    const slashMeshInner = new THREE.Mesh(createThickSlashGeometry(1.86, 2.26, Math.PI * 0.84), slashMatCore);
-    slashMeshInner.position.z = 0.04;
-    slashGroup.add(slashMeshOuter, slashMeshInner);
-    slashGroup.position.set(0.15, 1.55, 1.15);
-    slashGroup.rotation.x = -0.34;
+    const slashMeshCrescent = new THREE.Mesh(createCrescentSlashGeometry(2.04, 0.36, Math.PI * 0.86), slashMatOuter);
+    const slashMeshRim = new THREE.Mesh(createGoldRimGeometry(2.04, 0.020, Math.PI * 0.86), slashMatRim);
+    slashMeshRim.position.z = 0.015;
+    slashGroup.add(slashMeshCrescent, slashMeshRim);
+    slashGroup.position.set(0.0, 1.62, 0.96);
+    slashGroup.rotation.x = -0.74;
     rootStage.add(slashGroup);
 
-    // Subtle secondary slash echo for sweep thickness
-    const slashEchoMat = new THREE.MeshBasicMaterial({
-      map: slashTex,
-      color: 0x9c2838,
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const slashEchoMesh = new THREE.Mesh(createThickSlashGeometry(1.36, 2.28, Math.PI * 0.90), slashEchoMat);
-    slashEchoMesh.position.set(0.24, 1.62, 0.96);
-    slashEchoMesh.rotation.x = -0.34;
-    rootStage.add(slashEchoMesh);
-
-    // ---------- Afterimage ghosts (brief motion trail during peak sweep) ----------
+    // ---------- Afterimage ghosts (restrained blueprint-crimson motion echo during peak sweep) ----------
     const ghostGroup = new THREE.Group();
     rootStage.add(ghostGroup);
     let ghostMeshes = [];
@@ -820,11 +874,13 @@
       torsoY: 0, torsoZ: 0, torsoPitch: 0, torsoYaw: 0, torsoRoll: 0,
       wingLInZ: 0, wingLInY: 0, wingLInX: 0,
       wingLOutZ: 0, wingLOutY: 0, wingLOutX: 0,
+      wingLShiftX: 0, wingLShiftY: 0, wingLShiftZ: 0,
       wingRInZ: 0, wingRInY: 0, wingRInX: 0,
       wingROutZ: 0, wingROutY: 0, wingROutX: 0,
+      wingRShiftX: 0, wingRShiftY: 0, wingRShiftZ: 0,
       robeSwayZ: 0, robeSwayX: 0, robeFlare: 0,
       haloY: 0, haloPitch: 0, haloRoll: 0, haloScale: 1,
-      slashAlpha: 0, slashAngle: 0, slashX: 0, slashY: 1.5,
+      slashAlpha: 0, slashAngle: 0, slashX: 0, slashY: 1.48, slashZ: 0.92,
       ghostAlpha: 0,
       crimsonIntensity: 0.85,
       featherAlpha: 0, featherProgress: 0,
@@ -844,6 +900,8 @@
     /**
      * Partition mesh vertices by normalized bbox coordinates using smoothstep weights
      * so adjacent regions blend continuously with zero tearing or cracked seams.
+     * Wings use pure X-axis gradient weights (no Y height cutoff) so hanging lower feather tips
+     * never drop to zero weight or stretch into spikes.
      */
     function buildSmoothJointWeights(mesh, normBoxMin, normBoxSize) {
       const geom = mesh.geometry;
@@ -871,12 +929,8 @@
       const invY = 1 / Math.max(1e-5, normBoxSize.y);
       const centerX = normBoxMin.x + normBoxSize.x * 0.5;
 
-      // Temporary world-space check relative to modelGroup root
       const tmpV = new THREE.Vector3();
-      const meshMat = new THREE.Matrix4().copy(mesh.matrixWorld);
-      const invRoot = new THREE.Matrix4();
       mesh.updateMatrixWorld(true);
-      invRoot.identity();
 
       for (let i = 0; i < count; i++) {
         tmpV.set(basePos[i * 3], basePos[i * 3 + 1], basePos[i * 3 + 2]);
@@ -885,21 +939,21 @@
         const ny = (tmpV.y - normBoxMin.y) * invY;
         const absX = Math.abs(nx);
 
-        // Soft vertical guard so lower robe stays central and doesn't wobble wingtips
-        const centerMask = 1.0 - smoothstep(0.24, 0.48, absX);
+        // Central body mask so lower robe stays central and doesn't overlap wing feather tips
+        const centerMask = 1.0 - smoothstep(0.22, 0.38, absX);
 
-        // Inner & outer wing masks (continuous smoothstep ramp away from torso)
-        const wlIn = smoothstep(-0.14, -0.34, nx) * smoothstep(0.06, 0.24, ny);
-        const wrIn = smoothstep(0.14, 0.34, nx) * smoothstep(0.06, 0.24, ny);
+        // Pure X-axis gradient weights for entire wing (zero Y-cutoff -> zero feather-tip stretching!)
+        const wlIn = smoothstep(-0.22, -0.38, nx);
+        const wrIn = smoothstep(0.22, 0.38, nx);
 
-        const wlOut = smoothstep(-0.42, -0.68, nx) * wlIn;
-        const wrOut = smoothstep(0.42, 0.68, nx) * wrIn;
+        const wlOut = smoothstep(-0.48, -0.74, nx);
+        const wrOut = smoothstep(0.48, 0.74, nx);
 
-        // Robe hem: bottom skirt portion, concentrated near torso center
+        // Robe hem: bottom skirt portion, concentrated strictly near torso center
         const robe = (1.0 - smoothstep(0.14, 0.38, ny)) * centerMask;
 
         // Top halo: narrow upper crown above the cowl
-        const halo = smoothstep(0.76, 0.90, ny) * (1.0 - smoothstep(0.18, 0.38, absX));
+        const halo = smoothstep(0.76, 0.90, ny) * (1.0 - smoothstep(0.18, 0.32, absX));
 
         wWingLIn[i] = wlIn;
         wWingLOut[i] = wlOut;
@@ -918,10 +972,10 @@
 
       const pivots = {
         torso:     new THREE.Vector3(cx, minY + h * 0.46, cz),
-        wingLIn:   new THREE.Vector3(cx - halfW * 0.16, minY + h * 0.58, cz - normBoxSize.z * 0.12),
-        wingLOut:  new THREE.Vector3(cx - halfW * 0.52, minY + h * 0.62, cz - normBoxSize.z * 0.14),
-        wingRIn:   new THREE.Vector3(cx + halfW * 0.16, minY + h * 0.58, cz - normBoxSize.z * 0.12),
-        wingROut:  new THREE.Vector3(cx + halfW * 0.52, minY + h * 0.62, cz - normBoxSize.z * 0.14),
+        wingLIn:   new THREE.Vector3(cx - halfW * 0.24, minY + h * 0.58, cz - normBoxSize.z * 0.10),
+        wingLOut:  new THREE.Vector3(cx - halfW * 0.56, minY + h * 0.60, cz - normBoxSize.z * 0.12),
+        wingRIn:   new THREE.Vector3(cx + halfW * 0.24, minY + h * 0.58, cz - normBoxSize.z * 0.10),
+        wingROut:  new THREE.Vector3(cx + halfW * 0.56, minY + h * 0.60, cz - normBoxSize.z * 0.12),
         robe:      new THREE.Vector3(cx, minY + h * 0.36, cz),
         halo:      new THREE.Vector3(cx, minY + h * 0.86, cz),
       };
@@ -1046,52 +1100,158 @@
         out.featherAlpha = sampleCurve([[0, 0], [0.10, 0.92], [0.85, 0.96], [1, 0.0]], p);
         out.featherProgress = p;
       } else if (animId === 'sweep') {
-        // Non-linear fast-slow rhythm: heavy lean back wind-up -> violent slam down/forward + wing whip
+        // 3-phase wing attack mechanics:
+        // 1) Wind-up (sp 0 -> 0.30, raw p ~0.26-0.34): counter-turn +23 deg, pull attacking shoulder back & open wing diagonally back-up
+        // 2) Strike  (sp 0.30 -> 0.68, raw p ~0.46-0.58): half-turn -41 deg, protract shoulder forward, whip entire wing across front
+        // 3) Hold & Return (sp 0.68 -> 0.78 -> 1.0, raw p ~0.66-0.76 hold): linger in slight half-turn as wingtip finishes arc, then return
         const sp = remapSweepProgress(p);
-        const windUp = sampleCurve([[0, 0], [0.30, 1.0], [0.46, -0.3], [0.64, -0.82], [0.80, -0.32], [1, 0]], sp);
-        const pitch = sampleCurve([[0, 0], [0.30, -0.34], [0.48, 0.12], [0.62, 0.40], [0.76, 0.24], [1, 0]], sp);
-        const yaw = sampleCurve([[0, 0], [0.30, 0.46], [0.48, -0.14], [0.62, -0.58], [0.78, -0.26], [1, 0]], sp);
-        const roll = sampleCurve([[0, 0], [0.30, -0.16], [0.58, 0.22], [1, 0]], sp);
+        const spLag = clamp01(sp - 0.065);
 
-        // Inner wing leads, outer wing lags and whips violently
-        const spLag = clamp01(sp - 0.08);
-        const whipIn = sampleCurve([[0, 0], [0.30, -0.55], [0.50, 0.25], [0.64, 0.72], [0.82, 0.20], [1, 0]], sp);
-        const whipOut = sampleCurve([[0, 0], [0.28, -0.42], [0.50, 0.34], [0.68, 0.92], [0.86, 0.28], [1, 0]], spLag);
+        // Torso yaw: +0.40 rad (+23 deg) counter-turn -> -0.72 rad (-41.3 deg) half-turn -> -0.58 rad (-33 deg) hold -> 0
+        const yaw = sampleCurve([
+          [0.00,  0.00],
+          [0.30,  0.40],
+          [0.46, -0.24],
+          [0.62, -0.72],
+          [0.76, -0.58],
+          [0.86, -0.28],
+          [1.00,  0.00],
+        ], sp);
+        const pitch = sampleCurve([
+          [0.00,  0.00],
+          [0.30, -0.15],
+          [0.48,  0.08],
+          [0.64,  0.22],
+          [0.76,  0.15],
+          [1.00,  0.00],
+        ], sp);
+        const roll = sampleCurve([
+          [0.00,  0.00],
+          [0.30, -0.09],
+          [0.60,  0.13],
+          [0.76,  0.09],
+          [1.00,  0.00],
+        ], sp);
 
-        out.torsoY = sampleCurve([[0, 0], [0.30, 0.22], [0.58, -0.14], [1, 0]], sp);
-        out.torsoZ = sampleCurve([[0, 0], [0.30, -0.28], [0.60, 0.46], [1, 0]], sp);
+        // Attacking shoulder (+X, wingR) retraction -> forward protraction -> follow-through hold
+        const shProtract = sampleCurve([
+          [0.00,  0.00],
+          [0.30, -0.14],
+          [0.46,  0.08],
+          [0.62,  0.24],
+          [0.76,  0.15],
+          [1.00,  0.00],
+        ], sp);
+        const shLift = sampleCurve([
+          [0.00,  0.00],
+          [0.30,  0.08],
+          [0.58, -0.05],
+          [0.76, -0.04],
+          [1.00,  0.00],
+        ], sp);
+        const shSlideX = sampleCurve([
+          [0.00,  0.00],
+          [0.30,  0.06],
+          [0.62, -0.08],
+          [0.76, -0.05],
+          [1.00,  0.00],
+        ], sp);
+
+        // Inner wing (+X): +Y pulls back (wind-up), -Y whips forward across front (strike)
+        const wingSwingIn = sampleCurve([
+          [0.00,  0.00],
+          [0.30,  0.44],
+          [0.45, -0.12],
+          [0.62, -0.74],
+          [0.76, -0.56],
+          [0.88, -0.24],
+          [1.00,  0.00],
+        ], sp);
+        // Outer wing lags one beat behind inner wing so the wingtip glides through the arc during hold
+        const wingSwingOut = sampleCurve([
+          [0.00,  0.00],
+          [0.28,  0.28],
+          [0.46, -0.06],
+          [0.64, -0.58],
+          [0.78, -0.46],
+          [0.90, -0.18],
+          [1.00,  0.00],
+        ], spLag);
+
+        // Diagonal elevation: +Z lifts attacking (+X) wing up during wind-up, -Z sweeps down-forward
+        const wingElevIn = sampleCurve([
+          [0.00,  0.00],
+          [0.30,  0.26],
+          [0.56, -0.16],
+          [0.76, -0.14],
+          [1.00,  0.00],
+        ], sp);
+        const wingElevOut = sampleCurve([
+          [0.00,  0.00],
+          [0.28,  0.20],
+          [0.62, -0.20],
+          [0.78, -0.16],
+          [1.00,  0.00],
+        ], spLag);
+
+        // Non-attacking wing (-X, wingL): naturally presses back (-Y) and lowers slightly (+Z) for balance
+        const offBack = sampleCurve([
+          [0.00,  0.00],
+          [0.30, -0.22],
+          [0.62, -0.34],
+          [0.76, -0.26],
+          [1.00,  0.00],
+        ], sp);
+
+        out.torsoY = sampleCurve([[0, 0], [0.30, 0.14], [0.60, -0.07], [0.76, -0.05], [1, 0]], sp);
+        out.torsoZ = sampleCurve([[0, 0], [0.30, -0.18], [0.62, 0.30], [0.76, 0.20], [1, 0]], sp);
         out.torsoPitch = pitch;
         out.torsoYaw = yaw;
         out.torsoRoll = roll;
 
-        // Right wing leads the diagonal slash sweep; left wing counter-balances
-        out.wingRInY = whipIn * 0.78;
-        out.wingRInZ = -0.10 + windUp * 0.28;
-        out.wingRInX = whipIn * 0.22;
-        out.wingROutY = whipOut * 0.62;
-        out.wingROutZ = windUp * 0.26 - whipOut * 0.24;
+        // Attacking wing (wingR)
+        out.wingRShiftX = shSlideX;
+        out.wingRShiftY = shLift;
+        out.wingRShiftZ = shProtract;
+        out.wingRInY = wingSwingIn;
+        out.wingRInZ = wingElevIn;
+        out.wingRInX = -wingSwingIn * 0.16;
+        out.wingROutY = wingSwingOut;
+        out.wingROutZ = wingElevOut;
+        out.wingROutX = -wingSwingOut * 0.10;
 
-        out.wingLInY = -0.18 + windUp * 0.28;
-        out.wingLInZ = 0.08 - whipIn * 0.16;
-        out.wingLOutY = -0.12 + windUp * 0.34;
-        out.wingLOutZ = 0.08 - whipOut * 0.28;
+        // Non-attacking wing (wingL) counter-balance
+        out.wingLShiftZ = offBack * 0.22;
+        out.wingLInY = offBack;
+        out.wingLInZ = 0.08 + Math.abs(offBack) * 0.18;
+        out.wingLOutY = offBack * 0.72;
+        out.wingLOutZ = 0.08 + Math.abs(offBack) * 0.22;
 
-        out.robeSwayX = -pitch * 0.35;
-        out.robeSwayZ = -roll * 0.45;
-        out.haloY = out.torsoY * 0.28;
-        out.haloPitch = pitch * 0.4;
+        out.robeSwayX = -pitch * 0.28;
+        out.robeSwayZ = -roll * 0.36;
+        out.haloY = out.torsoY * 0.24;
+        out.haloPitch = pitch * 0.32;
 
-        // Thickened dark-red slash trail arc
-        out.slashAlpha = sampleCurve([[0, 0], [0.32, 0], [0.44, 0.92], [0.56, 1.0], [0.69, 0.62], [0.80, 0], [1, 0]], sp);
-        const slashT = smoothstep(0.36, 0.72, sp);
-        out.slashAngle = lerp(0.55, -2.05, slashT);
-        out.slashX = lerp(0.38, -0.58, slashT);
-        out.slashY = lerp(1.92, 0.86, slashT);
+        // Tapered dark-red crescent slash + thin #c8a048 outer rim (appears cleanly across strike arc)
+        out.slashAlpha = sampleCurve([
+          [0.00, 0.00],
+          [0.35, 0.00],
+          [0.44, 0.88],
+          [0.56, 0.96],
+          [0.68, 0.56],
+          [0.77, 0.00],
+          [1.00, 0.00],
+        ], sp);
+        const slashT = smoothstep(0.36, 0.74, sp);
+        out.slashAngle = lerp(-0.14, -1.96, slashT);
+        out.slashX = lerp(0.22, -0.32, slashT);
+        out.slashY = lerp(1.94, 1.52, slashT);
+        out.slashZ = lerp(0.88, 1.18, slashT);
 
-        // Brief afterimage trail during peak snap
-        out.ghostAlpha = sampleCurve([[0, 0], [0.36, 0], [0.50, 0.42], [0.64, 0.26], [0.76, 0], [1, 0]], sp);
-        out.crimsonIntensity = 0.85 + out.slashAlpha * 1.45;
-        out.shadowScale = 1.0 + Math.abs(pitch) * 0.18;
+        // Restrained afterimage & toned-down body crimson tint (preserves matte blueprint clay)
+        out.ghostAlpha = sampleCurve([[0, 0], [0.38, 0], [0.52, 0.22], [0.66, 0.10], [0.76, 0], [1, 0]], sp);
+        out.crimsonIntensity = 0.85 + out.slashAlpha * 0.16;
+        out.shadowScale = 1.0 + Math.abs(yaw) * 0.12;
       } else if (animId === 'ripple') {
         const lift = sampleCurve([[0, 0], [0.30, 1.0], [0.72, 0.88], [1, 0]], p);
         const tremble = Math.sin(p * Math.PI * 16) * 0.032 * lift;
@@ -1232,9 +1392,9 @@
           const wli = wWingLIn[i];
           if (wli > 0.001) {
             applyMat3Offset(x, y, z, liX, liY, liZ, _mLIn, _tmpP);
-            x += (_tmpP[0] - x) * wli;
-            y += (_tmpP[1] - y) * wli;
-            z += (_tmpP[2] - z) * wli;
+            x += (_tmpP[0] - x + pose.wingLShiftX * 0.52) * wli;
+            y += (_tmpP[1] - y + pose.wingLShiftY * 0.52) * wli;
+            z += (_tmpP[2] - z + pose.wingLShiftZ * 0.52) * wli;
             const tnx = mLIn[0] * nx + mLIn[3] * ny + mLIn[6] * nz;
             const tny = mLIn[1] * nx + mLIn[4] * ny + mLIn[7] * nz;
             const tnz = mLIn[2] * nx + mLIn[5] * ny + mLIn[8] * nz;
@@ -1243,7 +1403,7 @@
             nz += (tnz - nz) * wli;
           }
 
-          // Right wing (hierarchical)
+          // Right wing (hierarchical: outer whip around outer pivot, then inner flap + shoulder protraction)
           const wro = wWingROut[i];
           if (wro > 0.001) {
             applyMat3Offset(x, y, z, roX, roY, roZ, _mROut, _tmpP);
@@ -1260,9 +1420,9 @@
           const wri = wWingRIn[i];
           if (wri > 0.001) {
             applyMat3Offset(x, y, z, riX, riY, riZ, _mRIn, _tmpP);
-            x += (_tmpP[0] - x) * wri;
-            y += (_tmpP[1] - y) * wri;
-            z += (_tmpP[2] - z) * wri;
+            x += (_tmpP[0] - x + pose.wingRShiftX * 0.52) * wri;
+            y += (_tmpP[1] - y + pose.wingRShiftY * 0.52) * wri;
+            z += (_tmpP[2] - z + pose.wingRShiftZ * 0.52) * wri;
             const tnx = mRIn[0] * nx + mRIn[3] * ny + mRIn[6] * nz;
             const tny = mRIn[1] * nx + mRIn[4] * ny + mRIn[7] * nz;
             const tnz = mRIn[2] * nx + mRIn[5] * ny + mRIn[8] * nz;
@@ -1323,23 +1483,17 @@
         normAttr.needsUpdate = true;
       }
 
-      // Slash trail arc (thick dark-red crescent with gold spine)
-      slashMatOuter.opacity = pose.slashAlpha;
-      slashMatCore.opacity = pose.slashAlpha * 0.36;
-      slashEchoMat.opacity = pose.slashAlpha * 0.42;
+      // Tapered dark-red crescent slash + ultra-thin dark-gold (#c8a048) outer rim line
+      slashMatOuter.opacity = pose.slashAlpha * 0.88;
+      slashMatRim.opacity = pose.slashAlpha * 0.86;
       slashGroup.visible = pose.slashAlpha > 0.005;
-      slashEchoMesh.visible = pose.slashAlpha > 0.005;
       if (slashGroup.visible) {
-        slashGroup.rotation.z = pose.slashAngle * mirrorSign;
-        slashGroup.position.set(pose.slashX * mirrorSign, pose.slashY, 1.24);
+        slashGroup.rotation.set(-0.74, -0.16 * mirrorSign, pose.slashAngle * mirrorSign);
+        slashGroup.position.set(pose.slashX * mirrorSign, pose.slashY, pose.slashZ);
         slashGroup.scale.set(mirrorSign, 1, 1);
-
-        slashEchoMesh.rotation.z = (pose.slashAngle + 0.28) * mirrorSign;
-        slashEchoMesh.position.set((pose.slashX + 0.16) * mirrorSign, pose.slashY + 0.12, 1.04);
-        slashEchoMesh.scale.set(mirrorSign * 0.94, 0.94, 1);
       }
 
-      // Afterimage ghost trail during peak sweep
+      // Restrained blueprint-slate afterimage echo during peak sweep
       ghostGroup.visible = pose.ghostAlpha > 0.01 && ghostMeshes.length > 0;
       if (ghostGroup.visible) {
         for (let i = 0; i < ghostMeshes.length; i++) {
@@ -1348,17 +1502,17 @@
           const bp = g.userData.basePos || { x: 0, y: 0, z: 0 };
           const bs = g.userData.baseScale || 1;
           g.position.set(
-            bp.x * mirrorSign + pose.shakeX + lag * 0.22 * mirrorSign,
-            bp.y + pose.torsoY + lag * 0.08,
-            bp.z + pose.torsoZ - lag * 0.18
+            bp.x * mirrorSign + pose.shakeX + lag * 0.16 * mirrorSign,
+            bp.y + pose.torsoY + lag * 0.05,
+            bp.z + pose.torsoZ - lag * 0.14
           );
           g.rotation.set(
-            pose.torsoPitch - lag * 0.08,
-            (pose.torsoYaw + lag * 0.15) * mirrorSign,
-            (pose.torsoRoll - lag * 0.05) * mirrorSign
+            pose.torsoPitch - lag * 0.05,
+            (pose.torsoYaw + lag * 0.14) * mirrorSign,
+            (pose.torsoRoll - lag * 0.04) * mirrorSign
           );
           g.scale.set(bs * pose.globalScale * mirrorSign, bs * pose.globalScale, bs * pose.globalScale);
-          g.material.opacity = pose.ghostAlpha * (0.48 - i * 0.18);
+          g.material.opacity = pose.ghostAlpha * (0.28 - i * 0.10);
         }
       }
 
@@ -1472,12 +1626,12 @@
           obj.parent.add(wireMesh);
           wireOverlays.push(wireMesh);
 
-          // Two lightweight afterimage ghosts sharing geometry for sweep trail
+          // Two lightweight afterimage ghosts sharing geometry for restrained sweep echo
           for (let k = 0; k < 2; k++) {
             const gm = new THREE.Mesh(
               g,
               new THREE.MeshBasicMaterial({
-                color: k === 0 ? 0x9c2c3c : 0x5c1a24,
+                color: k === 0 ? 0x5a232e : 0x361920,
                 transparent: true,
                 opacity: 0,
                 depthWrite: false,
@@ -1779,6 +1933,7 @@
     btnMirror.addEventListener('click', () => {
       state.mirror = !state.mirror;
       btnMirror.classList.toggle('gold-active', state.mirror);
+      btnMirror.textContent = state.mirror ? '鏡像 (左翼揮)' : '鏡像 (右翼揮)';
     });
     btnCloseup.addEventListener('click', () => {
       state.zoom = 2.15;
@@ -1922,6 +2077,7 @@
         if (typeof mirror === 'boolean') {
           state.mirror = mirror;
           btnMirror.classList.toggle('gold-active', mirror);
+          btnMirror.textContent = mirror ? '鏡像 (左翼揮)' : '鏡像 (右翼揮)';
         }
         if (typeof showFloor === 'boolean') {
           state.showFloor = showFloor;
