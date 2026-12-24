@@ -376,7 +376,7 @@
 
       <div class="hud-top-left">
         <div class="hud-title">FILE // #004 聖骸教堂 — 墮天使 60FPS 即時 3D 驗證台</div>
-        <div class="hud-sub" id="hud-model-line">MODEL: fallen_angel_white_20k.glb · QEM EDGE COLLAPSE · BLUEPRINT CLAY PBR</div>
+        <div class="hud-sub" id="hud-model-line">MODEL: fallen_angel_v21_pbr.glb · 40,000 TRIS · TEXTURED PBR</div>
       </div>
 
       <div class="hud-top-right">
@@ -442,8 +442,8 @@
           <small>NO SHINE</small>
         </div>
         <div class="btn-row">
-          <button id="mat-blueprint" class="gold-active">暗金白模</button>
-          <button id="mat-original">原始材質</button>
+          <button id="mat-blueprint">暗金白模</button>
+          <button id="mat-original" class="gold-active">原始材質</button>
           <button id="mat-wire">線框疊加</button>
         </div>
         <div class="metrics">
@@ -456,9 +456,10 @@
       <div class="panel-box">
         <div class="panel-head">
           <span>MODEL // GLB 切換</span>
-          <small>V21 READY</small>
+          <small>V21 PBR</small>
         </div>
         <select id="model-select">
+          <option value="../../assets/fallen_angel_3d/fallen_angel_v21_pbr.glb" selected>fallen_angel_v21_pbr.glb (40K PBR 貼圖)</option>
           <option value="../../assets/fallen_angel_3d/fallen_angel_white_20k.glb">fallen_angel_white_20k.glb (測試白模)</option>
         </select>
         <label class="file-btn">
@@ -495,7 +496,7 @@
     import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
 
     const ASSET_BASE = '../../assets/fallen_angel_3d/';
-    const DEFAULT_MODEL_URL = `${ASSET_BASE}fallen_angel_white_20k.glb`;
+    const DEFAULT_MODEL_URL = `${ASSET_BASE}fallen_angel_v21_pbr.glb`;
     const OPTIONAL_MODELS = [
       'fallen_angel_v21_textured_20k.glb',
       'fallen_angel_v21_textured.glb',
@@ -1022,8 +1023,8 @@
       orbitPitch: 0.0,
       showFloor: true,
       showCircle: true,
-      matMode: 'blueprint', // 'blueprint' | 'original' | 'wire'
-      modelName: 'fallen_angel_white_20k.glb',
+      matMode: 'original', // 'blueprint' | 'original' | 'wire'
+      modelName: 'fallen_angel_v21_pbr.glb',
       verts: 0,
       tris: 0,
       hasTextures: false,
@@ -1847,6 +1848,16 @@
           if (mats.some((m) => m && (m.map || m.normalMap || m.roughnessMap || m.metalnessMap))) {
             hasTex = true;
           }
+          for (const m of mats) {
+            if (!m) continue;
+            m.side = THREE.DoubleSide;
+            if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+            if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+            if (m.roughnessMap) m.roughnessMap.colorSpace = THREE.NoColorSpace;
+            if (m.metalnessMap) m.metalnessMap.colorSpace = THREE.NoColorSpace;
+            if (m.normalMap) m.normalMap.colorSpace = THREE.NoColorSpace;
+            m.needsUpdate = true;
+          }
 
           // Compute mesh local bbox for smoothstep weights
           g.computeBoundingBox();
@@ -1905,7 +1916,7 @@
         applyMaterialMode(hasTex ? 'original' : (state.matMode === 'wire' ? 'wire' : 'blueprint'));
 
         trisChip.innerHTML = `TRIS <b>${state.tris.toLocaleString()}</b>`;
-        hudModelLine.textContent = `MODEL: ${displayName} · QEM ${state.tris.toLocaleString()} TRIS · ${hasTex ? 'TEXTURED PBR' : 'BLUEPRINT CLAY PBR'}`;
+        hudModelLine.textContent = `MODEL: ${displayName} · ${state.tris.toLocaleString()} TRIS · ${hasTex ? 'TEXTURED PBR' : 'QEM · BLUEPRINT CLAY PBR'}`;
         modelMetricsEl.innerHTML =
           `檔案：<span class="accent">${displayName}</span><br/>` +
           `頂點：<b>${state.verts.toLocaleString()}</b> · 三角面：<b>${state.tris.toLocaleString()}</b><br/>` +
@@ -2295,19 +2306,37 @@
 
     // Expose verification API for Playwright automated tests
     window.__LIVE_PREVIEW_API__ = {
-      getState: () => ({
-        anim: state.anim,
-        animTime: state.animTime,
-        modelName: state.modelName,
-        verts: state.verts,
-        tris: state.tris,
-        hasTextures: state.hasTextures,
-        matMode: state.matMode,
-        mirror: state.mirror,
-        zoom: state.zoom,
-        fps: Math.round(smoothedFps),
-        modelDims: state.modelDims,
-      }),
+      getState: () => {
+        const firstMat = activeRig?.entries?.[0]?.mesh?.material;
+        const m = Array.isArray(firstMat) ? firstMat[0] : firstMat;
+        return {
+          anim: state.anim,
+          animTime: state.animTime,
+          modelName: state.modelName,
+          verts: state.verts,
+          tris: state.tris,
+          hasTextures: state.hasTextures,
+          matMode: state.matMode,
+          mirror: state.mirror,
+          zoom: state.zoom,
+          fps: Math.round(smoothedFps),
+          modelDims: state.modelDims,
+          sweepArcRadius: SWEEP_ARC_RADIUS,
+          cameraPos: BASE_CAMERA.position.toArray(),
+          cameraTarget: BASE_CAMERA.target.toArray(),
+          pbrInfo: m ? {
+            name: m.name || '',
+            side: m.side,
+            doubleSided: m.side === THREE.DoubleSide,
+            hasMap: Boolean(m.map),
+            mapColorSpace: m.map ? m.map.colorSpace : null,
+            hasRoughnessMap: Boolean(m.roughnessMap),
+            roughnessMapColorSpace: m.roughnessMap ? m.roughnessMap.colorSpace : null,
+            hasMetalnessMap: Boolean(m.metalnessMap),
+            metalnessMapColorSpace: m.metalnessMap ? m.metalnessMap.colorSpace : null,
+          } : null,
+        };
+      },
       setView({ zoom, orbitYaw, orbitPitch, mirror, matMode, showFloor, showCircle }) {
         if (typeof zoom === 'number') {
           state.zoom = zoom;
@@ -2350,7 +2379,7 @@
     // Bootstrap
     resize();
     detectOptionalModels();
-    loadModel(DEFAULT_MODEL_URL, 'fallen_angel_white_20k.glb').then(() => {
+    loadModel(DEFAULT_MODEL_URL, 'fallen_angel_v21_pbr.glb').then(() => {
       window.__LIVE_PREVIEW_READY__ = true;
     });
     requestAnimationFrame(tick);
