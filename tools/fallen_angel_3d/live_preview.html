@@ -1,0 +1,1961 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>STAGE 01 // 墮天使 60FPS 即時 3D 測試頁 (QEM 20K)</title>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --panel: #0b1018;
+      --panel-deep: #06090e;
+      --border: rgba(148, 163, 184, 0.22);
+      --gold: #c8a048;
+      --gold-dim: rgba(200, 160, 72, 0.36);
+      --crimson: #b84255;
+      --crimson-deep: #6d1d29;
+      --platinum: #d8e2ee;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Consolas", sans-serif;
+    }
+
+    #app {
+      display: grid;
+      grid-template-columns: 1fr 296px;
+      width: 100vw;
+      height: 100vh;
+      background: #050608;
+    }
+
+    /* 主即時 3D 視口（祭壇密室暗紅地磚 + 紅地毯 + 透明 WebGL 疊加） */
+    #viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0c1015;
+      border-right: 1px solid var(--border);
+      cursor: grab;
+    }
+    #viewport.dragging { cursor: grabbing; }
+
+    #floor-canvas,
+    #gl-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #floor-canvas { z-index: 1; }
+    #gl-canvas {
+      z-index: 2;
+      background: transparent;
+      pointer-events: none;
+    }
+
+    /* 四角暗金取景框（呼應 styles.css 終端外殼） */
+    .corner {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-color: rgba(200, 160, 72, 0.58);
+      border-style: solid;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .corner.tl { top: 14px; left: 14px; border-width: 2px 0 0 2px; }
+    .corner.tr { top: 14px; right: 14px; border-width: 2px 2px 0 0; }
+    .corner.bl { bottom: 14px; left: 14px; border-width: 0 0 2px 2px; }
+    .corner.br { bottom: 14px; right: 14px; border-width: 0 2px 2px 0; }
+
+    /* 極淡掃描線與暗角 */
+    .vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.08) 0px,
+          rgba(0, 0, 0, 0.08) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(ellipse at center, transparent 52%, rgba(4, 6, 10, 0.72) 100%);
+    }
+
+    /* 左上角浮動資訊（低干擾監控感） */
+    .hud-top-left {
+      position: absolute;
+      top: 22px;
+      left: 24px;
+      z-index: 6;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .hud-title {
+      font-family: "Consolas", "Microsoft JhengHei", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: var(--text);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+    .hud-sub {
+      font-family: "Consolas", monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.7px;
+      color: var(--gold);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    /* 右上角即時 FPS 讀數 */
+    .hud-top-right {
+      position: absolute;
+      top: 20px;
+      right: 24px;
+      z-index: 6;
+      pointer-events: none;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .stat-chip {
+      font-family: "Consolas", monospace;
+      font-size: 11px;
+      padding: 4px 8px;
+      background: rgba(7, 10, 15, 0.78);
+      border: 1px solid var(--gold-dim);
+      color: var(--text);
+      letter-spacing: 0.5px;
+    }
+    .stat-chip b { color: var(--gold); font-weight: 700; }
+    .stat-chip.warn b { color: var(--crimson); }
+
+    /* 左下角目前動作與提示 */
+    .hud-bottom-left {
+      position: absolute;
+      bottom: 20px;
+      left: 24px;
+      z-index: 6;
+      pointer-events: none;
+      font-family: "Consolas", "Microsoft JhengHei", monospace;
+      font-size: 10.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      background: rgba(7, 10, 15, 0.62);
+      border-left: 2px solid var(--gold);
+      padding: 5px 10px;
+    }
+    .hud-bottom-left span.state-name {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    /* 載入狀態遮罩 */
+    #loading-badge {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 10;
+      padding: 10px 18px;
+      background: rgba(7, 10, 15, 0.9);
+      border: 1px solid var(--gold);
+      font-family: "Consolas", "Microsoft JhengHei", monospace;
+      font-size: 12px;
+      color: var(--gold);
+      letter-spacing: 0.8px;
+    }
+    #loading-badge.hidden { display: none; }
+
+    /* 右側固定寬度戰術控台 */
+    #sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 13px;
+      background: linear-gradient(180deg, #0b1018 0%, #070a0f 100%);
+      box-shadow: inset 0 0 64px rgba(0, 0, 0, 0.45);
+      overflow-y: auto;
+    }
+
+    .panel-box {
+      background: rgba(6, 9, 14, 0.72);
+      border: 1px solid var(--border);
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: "Consolas", "Microsoft JhengHei", monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      padding-bottom: 4px;
+    }
+    .panel-head small {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 9.5px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 5px;
+    }
+    .btn-row > button { flex: 1; }
+
+    button, .file-btn {
+      font-family: "Consolas", "Microsoft JhengHei", sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 8px;
+      background: #0f1622;
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.14s, background 0.14s, color 0.14s;
+    }
+    button:hover, .file-btn:hover {
+      border-color: var(--gold);
+      color: #f8fafc;
+    }
+    button.active {
+      background: rgba(184, 66, 85, 0.24);
+      border-color: var(--crimson);
+      color: #f8fafc;
+    }
+    button.gold-active {
+      background: rgba(200, 160, 72, 0.18);
+      border-color: var(--gold);
+      color: #f8fafc;
+    }
+    button .key {
+      font-family: "Consolas", monospace;
+      font-size: 9.5px;
+      color: var(--gold);
+      margin-right: 4px;
+    }
+
+    select {
+      width: 100%;
+      padding: 5px 7px;
+      background: #0d131d;
+      color: var(--text);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      font-family: "Consolas", "Microsoft JhengHei", monospace;
+      font-size: 10.5px;
+      outline: none;
+    }
+    select:focus { border-color: var(--gold); }
+
+    .ctrl-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .ctrl-row > span.lbl {
+      min-width: 44px;
+      font-size: 10.5px;
+      color: #cbd5e1;
+    }
+    .ctrl-row > span.val {
+      min-width: 40px;
+      text-align: right;
+      font-family: "Consolas", monospace;
+      font-size: 10.5px;
+      color: var(--gold);
+    }
+    .ctrl-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--gold);
+      height: 4px;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .toggle-row input {
+      accent-color: var(--gold);
+      width: 14px;
+      height: 14px;
+    }
+
+    .metrics {
+      font-family: "Consolas", monospace;
+      font-size: 10px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .metrics b { color: #cbd5e1; }
+    .metrics .accent { color: var(--gold); }
+
+    .rig-legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px 6px;
+      font-family: "Consolas", monospace;
+      font-size: 9.5px;
+      color: var(--muted);
+    }
+    .rig-legend span::before {
+      content: "▪ ";
+      color: var(--gold);
+    }
+
+    @media (max-width: 860px) {
+      #app {
+        grid-template-columns: 1fr;
+        grid-template-rows: 58vh 42vh;
+      }
+      #viewport {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <section id="viewport">
+      <canvas id="floor-canvas"></canvas>
+      <canvas id="gl-canvas"></canvas>
+      <div class="vignette"></div>
+      <div class="corner tl"></div>
+      <div class="corner tr"></div>
+      <div class="corner bl"></div>
+      <div class="corner br"></div>
+
+      <div class="hud-top-left">
+        <div class="hud-title">FILE // #004 聖骸教堂 — 墮天使 60FPS 即時 3D 驗證台</div>
+        <div class="hud-sub" id="hud-model-line">MODEL: fallen_angel_white_20k.glb · QEM EDGE COLLAPSE · BLUEPRINT CLAY PBR</div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="stat-chip" id="fps-chip">FPS <b>--</b></div>
+        <div class="stat-chip" id="tris-chip">TRIS <b>--</b></div>
+      </div>
+
+      <div class="hud-bottom-left" id="hud-status">
+        狀態：<span class="state-name" id="hud-state-name">idle</span> ·
+        滾輪縮放 / 拖曳旋轉預覽視角 / 按鍵 1–6 切換動作<br/>
+        <span id="hud-state-desc">柔和呼吸起伏＋雙翼慢拍＋外翼延遲擺動＋光環微飄</span>
+      </div>
+
+      <div id="loading-badge">載入 20K QEM 白模中...</div>
+    </section>
+
+    <aside id="sidebar">
+      <div class="panel-box">
+        <div class="panel-head">
+          <span>ANIMATION // 6 組即時狀態</span>
+          <small>SMOOTH CROSS-FADE</small>
+        </div>
+        <div class="btn-grid" id="anim-buttons"></div>
+        <div class="btn-row">
+          <button id="btn-play" class="gold-active">PAUSE</button>
+          <button id="btn-replay">REPLAY</button>
+        </div>
+        <div class="ctrl-row">
+          <span class="lbl">速度</span>
+          <input type="range" id="speed-slider" min="0.25" max="1.6" step="0.05" value="1.0" />
+          <span class="val" id="speed-val">1.00x</span>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-head">
+          <span>VIEWPORT // 視角與變換</span>
+          <small>CAMERA</small>
+        </div>
+        <div class="ctrl-row">
+          <span class="lbl">縮放</span>
+          <input type="range" id="zoom-slider" min="0.6" max="3.4" step="0.05" value="1.0" />
+          <span class="val" id="zoom-val">1.00x</span>
+        </div>
+        <div class="btn-row">
+          <button id="btn-mirror">鏡像翻轉</button>
+          <button id="btn-closeup">20K 近看</button>
+          <button id="btn-reset-view">重置視角</button>
+        </div>
+        <label class="toggle-row">
+          <span>祭壇密室暗紅地磚＋紅地毯</span>
+          <input type="checkbox" id="chk-floor" checked />
+        </label>
+        <label class="toggle-row">
+          <span>雙層法陣與接觸陰影</span>
+          <input type="checkbox" id="chk-circle" checked />
+        </label>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-head">
+          <span>MATERIAL // 藍圖鎖定材質</span>
+          <small>NO SHINE</small>
+        </div>
+        <div class="btn-row">
+          <button id="mat-blueprint" class="gold-active">暗金白模</button>
+          <button id="mat-original">原始材質</button>
+          <button id="mat-wire">線框疊加</button>
+        </div>
+        <div class="metrics">
+          基色：<b>#2c3542</b> (霧面深石青) · 粗糙度：<b>0.90</b><br/>
+          邊緣光：<b>#c8a048</b> (極細暗金 Fresnel Rim)<br/>
+          照明：沿用既有 <b>Stage 01 3/4 頂視</b> 燈光參數
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-head">
+          <span>MODEL // GLB 切換</span>
+          <small>V21 READY</small>
+        </div>
+        <select id="model-select">
+          <option value="../../assets/fallen_angel_3d/fallen_angel_white_20k.glb">fallen_angel_white_20k.glb (測試白模)</option>
+        </select>
+        <label class="file-btn">
+          載入本地 .GLB (例如 v21_textured_20k)
+          <input type="file" id="file-input" accept=".glb,.gltf" hidden />
+        </label>
+        <div class="metrics" id="model-metrics">
+          等待模型載入...
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-head">
+          <span>RIG // 程式化平滑關節</span>
+          <small>SMOOTHSTEP</small>
+        </div>
+        <div class="rig-legend">
+          <span>torso (軀幹)</span>
+          <span>halo (頂部光環)</span>
+          <span>wingL_in (左內翼)</span>
+          <span>wingR_in (右內翼)</span>
+          <span>wingL_out (左外翼)</span>
+          <span>wingR_out (右外翼)</span>
+          <span>robe_hem (袍襬)</span>
+          <span>無撕裂權重混合</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
+
+    const ASSET_BASE = '../../assets/fallen_angel_3d/';
+    const DEFAULT_MODEL_URL = `${ASSET_BASE}fallen_angel_white_20k.glb`;
+    const OPTIONAL_MODELS = [
+      'fallen_angel_v21_textured_20k.glb',
+      'fallen_angel_v21_textured.glb',
+    ];
+    const FEATHER_URL = `${ASSET_BASE}fallen_angel_feather.png`;
+
+    // Locked Stage 01 3/4 top-down camera (matching fallen_angel_scene.js)
+    const BASE_CAMERA = {
+      fov: 28,
+      position: new THREE.Vector3(0, 6.2, 11.6),
+      target: new THREE.Vector3(0, 1.48, 0.0),
+    };
+
+    const ANIM_DEFS = [
+      { id: 'idle',      key: '1', label: '待機 Idle',     duration: 3.4, loop: true,  desc: '柔和呼吸起伏＋雙翼慢拍＋外翼晚一拍延遲擺動＋光環微飄' },
+      { id: 'feather',   key: '2', label: '黑羽 Feather',  duration: 1.85, loop: true, desc: '雙翼後收蓄勢再微張，fallen_angel_feather.png 嚴格在 Boss 本體下方射出' },
+      { id: 'sweep',     key: '3', label: '揮斬 Sweep',    duration: 1.55, loop: true, desc: '非線性快慢節奏：後仰蓄力 → 猛烈下壓前傾＋內翼帶動外翼甩斬＋暗紅弧線拖尾與殘影' },
+      { id: 'ripple',    key: '4', label: '波紋 Ripple',   duration: 2.0, loop: true,  desc: '雙翼張開微震＋暗紅理智波紋於腳底擴散' },
+      { id: 'interrupt', key: '5', label: '硬直 Interrupt',duration: 1.15, loop: true, desc: '受擊後折、軀幹後仰硬直回彈與微幅震顫' },
+      { id: 'amen',      key: '6', label: '收容 Amen',     duration: 2.6, loop: true,  desc: '雙翼緩慢垂落收攏＋白金收容環擴散' },
+    ];
+    const ANIM_MAP = Object.fromEntries(ANIM_DEFS.map((d) => [d.id, d]));
+
+    // ---------- Math helpers ----------
+    const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp01((x - e0) / (e1 - e0));
+      return t * t * (3 - 2 * t);
+    };
+    const sampleCurve = (pts, p) => {
+      const x = clamp01(p);
+      if (x <= pts[0][0]) return pts[0][1];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i];
+        const [x1, y1] = pts[i + 1];
+        if (x <= x1) {
+          const u = (x - x0) / Math.max(1e-6, x1 - x0);
+          const s = u * u * (3 - 2 * u);
+          return lerp(y0, y1, s);
+        }
+      }
+      return pts[pts.length - 1][1];
+    };
+
+    // Non-linear sweep timing curve (matching fallen_angel_scene.js)
+    function remapSweepProgress(rawP) {
+      const x = clamp01(rawP);
+      if (x <= 0.42) {
+        const u = x / 0.42;
+        return 0.30 * (u * u * (3 - 2 * u));
+      }
+      if (x <= 0.68) {
+        const u = (x - 0.42) / 0.26;
+        const snap = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        return 0.30 + 0.42 * (0.28 * u + 0.72 * snap);
+      }
+      const u = (x - 0.68) / 0.32;
+      return 0.72 + 0.28 * (1 - Math.pow(1 - u, 3));
+    }
+
+    // ---------- DOM refs ----------
+    const viewport = document.getElementById('viewport');
+    const floorCanvas = document.getElementById('floor-canvas');
+    const floorCtx = floorCanvas.getContext('2d');
+    const glCanvas = document.getElementById('gl-canvas');
+    const loadingBadge = document.getElementById('loading-badge');
+    const fpsChip = document.getElementById('fps-chip');
+    const trisChip = document.getElementById('tris-chip');
+    const hudModelLine = document.getElementById('hud-model-line');
+    const hudStateName = document.getElementById('hud-state-name');
+    const hudStateDesc = document.getElementById('hud-state-desc');
+    const modelMetricsEl = document.getElementById('model-metrics');
+    const animButtonsEl = document.getElementById('anim-buttons');
+    const btnPlay = document.getElementById('btn-play');
+    const btnReplay = document.getElementById('btn-replay');
+    const speedSlider = document.getElementById('speed-slider');
+    const speedVal = document.getElementById('speed-val');
+    const zoomSlider = document.getElementById('zoom-slider');
+    const zoomVal = document.getElementById('zoom-val');
+    const btnMirror = document.getElementById('btn-mirror');
+    const btnCloseup = document.getElementById('btn-closeup');
+    const btnResetView = document.getElementById('btn-reset-view');
+    const chkFloor = document.getElementById('chk-floor');
+    const chkCircle = document.getElementById('chk-circle');
+    const matBlueprintBtn = document.getElementById('mat-blueprint');
+    const matOriginalBtn = document.getElementById('mat-original');
+    const matWireBtn = document.getElementById('mat-wire');
+    const modelSelect = document.getElementById('model-select');
+    const fileInput = document.getElementById('file-input');
+
+    // ---------- Three.js setup (transparent WebGL + exact Stage 01 lighting) ----------
+    const renderer = new THREE.WebGLRenderer({
+      canvas: glCanvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true,
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.24;
+
+    const scene = new THREE.Scene();
+    scene.background = null;
+
+    const camera = new THREE.PerspectiveCamera(BASE_CAMERA.fov, 1, 0.1, 100);
+    camera.position.copy(BASE_CAMERA.position);
+    camera.lookAt(BASE_CAMERA.target);
+
+    // Subtle offline IBL environment (RoomEnvironment)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    if ('environmentIntensity' in scene) {
+      scene.environmentIntensity = 0.42;
+    }
+    pmrem.dispose();
+
+    // Existing Stage 01 Sanctum lighting (kept untouched)
+    const hemiLight = new THREE.HemisphereLight(0x9eb2cc, 0x2c2228, 1.55);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xe8dfd4, 2.35);
+    keyLight.position.set(-2.8, 7.2, 5.8);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xa8c4e0, 2.55);
+    rimLight.position.set(3.8, 5.6, -3.2);
+    scene.add(rimLight);
+
+    const softFill = new THREE.DirectionalLight(0x90a4be, 1.35);
+    softFill.position.set(0.0, 2.4, 7.0);
+    scene.add(softFill);
+
+    const crimsonFill = new THREE.PointLight(0x9c2f36, 0.85, 8.5);
+    crimsonFill.position.set(0.0, 1.4, 1.6);
+    scene.add(crimsonFill);
+
+    const rootStage = new THREE.Group();
+    scene.add(rootStage);
+
+    // ---------- Locked low-saturation dark-gold blueprint clay material ----------
+    function createBlueprintMaterial() {
+      const mat = new THREE.MeshStandardMaterial({
+        name: 'blueprint_clay_locked_pbr',
+        color: new THREE.Color('#2c3542'),
+        roughness: 0.90,
+        metalness: 0.08,
+        envMapIntensity: 0.36,
+        side: THREE.DoubleSide,
+      });
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRimColor = { value: new THREE.Color('#c8a048') };
+        shader.uniforms.uRimStrength = { value: 0.68 };
+        shader.uniforms.uRimPower = { value: 2.65 };
+        shader.fragmentShader =
+          `uniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform float uRimPower;\n` +
+          shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `
+          vec3 rimN = normalize(vNormal);
+          vec3 rimV = normalize(vViewPosition);
+          float ndv = clamp(dot(rimN, rimV), 0.0, 1.0);
+          float rimFresnel = pow(1.0 - ndv, uRimPower);
+          float rimFine = smoothstep(0.20, 0.88, rimFresnel);
+          float rimTopBias = smoothstep(-0.45, 0.85, rimN.y) * 0.55 + 0.45;
+          gl_FragColor.rgb += uRimColor * rimFine * rimTopBias * uRimStrength;
+          #include <dithering_fragment>
+          `
+        );
+      };
+      mat.customProgramCacheKey = () => 'blueprint_clay_locked_pbr_v2';
+      return mat;
+    }
+
+    const blueprintMat = createBlueprintMaterial();
+    const wireOverlayMat = new THREE.MeshBasicMaterial({
+      color: 0xc8a048,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.22,
+      depthTest: true,
+      depthWrite: false,
+    });
+
+    // ---------- Thickened Dark-Red Slash Trail Arc (for sweep) ----------
+    function makeSlashGradientTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      // Horizontal alpha sweep + vertical sharp crimson edge with dark-gold inner spine
+      const gradY = ctx.createLinearGradient(0, 0, 0, 128);
+      gradY.addColorStop(0.0, 'rgba(64, 14, 22, 0.0)');
+      gradY.addColorStop(0.24, 'rgba(112, 24, 36, 0.56)');
+      gradY.addColorStop(0.64, 'rgba(164, 38, 54, 0.92)');
+      gradY.addColorStop(0.86, 'rgba(200, 160, 72, 0.78)');
+      gradY.addColorStop(1.0, 'rgba(200, 160, 72, 0.0)');
+      ctx.fillStyle = gradY;
+      ctx.fillRect(0, 0, 512, 128);
+
+      // Fade arc ends smoothly along X
+      ctx.globalCompositeOperation = 'destination-in';
+      const gradX = ctx.createLinearGradient(0, 0, 512, 0);
+      gradX.addColorStop(0.0, 'rgba(255,255,255,0)');
+      gradX.addColorStop(0.18, 'rgba(255,255,255,0.62)');
+      gradX.addColorStop(0.55, 'rgba(255,255,255,1.0)');
+      gradX.addColorStop(0.86, 'rgba(255,255,255,0.88)');
+      gradX.addColorStop(1.0, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gradX;
+      ctx.fillRect(0, 0, 512, 128);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createThickSlashGeometry(innerR = 1.52, outerR = 2.38, arc = Math.PI * 0.94) {
+      const segs = 56;
+      const pos = [];
+      const uvs = [];
+      const idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const a = -arc * 0.5 + t * arc;
+        const taper = Math.pow(Math.sin(t * Math.PI), 0.95);
+        const rOut = innerR + (outerR - innerR) * taper;
+        pos.push(Math.cos(a) * innerR, Math.sin(a) * innerR, 0);
+        pos.push(Math.cos(a) * rOut, Math.sin(a) * rOut, 0);
+        uvs.push(t, 0);
+        uvs.push(t, 1);
+      }
+      for (let i = 0; i < segs; i++) {
+        const k = i * 2;
+        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    }
+
+    const slashTex = makeSlashGradientTexture();
+    const slashMatOuter = new THREE.MeshBasicMaterial({
+      map: slashTex,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+    const slashMatCore = new THREE.MeshBasicMaterial({
+      color: 0xc8a048,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const slashGroup = new THREE.Group();
+    const slashMeshOuter = new THREE.Mesh(createThickSlashGeometry(1.48, 2.42, Math.PI * 0.96), slashMatOuter);
+    const slashMeshInner = new THREE.Mesh(createThickSlashGeometry(1.86, 2.26, Math.PI * 0.84), slashMatCore);
+    slashMeshInner.position.z = 0.04;
+    slashGroup.add(slashMeshOuter, slashMeshInner);
+    slashGroup.position.set(0.15, 1.55, 1.15);
+    slashGroup.rotation.x = -0.34;
+    rootStage.add(slashGroup);
+
+    // Subtle secondary slash echo for sweep thickness
+    const slashEchoMat = new THREE.MeshBasicMaterial({
+      map: slashTex,
+      color: 0x9c2838,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const slashEchoMesh = new THREE.Mesh(createThickSlashGeometry(1.36, 2.28, Math.PI * 0.90), slashEchoMat);
+    slashEchoMesh.position.set(0.24, 1.62, 0.96);
+    slashEchoMesh.rotation.x = -0.34;
+    rootStage.add(slashEchoMesh);
+
+    // ---------- Afterimage ghosts (brief motion trail during peak sweep) ----------
+    const ghostGroup = new THREE.Group();
+    rootStage.add(ghostGroup);
+    let ghostMeshes = [];
+
+    // ---------- Feather sprite for strict below-body rendering on floor canvas ----------
+    const featherImg = new Image();
+    let featherLoaded = false;
+    featherImg.onload = () => { featherLoaded = true; };
+    featherImg.src = FEATHER_URL;
+
+    // ---------- App state ----------
+    const state = {
+      anim: 'idle',
+      animTime: 0,
+      playing: true,
+      speed: 1.0,
+      mirror: false,
+      zoom: 1.0,
+      orbitYaw: 0.0,
+      orbitPitch: 0.0,
+      showFloor: true,
+      showCircle: true,
+      matMode: 'blueprint', // 'blueprint' | 'original' | 'wire'
+      modelName: 'fallen_angel_white_20k.glb',
+      verts: 0,
+      tris: 0,
+      hasTextures: false,
+      modelDims: [0, 0, 0],
+    };
+
+    // Pose parameter vector (smoothly cross-faded every frame!)
+    const ZERO_POSE = {
+      torsoY: 0, torsoZ: 0, torsoPitch: 0, torsoYaw: 0, torsoRoll: 0,
+      wingLInZ: 0, wingLInY: 0, wingLInX: 0,
+      wingLOutZ: 0, wingLOutY: 0, wingLOutX: 0,
+      wingRInZ: 0, wingRInY: 0, wingRInX: 0,
+      wingROutZ: 0, wingROutY: 0, wingROutX: 0,
+      robeSwayZ: 0, robeSwayX: 0, robeFlare: 0,
+      haloY: 0, haloPitch: 0, haloRoll: 0, haloScale: 1,
+      slashAlpha: 0, slashAngle: 0, slashX: 0, slashY: 1.5,
+      ghostAlpha: 0,
+      crimsonIntensity: 0.85,
+      featherAlpha: 0, featherProgress: 0,
+      rippleAlpha: 0, rippleProgress: 0,
+      amenAlpha: 0, amenProgress: 0,
+      globalScale: 1,
+      shakeX: 0,
+      shadowScale: 1,
+    };
+    const currentPose = { ...ZERO_POSE };
+    const targetPose = { ...ZERO_POSE };
+    const POSE_KEYS = Object.keys(ZERO_POSE);
+
+    // Smoothstep rig data for loaded GLB meshes
+    let activeRig = null; // { wrapper, modelGroup, entries[], wireOverlays[], boxSize, boxMin }
+
+    /**
+     * Partition mesh vertices by normalized bbox coordinates using smoothstep weights
+     * so adjacent regions blend continuously with zero tearing or cracked seams.
+     */
+    function buildSmoothJointWeights(mesh, normBoxMin, normBoxSize) {
+      const geom = mesh.geometry;
+      const posAttr = geom.attributes.position;
+      let normAttr = geom.attributes.normal;
+      if (!normAttr) {
+        geom.computeVertexNormals();
+        normAttr = geom.attributes.normal;
+      }
+
+      const count = posAttr.count;
+      const basePos = new Float32Array(posAttr.array);
+      const baseNorm = new Float32Array(normAttr.array);
+
+      // Weight arrays:
+      // wWingLIn, wWingLOut, wWingRIn, wWingROut, wRobe, wHalo
+      const wWingLIn = new Float32Array(count);
+      const wWingLOut = new Float32Array(count);
+      const wWingRIn = new Float32Array(count);
+      const wWingROut = new Float32Array(count);
+      const wRobe = new Float32Array(count);
+      const wHalo = new Float32Array(count);
+
+      const invX = 1 / Math.max(1e-5, normBoxSize.x);
+      const invY = 1 / Math.max(1e-5, normBoxSize.y);
+      const centerX = normBoxMin.x + normBoxSize.x * 0.5;
+
+      // Temporary world-space check relative to modelGroup root
+      const tmpV = new THREE.Vector3();
+      const meshMat = new THREE.Matrix4().copy(mesh.matrixWorld);
+      const invRoot = new THREE.Matrix4();
+      mesh.updateMatrixWorld(true);
+      invRoot.identity();
+
+      for (let i = 0; i < count; i++) {
+        tmpV.set(basePos[i * 3], basePos[i * 3 + 1], basePos[i * 3 + 2]);
+        // Normalize coordinates: nx in [-1, 1], ny in [0, 1]
+        const nx = ((tmpV.x - centerX) * 2) * invX;
+        const ny = (tmpV.y - normBoxMin.y) * invY;
+        const absX = Math.abs(nx);
+
+        // Soft vertical guard so lower robe stays central and doesn't wobble wingtips
+        const centerMask = 1.0 - smoothstep(0.24, 0.48, absX);
+
+        // Inner & outer wing masks (continuous smoothstep ramp away from torso)
+        const wlIn = smoothstep(-0.14, -0.34, nx) * smoothstep(0.06, 0.24, ny);
+        const wrIn = smoothstep(0.14, 0.34, nx) * smoothstep(0.06, 0.24, ny);
+
+        const wlOut = smoothstep(-0.42, -0.68, nx) * wlIn;
+        const wrOut = smoothstep(0.42, 0.68, nx) * wrIn;
+
+        // Robe hem: bottom skirt portion, concentrated near torso center
+        const robe = (1.0 - smoothstep(0.14, 0.38, ny)) * centerMask;
+
+        // Top halo: narrow upper crown above the cowl
+        const halo = smoothstep(0.76, 0.90, ny) * (1.0 - smoothstep(0.18, 0.38, absX));
+
+        wWingLIn[i] = wlIn;
+        wWingLOut[i] = wlOut;
+        wWingRIn[i] = wrIn;
+        wWingROut[i] = wrOut;
+        wRobe[i] = robe;
+        wHalo[i] = halo;
+      }
+
+      // Compute region pivots in mesh local space
+      const cx = centerX;
+      const cz = normBoxMin.z + normBoxSize.z * 0.5;
+      const minY = normBoxMin.y;
+      const h = normBoxSize.y;
+      const halfW = normBoxSize.x * 0.5;
+
+      const pivots = {
+        torso:     new THREE.Vector3(cx, minY + h * 0.46, cz),
+        wingLIn:   new THREE.Vector3(cx - halfW * 0.16, minY + h * 0.58, cz - normBoxSize.z * 0.12),
+        wingLOut:  new THREE.Vector3(cx - halfW * 0.52, minY + h * 0.62, cz - normBoxSize.z * 0.14),
+        wingRIn:   new THREE.Vector3(cx + halfW * 0.16, minY + h * 0.58, cz - normBoxSize.z * 0.12),
+        wingROut:  new THREE.Vector3(cx + halfW * 0.52, minY + h * 0.62, cz - normBoxSize.z * 0.14),
+        robe:      new THREE.Vector3(cx, minY + h * 0.36, cz),
+        halo:      new THREE.Vector3(cx, minY + h * 0.86, cz),
+      };
+
+      return {
+        mesh,
+        geom,
+        posAttr,
+        normAttr,
+        basePos,
+        baseNorm,
+        count,
+        wWingLIn,
+        wWingLOut,
+        wWingRIn,
+        wWingROut,
+        wRobe,
+        wHalo,
+        pivots,
+      };
+    }
+
+    // Reusable scratch math objects for zero-GC 60fps deformation
+    const _eLIn = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _eLOut = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _eRIn = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _eROut = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _eRobe = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _eHalo = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _q = new THREE.Quaternion();
+    const _mLIn = new THREE.Matrix3();
+    const _mLOut = new THREE.Matrix3();
+    const _mRIn = new THREE.Matrix3();
+    const _mROut = new THREE.Matrix3();
+    const _mRobe = new THREE.Matrix3();
+    const _mHalo = new THREE.Matrix3();
+
+    function eulerToMat3(e, outM3) {
+      _q.setFromEuler(e);
+      const x = _q.x, y = _q.y, z = _q.z, w = _q.w;
+      const x2 = x + x, y2 = y + y, z2 = z + z;
+      const xx = x * x2, xy = x * y2, xz = x * z2;
+      const yy = y * y2, yz = y * z2, zz = z * z2;
+      const wx = w * x2, wy = w * y2, wz = w * z2;
+      const el = outM3.elements;
+      el[0] = 1 - (yy + zz); el[3] = xy - wz;       el[6] = xz + wy;
+      el[1] = xy + wz;       el[4] = 1 - (xx + zz); el[7] = yz - wx;
+      el[2] = xz - wy;       el[5] = yz + wx;       el[8] = 1 - (xx + yy);
+      return outM3;
+    }
+
+    function applyMat3Offset(px, py, pz, pivX, pivY, pivZ, m3, out) {
+      const dx = px - pivX;
+      const dy = py - pivY;
+      const dz = pz - pivZ;
+      const e = m3.elements;
+      out[0] = pivX + e[0] * dx + e[3] * dy + e[6] * dz;
+      out[1] = pivY + e[1] * dx + e[4] * dy + e[7] * dz;
+      out[2] = pivZ + e[2] * dx + e[5] * dy + e[8] * dz;
+    }
+
+    const _tmpP = [0, 0, 0];
+
+    /**
+     * Evaluate pose target parameters for any of the 6 states at normalized time t.
+     */
+    function computeStatePose(animId, rawTime, out) {
+      Object.assign(out, ZERO_POSE);
+      const def = ANIM_MAP[animId] || ANIM_DEFS[0];
+      const dur = def.duration;
+      const p = ((rawTime % dur) + dur) % dur / dur;
+      const w = p * Math.PI * 2;
+
+      if (animId === 'idle') {
+        // Gentle breathing + slow wing flap + outer wing delayed by ~0.78 rad + halo float
+        const flapIn = Math.sin(w);
+        const flapOut = Math.sin(w - 0.78); // outer wing lags one beat behind inner
+        const breath = Math.sin(w);
+
+        out.torsoY = breath * 0.08;
+        out.torsoPitch = Math.sin(w) * 0.032;
+        out.torsoRoll = Math.sin(w * 0.5) * 0.018;
+
+        out.wingLInZ = 0.05 + flapIn * 0.095;
+        out.wingLInY = -0.04 + Math.cos(w) * 0.04;
+        out.wingLOutZ = flapOut * 0.145;
+        out.wingLOutY = Math.cos(w - 0.78) * 0.06;
+
+        out.wingRInZ = -(0.05 + flapIn * 0.095);
+        out.wingRInY = 0.04 - Math.cos(w) * 0.04;
+        out.wingROutZ = -flapOut * 0.145;
+        out.wingROutY = -Math.cos(w - 0.78) * 0.06;
+
+        out.robeSwayZ = Math.sin(w * 0.5 - 0.5) * 0.045;
+        out.robeSwayX = Math.sin(w - 0.6) * 0.035;
+        out.haloY = Math.sin(w + 0.35) * 0.065;
+        out.haloRoll = Math.sin(w * 0.5) * 0.05;
+        out.crimsonIntensity = 0.85 + breath * 0.12;
+      } else if (animId === 'feather') {
+        // Wings pull back to charge, then slightly spread open; feather strictly below body
+        const charge = sampleCurve([[0, 0], [0.28, 0.92], [0.46, 1.0], [0.74, 0.45], [1, 0]], p);
+        const snapOpen = sampleCurve([[0, 0], [0.34, 0], [0.48, 0.85], [0.78, 0.30], [1, 0]], p);
+        out.torsoY = charge * 0.18 - snapOpen * 0.04;
+        out.torsoPitch = -charge * 0.16 + snapOpen * 0.12;
+
+        // Pull back (-Y for left, +Y for right)
+        out.wingLInY = -charge * 0.46 + snapOpen * 0.22;
+        out.wingLInZ = charge * 0.18 - snapOpen * 0.08;
+        out.wingLOutY = -charge * 0.28 + snapOpen * 0.30;
+        out.wingLOutZ = charge * 0.22 - snapOpen * 0.12;
+
+        out.wingRInY = charge * 0.46 - snapOpen * 0.22;
+        out.wingRInZ = -charge * 0.18 + snapOpen * 0.08;
+        out.wingROutY = charge * 0.28 - snapOpen * 0.30;
+        out.wingROutZ = -charge * 0.22 + snapOpen * 0.12;
+
+        out.robeFlare = charge * 0.12;
+        out.haloY = charge * 0.10;
+        out.haloScale = 1.0 + charge * 0.09;
+        out.crimsonIntensity = 0.85 + charge * 1.15;
+
+        out.featherAlpha = sampleCurve([[0, 0], [0.10, 0.92], [0.85, 0.96], [1, 0.0]], p);
+        out.featherProgress = p;
+      } else if (animId === 'sweep') {
+        // Non-linear fast-slow rhythm: heavy lean back wind-up -> violent slam down/forward + wing whip
+        const sp = remapSweepProgress(p);
+        const windUp = sampleCurve([[0, 0], [0.30, 1.0], [0.46, -0.3], [0.64, -0.82], [0.80, -0.32], [1, 0]], sp);
+        const pitch = sampleCurve([[0, 0], [0.30, -0.34], [0.48, 0.12], [0.62, 0.40], [0.76, 0.24], [1, 0]], sp);
+        const yaw = sampleCurve([[0, 0], [0.30, 0.46], [0.48, -0.14], [0.62, -0.58], [0.78, -0.26], [1, 0]], sp);
+        const roll = sampleCurve([[0, 0], [0.30, -0.16], [0.58, 0.22], [1, 0]], sp);
+
+        // Inner wing leads, outer wing lags and whips violently
+        const spLag = clamp01(sp - 0.08);
+        const whipIn = sampleCurve([[0, 0], [0.30, -0.55], [0.50, 0.25], [0.64, 0.72], [0.82, 0.20], [1, 0]], sp);
+        const whipOut = sampleCurve([[0, 0], [0.28, -0.42], [0.50, 0.34], [0.68, 0.92], [0.86, 0.28], [1, 0]], spLag);
+
+        out.torsoY = sampleCurve([[0, 0], [0.30, 0.22], [0.58, -0.14], [1, 0]], sp);
+        out.torsoZ = sampleCurve([[0, 0], [0.30, -0.28], [0.60, 0.46], [1, 0]], sp);
+        out.torsoPitch = pitch;
+        out.torsoYaw = yaw;
+        out.torsoRoll = roll;
+
+        // Right wing leads the diagonal slash sweep; left wing counter-balances
+        out.wingRInY = whipIn * 0.78;
+        out.wingRInZ = -0.10 + windUp * 0.28;
+        out.wingRInX = whipIn * 0.22;
+        out.wingROutY = whipOut * 0.62;
+        out.wingROutZ = windUp * 0.26 - whipOut * 0.24;
+
+        out.wingLInY = -0.18 + windUp * 0.28;
+        out.wingLInZ = 0.08 - whipIn * 0.16;
+        out.wingLOutY = -0.12 + windUp * 0.34;
+        out.wingLOutZ = 0.08 - whipOut * 0.28;
+
+        out.robeSwayX = -pitch * 0.35;
+        out.robeSwayZ = -roll * 0.45;
+        out.haloY = out.torsoY * 0.28;
+        out.haloPitch = pitch * 0.4;
+
+        // Thickened dark-red slash trail arc
+        out.slashAlpha = sampleCurve([[0, 0], [0.32, 0], [0.44, 0.92], [0.56, 1.0], [0.69, 0.62], [0.80, 0], [1, 0]], sp);
+        const slashT = smoothstep(0.36, 0.72, sp);
+        out.slashAngle = lerp(0.55, -2.05, slashT);
+        out.slashX = lerp(0.38, -0.58, slashT);
+        out.slashY = lerp(1.92, 0.86, slashT);
+
+        // Brief afterimage trail during peak snap
+        out.ghostAlpha = sampleCurve([[0, 0], [0.36, 0], [0.50, 0.42], [0.64, 0.26], [0.76, 0], [1, 0]], sp);
+        out.crimsonIntensity = 0.85 + out.slashAlpha * 1.45;
+        out.shadowScale = 1.0 + Math.abs(pitch) * 0.18;
+      } else if (animId === 'ripple') {
+        const lift = sampleCurve([[0, 0], [0.30, 1.0], [0.72, 0.88], [1, 0]], p);
+        const tremble = Math.sin(p * Math.PI * 16) * 0.032 * lift;
+        out.torsoY = lift * 0.26;
+        out.torsoPitch = -lift * 0.10;
+        out.wingLInZ = lift * 0.26 + tremble;
+        out.wingLOutZ = lift * 0.32 - tremble * 1.3;
+        out.wingLInY = lift * 0.12;
+        out.wingRInZ = -(lift * 0.26 + tremble);
+        out.wingROutZ = -(lift * 0.32 - tremble * 1.3);
+        out.wingRInY = -lift * 0.12;
+        out.robeFlare = lift * 0.08;
+        out.haloY = lift * 0.12;
+        out.haloScale = 1.0 + lift * 0.16;
+        out.crimsonIntensity = 0.85 + lift * 1.5;
+        out.rippleAlpha = sampleCurve([[0, 0], [0.18, 0.92], [0.85, 0.6], [1, 0]], p);
+        out.rippleProgress = p;
+      } else if (animId === 'interrupt') {
+        // Sharp hit recoil fold-back, stiff recovery bounce
+        const recoil = sampleCurve([[0, 0], [0.14, 1.0], [0.36, 0.78], [0.58, 0.86], [0.82, 0.26], [1, 0]], p);
+        const shake = Math.sin(p * Math.PI * 14) * 0.075 * (1 - p);
+        out.torsoZ = -recoil * 0.38;
+        out.torsoY = -recoil * 0.08;
+        out.torsoPitch = -recoil * 0.36;
+        out.torsoRoll = -recoil * 0.14 + shake * 0.5;
+        out.shakeX = shake;
+
+        // Wings fold sharply back and inward on impact
+        out.wingLInY = -recoil * 0.52;
+        out.wingLInZ = -recoil * 0.18;
+        out.wingLOutY = -recoil * 0.42;
+        out.wingLOutZ = -recoil * 0.24;
+
+        out.wingRInY = recoil * 0.52;
+        out.wingRInZ = recoil * 0.18;
+        out.wingROutY = recoil * 0.42;
+        out.wingROutZ = recoil * 0.24;
+
+        out.haloY = -recoil * 0.08;
+        out.haloPitch = -recoil * 0.28;
+        out.crimsonIntensity = 0.45 + Math.abs(shake) * 4.5;
+      } else if (animId === 'amen') {
+        // Wings slowly droop & fold inward + platinum containment ring
+        const fold = sampleCurve([[0, 0], [0.46, 0.88], [0.78, 1.0], [1, 0.96]], p);
+        out.torsoY = -fold * 0.24;
+        out.torsoPitch = fold * 0.20;
+        out.globalScale = 1.0 - fold * 0.08;
+
+        // Fold forward and downward gently
+        out.wingLInY = fold * 0.58;
+        out.wingLInZ = -fold * 0.34;
+        out.wingLOutY = fold * 0.48;
+        out.wingLOutZ = -fold * 0.40;
+
+        out.wingRInY = -fold * 0.58;
+        out.wingRInZ = fold * 0.34;
+        out.wingROutY = -fold * 0.48;
+        out.wingROutZ = fold * 0.40;
+
+        out.robeSwayX = fold * 0.06;
+        out.haloY = -fold * 0.04;
+        out.haloScale = 1.0 + fold * 0.22;
+        out.crimsonIntensity = lerp(0.85, 0.20, fold);
+        out.amenAlpha = sampleCurve([[0, 0], [0.16, 0.95], [0.85, 0.80], [1, 0.1]], p);
+        out.amenProgress = p;
+        out.shadowScale = 1.0 - fold * 0.15;
+      }
+    }
+
+    /**
+     * Apply current smoothed pose to the procedural smoothstep rig every frame.
+     */
+    function applyPoseToRig(pose) {
+      if (!activeRig) return;
+
+      const mirrorSign = state.mirror ? -1 : 1;
+      activeRig.wrapper.position.set(pose.shakeX, pose.torsoY, pose.torsoZ);
+      activeRig.wrapper.rotation.set(pose.torsoPitch, pose.torsoYaw * mirrorSign, pose.torsoRoll * mirrorSign);
+      activeRig.wrapper.scale.set(pose.globalScale * mirrorSign, pose.globalScale, pose.globalScale);
+
+      _eLIn.set(pose.wingLInX, pose.wingLInY, pose.wingLInZ);
+      _eLOut.set(pose.wingLOutX, pose.wingLOutY, pose.wingLOutZ);
+      _eRIn.set(pose.wingRInX, pose.wingRInY, pose.wingRInZ);
+      _eROut.set(pose.wingROutX, pose.wingROutY, pose.wingROutZ);
+      _eRobe.set(pose.robeSwayX, 0, pose.robeSwayZ);
+      _eHalo.set(pose.haloPitch, 0, pose.haloRoll);
+
+      eulerToMat3(_eLIn, _mLIn);
+      eulerToMat3(_eLOut, _mLOut);
+      eulerToMat3(_eRIn, _mRIn);
+      eulerToMat3(_eROut, _mROut);
+      eulerToMat3(_eRobe, _mRobe);
+      eulerToMat3(_eHalo, _mHalo);
+
+      for (const entry of activeRig.entries) {
+        const {
+          posAttr, normAttr, basePos, baseNorm, count,
+          wWingLIn, wWingLOut, wWingRIn, wWingROut, wRobe, wHalo, pivots,
+        } = entry;
+        const pArr = posAttr.array;
+        const nArr = normAttr.array;
+
+        const liX = pivots.wingLIn.x, liY = pivots.wingLIn.y, liZ = pivots.wingLIn.z;
+        const loX = pivots.wingLOut.x, loY = pivots.wingLOut.y, loZ = pivots.wingLOut.z;
+        const riX = pivots.wingRIn.x, riY = pivots.wingRIn.y, riZ = pivots.wingRIn.z;
+        const roX = pivots.wingROut.x, roY = pivots.wingROut.y, roZ = pivots.wingROut.z;
+        const rbX = pivots.robe.x, rbY = pivots.robe.y, rbZ = pivots.robe.z;
+        const hlX = pivots.halo.x, hlY = pivots.halo.y, hlZ = pivots.halo.z;
+
+        const mLIn = _mLIn.elements, mLOut = _mLOut.elements;
+        const mRIn = _mRIn.elements, mROut = _mROut.elements;
+        const mRobe = _mRobe.elements, mHalo = _mHalo.elements;
+
+        for (let i = 0; i < count; i++) {
+          const idx = i * 3;
+          let x = basePos[idx];
+          let y = basePos[idx + 1];
+          let z = basePos[idx + 2];
+
+          let nx = baseNorm[idx];
+          let ny = baseNorm[idx + 1];
+          let nz = baseNorm[idx + 2];
+
+          // Left wing (hierarchical: outer whip first around outer pivot, then inner flap around shoulder)
+          const wlo = wWingLOut[i];
+          if (wlo > 0.001) {
+            applyMat3Offset(x, y, z, loX, loY, loZ, _mLOut, _tmpP);
+            x += (_tmpP[0] - x) * wlo;
+            y += (_tmpP[1] - y) * wlo;
+            z += (_tmpP[2] - z) * wlo;
+            const tnx = mLOut[0] * nx + mLOut[3] * ny + mLOut[6] * nz;
+            const tny = mLOut[1] * nx + mLOut[4] * ny + mLOut[7] * nz;
+            const tnz = mLOut[2] * nx + mLOut[5] * ny + mLOut[8] * nz;
+            nx += (tnx - nx) * wlo;
+            ny += (tny - ny) * wlo;
+            nz += (tnz - nz) * wlo;
+          }
+          const wli = wWingLIn[i];
+          if (wli > 0.001) {
+            applyMat3Offset(x, y, z, liX, liY, liZ, _mLIn, _tmpP);
+            x += (_tmpP[0] - x) * wli;
+            y += (_tmpP[1] - y) * wli;
+            z += (_tmpP[2] - z) * wli;
+            const tnx = mLIn[0] * nx + mLIn[3] * ny + mLIn[6] * nz;
+            const tny = mLIn[1] * nx + mLIn[4] * ny + mLIn[7] * nz;
+            const tnz = mLIn[2] * nx + mLIn[5] * ny + mLIn[8] * nz;
+            nx += (tnx - nx) * wli;
+            ny += (tny - ny) * wli;
+            nz += (tnz - nz) * wli;
+          }
+
+          // Right wing (hierarchical)
+          const wro = wWingROut[i];
+          if (wro > 0.001) {
+            applyMat3Offset(x, y, z, roX, roY, roZ, _mROut, _tmpP);
+            x += (_tmpP[0] - x) * wro;
+            y += (_tmpP[1] - y) * wro;
+            z += (_tmpP[2] - z) * wro;
+            const tnx = mROut[0] * nx + mROut[3] * ny + mROut[6] * nz;
+            const tny = mROut[1] * nx + mROut[4] * ny + mROut[7] * nz;
+            const tnz = mROut[2] * nx + mROut[5] * ny + mROut[8] * nz;
+            nx += (tnx - nx) * wro;
+            ny += (tny - ny) * wro;
+            nz += (tnz - nz) * wro;
+          }
+          const wri = wWingRIn[i];
+          if (wri > 0.001) {
+            applyMat3Offset(x, y, z, riX, riY, riZ, _mRIn, _tmpP);
+            x += (_tmpP[0] - x) * wri;
+            y += (_tmpP[1] - y) * wri;
+            z += (_tmpP[2] - z) * wri;
+            const tnx = mRIn[0] * nx + mRIn[3] * ny + mRIn[6] * nz;
+            const tny = mRIn[1] * nx + mRIn[4] * ny + mRIn[7] * nz;
+            const tnz = mRIn[2] * nx + mRIn[5] * ny + mRIn[8] * nz;
+            nx += (tnx - nx) * wri;
+            ny += (tny - ny) * wri;
+            nz += (tnz - nz) * wri;
+          }
+
+          // Robe hem sway & subtle breathing flare
+          const wrb = wRobe[i];
+          if (wrb > 0.001) {
+            applyMat3Offset(x, y, z, rbX, rbY, rbZ, _mRobe, _tmpP);
+            x += (_tmpP[0] - x) * wrb;
+            y += (_tmpP[1] - y) * wrb;
+            z += (_tmpP[2] - z) * wrb;
+            if (pose.robeFlare !== 0) {
+              x += (x - rbX) * pose.robeFlare * wrb;
+              z += (z - rbZ) * pose.robeFlare * wrb;
+            }
+            const tnx = mRobe[0] * nx + mRobe[3] * ny + mRobe[6] * nz;
+            const tny = mRobe[1] * nx + mRobe[4] * ny + mRobe[7] * nz;
+            const tnz = mRobe[2] * nx + mRobe[5] * ny + mRobe[8] * nz;
+            nx += (tnx - nx) * wrb;
+            ny += (tny - ny) * wrb;
+            nz += (tnz - nz) * wrb;
+          }
+
+          // Top halo float, tilt & subtle scale
+          const whl = wHalo[i];
+          if (whl > 0.001) {
+            applyMat3Offset(x, y, z, hlX, hlY, hlZ, _mHalo, _tmpP);
+            const hs = pose.haloScale;
+            const hx = hlX + (_tmpP[0] - hlX) * hs;
+            const hy = hlY + (_tmpP[1] - hlY) * hs + pose.haloY * 0.28;
+            const hz = hlZ + (_tmpP[2] - hlZ) * hs;
+            x += (hx - x) * whl;
+            y += (hy - y) * whl;
+            z += (hz - z) * whl;
+            const tnx = mHalo[0] * nx + mHalo[3] * ny + mHalo[6] * nz;
+            const tny = mHalo[1] * nx + mHalo[4] * ny + mHalo[7] * nz;
+            const tnz = mHalo[2] * nx + mHalo[5] * ny + mHalo[8] * nz;
+            nx += (tnx - nx) * whl;
+            ny += (tny - ny) * whl;
+            nz += (tnz - nz) * whl;
+          }
+
+          pArr[idx] = x;
+          pArr[idx + 1] = y;
+          pArr[idx + 2] = z;
+
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+          nArr[idx] = nx / nLen;
+          nArr[idx + 1] = ny / nLen;
+          nArr[idx + 2] = nz / nLen;
+        }
+
+        posAttr.needsUpdate = true;
+        normAttr.needsUpdate = true;
+      }
+
+      // Slash trail arc (thick dark-red crescent with gold spine)
+      slashMatOuter.opacity = pose.slashAlpha;
+      slashMatCore.opacity = pose.slashAlpha * 0.36;
+      slashEchoMat.opacity = pose.slashAlpha * 0.42;
+      slashGroup.visible = pose.slashAlpha > 0.005;
+      slashEchoMesh.visible = pose.slashAlpha > 0.005;
+      if (slashGroup.visible) {
+        slashGroup.rotation.z = pose.slashAngle * mirrorSign;
+        slashGroup.position.set(pose.slashX * mirrorSign, pose.slashY, 1.24);
+        slashGroup.scale.set(mirrorSign, 1, 1);
+
+        slashEchoMesh.rotation.z = (pose.slashAngle + 0.28) * mirrorSign;
+        slashEchoMesh.position.set((pose.slashX + 0.16) * mirrorSign, pose.slashY + 0.12, 1.04);
+        slashEchoMesh.scale.set(mirrorSign * 0.94, 0.94, 1);
+      }
+
+      // Afterimage ghost trail during peak sweep
+      ghostGroup.visible = pose.ghostAlpha > 0.01 && ghostMeshes.length > 0;
+      if (ghostGroup.visible) {
+        for (let i = 0; i < ghostMeshes.length; i++) {
+          const g = ghostMeshes[i];
+          const lag = i + 1;
+          const bp = g.userData.basePos || { x: 0, y: 0, z: 0 };
+          const bs = g.userData.baseScale || 1;
+          g.position.set(
+            bp.x * mirrorSign + pose.shakeX + lag * 0.22 * mirrorSign,
+            bp.y + pose.torsoY + lag * 0.08,
+            bp.z + pose.torsoZ - lag * 0.18
+          );
+          g.rotation.set(
+            pose.torsoPitch - lag * 0.08,
+            (pose.torsoYaw + lag * 0.15) * mirrorSign,
+            (pose.torsoRoll - lag * 0.05) * mirrorSign
+          );
+          g.scale.set(bs * pose.globalScale * mirrorSign, bs * pose.globalScale, bs * pose.globalScale);
+          g.material.opacity = pose.ghostAlpha * (0.48 - i * 0.18);
+        }
+      }
+
+      crimsonFill.intensity = pose.crimsonIntensity;
+    }
+
+    // ---------- Material mode switcher ----------
+    function applyMaterialMode(mode) {
+      state.matMode = mode;
+      matBlueprintBtn.classList.toggle('gold-active', mode === 'blueprint');
+      matOriginalBtn.classList.toggle('gold-active', mode === 'original');
+      matWireBtn.classList.toggle('gold-active', mode === 'wire');
+
+      if (!activeRig) return;
+      for (const entry of activeRig.entries) {
+        if (mode === 'original' && state.hasTextures) {
+          entry.mesh.material = entry.originalMaterial;
+        } else {
+          entry.mesh.material = blueprintMat;
+        }
+      }
+      for (const wm of activeRig.wireOverlays) {
+        wm.visible = mode === 'wire';
+      }
+    }
+
+    // ---------- Load GLB ----------
+    const loader = new GLTFLoader();
+
+    function disposeActiveRig() {
+      if (!activeRig) return;
+      rootStage.remove(activeRig.wrapper);
+      ghostGroup.clear();
+      ghostMeshes = [];
+      activeRig.wrapper.traverse((obj) => {
+        if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+      });
+      activeRig = null;
+    }
+
+    async function loadModel(url, displayName) {
+      loadingBadge.classList.remove('hidden');
+      loadingBadge.textContent = `載入 ${displayName} 中...`;
+      try {
+        const gltf = await loader.loadAsync(url);
+        disposeActiveRig();
+
+        const gltfScene = gltf.scene;
+        gltfScene.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(gltfScene);
+        const sizeVec = new THREE.Vector3();
+        const centerVec = new THREE.Vector3();
+        box.getSize(sizeVec);
+        box.getCenter(centerVec);
+
+        // Normalize to match Stage 01 3/4 framing (height ~3.25, wingspan clamped <= 4.75)
+        const targetHeight = 3.25;
+        const maxWidth = 4.75;
+        const heightScale = targetHeight / Math.max(sizeVec.y, 0.001);
+        const widthScale = maxWidth / Math.max(sizeVec.x, 0.001);
+        const scale = Math.min(heightScale, widthScale);
+
+        const wrapper = new THREE.Group();
+        const modelGroup = new THREE.Group();
+        wrapper.add(modelGroup);
+        modelGroup.add(gltfScene);
+
+        gltfScene.scale.setScalar(scale);
+        gltfScene.position.set(
+          -centerVec.x * scale,
+          -box.min.y * scale + 0.34,
+          -centerVec.z * scale
+        );
+
+        const entries = [];
+        const wireOverlays = [];
+        let totalVerts = 0;
+        let totalTris = 0;
+        let hasTex = false;
+
+        gltfScene.traverse((obj) => {
+          if (!obj.isMesh) return;
+          obj.frustumCulled = false;
+          const g = obj.geometry;
+          if (!g.attributes.normal) g.computeVertexNormals();
+          totalVerts += g.attributes.position.count;
+          totalTris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          if (mats.some((m) => m && (m.map || m.normalMap || m.roughnessMap || m.metalnessMap))) {
+            hasTex = true;
+          }
+
+          // Compute mesh local bbox for smoothstep weights
+          g.computeBoundingBox();
+          const lb = g.boundingBox;
+          const lbSize = new THREE.Vector3();
+          lb.getSize(lbSize);
+
+          const rigEntry = buildSmoothJointWeights(obj, lb.min, lbSize);
+          rigEntry.originalMaterial = obj.material;
+          entries.push(rigEntry);
+
+          // Optional wireframe overlay sharing the exact deformed geometry buffer
+          const wireMesh = new THREE.Mesh(g, wireOverlayMat);
+          wireMesh.visible = state.matMode === 'wire';
+          wireMesh.frustumCulled = false;
+          wireMesh.position.copy(obj.position);
+          wireMesh.rotation.copy(obj.rotation);
+          wireMesh.scale.copy(obj.scale);
+          obj.parent.add(wireMesh);
+          wireOverlays.push(wireMesh);
+
+          // Two lightweight afterimage ghosts sharing geometry for sweep trail
+          for (let k = 0; k < 2; k++) {
+            const gm = new THREE.Mesh(
+              g,
+              new THREE.MeshBasicMaterial({
+                color: k === 0 ? 0x9c2c3c : 0x5c1a24,
+                transparent: true,
+                opacity: 0,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+              })
+            );
+            gm.frustumCulled = false;
+            gm.userData.basePos = gltfScene.position.clone();
+            gm.userData.baseScale = scale;
+            ghostGroup.add(gm);
+            ghostMeshes.push(gm);
+          }
+        });
+
+        activeRig = { wrapper, modelGroup, entries, wireOverlays, boxSize: sizeVec, boxMin: box.min };
+        rootStage.add(wrapper);
+
+        state.modelName = displayName;
+        state.verts = Math.round(totalVerts);
+        state.tris = Math.round(totalTris);
+        state.hasTextures = hasTex;
+        state.modelDims = [
+          Number(sizeVec.x.toFixed(3)),
+          Number(sizeVec.y.toFixed(3)),
+          Number(sizeVec.z.toFixed(3)),
+        ];
+
+        // Default to original material if textured v21 GLB is loaded; otherwise lock blueprint clay
+        applyMaterialMode(hasTex ? 'original' : (state.matMode === 'wire' ? 'wire' : 'blueprint'));
+
+        trisChip.innerHTML = `TRIS <b>${state.tris.toLocaleString()}</b>`;
+        hudModelLine.textContent = `MODEL: ${displayName} · QEM ${state.tris.toLocaleString()} TRIS · ${hasTex ? 'TEXTURED PBR' : 'BLUEPRINT CLAY PBR'}`;
+        modelMetricsEl.innerHTML =
+          `檔案：<span class="accent">${displayName}</span><br/>` +
+          `頂點：<b>${state.verts.toLocaleString()}</b> · 三角面：<b>${state.tris.toLocaleString()}</b><br/>` +
+          `原始尺寸：<b>${state.modelDims.join(' × ')}</b> · 貼圖：<b>${hasTex ? '有 (PBR)' : '無 (白模)'}</b>`;
+
+        loadingBadge.classList.add('hidden');
+        computeStatePose(state.anim, state.animTime, currentPose);
+        applyPoseToRig(currentPose);
+      } catch (err) {
+        console.error('[live_preview] Model load error:', err);
+        loadingBadge.textContent = `載入失敗: ${err.message || err}`;
+      }
+    }
+
+    // Auto-detect optional v21 textured GLB without triggering 404 console error
+    async function detectOptionalModels() {
+      try {
+        const res = await fetch(ASSET_BASE, { cache: 'no-store' });
+        if (!res.ok) return;
+        const html = await res.text();
+        for (const fname of OPTIONAL_MODELS) {
+          if (html.includes(fname)) {
+            const opt = document.createElement('option');
+            opt.value = `${ASSET_BASE}${fname}`;
+            opt.textContent = `${fname} (已偵測)`;
+            modelSelect.appendChild(opt);
+          }
+        }
+      } catch {
+        // Directory listing disabled; user can still pick local GLB file
+      }
+    }
+
+    // ---------- Sanctum Floor Canvas (matching js/stage_01_church.js & preview.html) ----------
+    function drawFloorAndUnderlays(pose) {
+      const w = floorCanvas.width;
+      const h = floorCanvas.height;
+      const dpr = renderer.getPixelRatio();
+      const ctx = floorCtx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      if (state.showFloor) {
+        ctx.fillStyle = '#0c1015';
+        ctx.fillRect(0, 0, w, h);
+
+        // Warm dark brown-red staggered sanctum tiles
+        const tileW = Math.round(52 * dpr);
+        const tileH = Math.round(32 * dpr);
+        for (let row = 0, y = 0; y < h + tileH; row++, y += tileH) {
+          const offsetX = (row % 2) * (tileW / 2);
+          for (let x = -tileW; x < w + tileW; x += tileW) {
+            const shade = ((Math.floor(x / tileW) + row * 3) & 1) === 0;
+            ctx.fillStyle = shade ? 'rgba(72, 40, 38, 0.56)' : 'rgba(56, 32, 31, 0.54)';
+            ctx.fillRect(x + offsetX, y, tileW, tileH);
+            ctx.strokeStyle = 'rgba(18, 12, 13, 0.65)';
+            ctx.lineWidth = Math.max(1, dpr);
+            ctx.strokeRect(x + offsetX + 0.5, y + 0.5, tileW - 1, tileH - 1);
+          }
+        }
+
+        // Low-saturation burgundy red carpet with dark-gold border
+        const cw = Math.min(260 * dpr, w * 0.24);
+        const cx = (w - cw) / 2;
+        ctx.fillStyle = 'rgba(116, 22, 46, 0.62)';
+        ctx.fillRect(cx, 0, cw, h);
+        ctx.strokeStyle = 'rgba(212, 168, 72, 0.36)';
+        ctx.lineWidth = 1.6 * dpr;
+        ctx.strokeRect(cx + 6 * dpr, 0, cw - 12 * dpr, h);
+        ctx.strokeStyle = 'rgba(212, 168, 72, 0.16)';
+        ctx.lineWidth = 1 * dpr;
+        ctx.strokeRect(cx + 12 * dpr, 0, cw - 24 * dpr, h);
+      } else {
+        // Subtle transparency checkerboard
+        const sz = Math.round(20 * dpr);
+        for (let y = 0; y < h; y += sz) {
+          for (let x = 0; x < w; x += sz) {
+            ctx.fillStyle = ((x / sz + y / sz) & 1) === 0 ? '#181d26' : '#11151d';
+            ctx.fillRect(x, y, sz, sz);
+          }
+        }
+      }
+
+      // Project Boss ground anchor (0, 0.28, 0) into 2D canvas space so VFX stays locked when zooming/orbiting
+      const groundWorld = new THREE.Vector3(0, 0.28, 0);
+      groundWorld.project(camera);
+      const gx = (groundWorld.x * 0.5 + 0.5) * w;
+      const gy = (-groundWorld.y * 0.5 + 0.5) * h;
+      const pxScale = Math.min(w, h) * 0.34 * state.zoom;
+
+      if (state.showCircle) {
+        ctx.save();
+        // Dual-ring sanctum magic circle
+        ctx.strokeStyle = 'rgba(184, 66, 85, 0.28)';
+        ctx.lineWidth = 1.4 * dpr;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + pxScale * 0.14, pxScale * 0.72, pxScale * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(200, 160, 72, 0.24)';
+        ctx.lineWidth = 1.1 * dpr;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + pxScale * 0.14, pxScale * 0.54, pxScale * 0.25, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Soft contact shadow directly under Boss
+        ctx.fillStyle = 'rgba(5, 6, 9, 0.56)';
+        ctx.beginPath();
+        ctx.ellipse(
+          gx, gy + pxScale * 0.16,
+          pxScale * 0.42 * pose.shadowScale,
+          pxScale * 0.17 * pose.shadowScale,
+          0, 0, Math.PI * 2
+        );
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Ground VFX: RIPPLE (dark-red sanity ripple)
+      if (pose.rippleAlpha > 0.01) {
+        const rp = pose.rippleProgress;
+        for (let k = 0; k < 2; k++) {
+          const u = (rp + k * 0.42) % 1;
+          const r = pxScale * (0.28 + u * 1.18);
+          const a = pose.rippleAlpha * (1 - u * 0.78);
+          ctx.save();
+          ctx.strokeStyle = `rgba(184, 66, 85, ${(a * 0.78).toFixed(3)})`;
+          ctx.lineWidth = 2.4 * dpr;
+          ctx.beginPath();
+          ctx.ellipse(gx, gy + pxScale * 0.12, r, r * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(200, 160, 72, ${(a * 0.38).toFixed(3)})`;
+          ctx.lineWidth = 1.1 * dpr;
+          ctx.beginPath();
+          ctx.ellipse(gx, gy + pxScale * 0.12, r * 0.76, r * 0.36, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Ground VFX: AMEN (platinum-gold containment ring)
+      if (pose.amenAlpha > 0.01) {
+        const ap = pose.amenProgress;
+        const rMain = pxScale * (0.26 + ap * 1.12);
+        ctx.save();
+        ctx.strokeStyle = `rgba(216, 226, 238, ${(pose.amenAlpha * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 2.8 * dpr;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + pxScale * 0.12, rMain, rMain * 0.48, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(200, 160, 72, ${(pose.amenAlpha * 0.52).toFixed(3)})`;
+        ctx.lineWidth = 1.4 * dpr;
+        ctx.setLineDash([8 * dpr, 5 * dpr]);
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + pxScale * 0.12, rMain * 0.82, rMain * 0.39, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // Ground VFX: FEATHER — strictly drawn on floorCanvas BELOW the Boss WebGL canvas!
+      if (pose.featherAlpha > 0.01 && featherLoaded) {
+        const fp = pose.featherProgress;
+        const launchT = Math.max(0, (fp - 0.38) / 0.62);
+        const easedLaunch = launchT * launchT;
+        const aspect = featherImg.width / Math.max(1, featherImg.height);
+        const fH = pxScale * 1.12;
+        const fW = fH * aspect;
+        const yOff = pxScale * (0.04 + easedLaunch * 0.92);
+
+        ctx.save();
+        ctx.globalAlpha = pose.featherAlpha;
+        // Subtle dashed dark-red telegraph trajectory line
+        ctx.strokeStyle = 'rgba(184, 66, 85, 0.45)';
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.setLineDash([6 * dpr, 5 * dpr]);
+        ctx.beginPath();
+        ctx.moveTo(gx, gy + pxScale * 0.02);
+        ctx.lineTo(gx, gy + pxScale * 1.45);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.drawImage(featherImg, gx - fW / 2, gy + yOff - fH * 0.22, fW, fH);
+        ctx.restore();
+      }
+    }
+
+    // ---------- Camera & Resize ----------
+    function updateCamera() {
+      const dist = BASE_CAMERA.position.distanceTo(BASE_CAMERA.target) / state.zoom;
+      const baseDir = new THREE.Vector3().subVectors(BASE_CAMERA.position, BASE_CAMERA.target).normalize();
+      const baseElev = Math.asin(baseDir.y);
+      const baseAzim = Math.atan2(baseDir.x, baseDir.z);
+
+      const azim = baseAzim + state.orbitYaw;
+      const elev = Math.max(0.08, Math.min(1.28, baseElev + state.orbitPitch));
+
+      camera.position.set(
+        BASE_CAMERA.target.x + Math.cos(elev) * Math.sin(azim) * dist,
+        BASE_CAMERA.target.y + Math.sin(elev) * dist,
+        BASE_CAMERA.target.z + Math.cos(elev) * Math.cos(azim) * dist
+      );
+      camera.lookAt(BASE_CAMERA.target);
+    }
+
+    function resize() {
+      const rect = viewport.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(rect.width));
+      const h = Math.max(1, Math.floor(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+
+      floorCanvas.width = Math.floor(w * dpr);
+      floorCanvas.height = Math.floor(h * dpr);
+      updateCamera();
+    }
+    window.addEventListener('resize', resize);
+
+    // ---------- Controls wiring ----------
+    function setAnim(animId, resetTime = false) {
+      if (!ANIM_MAP[animId]) return;
+      state.anim = animId;
+      if (resetTime) state.animTime = 0;
+      const def = ANIM_MAP[animId];
+      hudStateName.textContent = def.label;
+      hudStateDesc.textContent = def.desc;
+      for (const btn of animButtonsEl.querySelectorAll('button')) {
+        btn.classList.toggle('active', btn.dataset.anim === animId);
+      }
+    }
+
+    for (const def of ANIM_DEFS) {
+      const btn = document.createElement('button');
+      btn.dataset.anim = def.id;
+      btn.innerHTML = `<span class="key">${def.key}</span>${def.label}`;
+      btn.addEventListener('click', () => setAnim(def.id, false));
+      animButtonsEl.appendChild(btn);
+    }
+    setAnim('idle', true);
+
+    btnPlay.addEventListener('click', () => {
+      state.playing = !state.playing;
+      btnPlay.textContent = state.playing ? 'PAUSE' : 'PLAY';
+      btnPlay.classList.toggle('gold-active', state.playing);
+    });
+    btnReplay.addEventListener('click', () => {
+      state.animTime = 0;
+      state.playing = true;
+      btnPlay.textContent = 'PAUSE';
+      btnPlay.classList.add('gold-active');
+    });
+    speedSlider.addEventListener('input', () => {
+      state.speed = parseFloat(speedSlider.value);
+      speedVal.textContent = `${state.speed.toFixed(2)}x`;
+    });
+    zoomSlider.addEventListener('input', () => {
+      state.zoom = parseFloat(zoomSlider.value);
+      zoomVal.textContent = `${state.zoom.toFixed(2)}x`;
+      updateCamera();
+    });
+    btnMirror.addEventListener('click', () => {
+      state.mirror = !state.mirror;
+      btnMirror.classList.toggle('gold-active', state.mirror);
+    });
+    btnCloseup.addEventListener('click', () => {
+      state.zoom = 2.15;
+      state.orbitYaw = 0.24;
+      state.orbitPitch = -0.14;
+      zoomSlider.value = String(state.zoom);
+      zoomVal.textContent = `${state.zoom.toFixed(2)}x`;
+      updateCamera();
+    });
+    btnResetView.addEventListener('click', () => {
+      state.zoom = 1.0;
+      state.orbitYaw = 0.0;
+      state.orbitPitch = 0.0;
+      zoomSlider.value = '1.0';
+      zoomVal.textContent = '1.00x';
+      updateCamera();
+    });
+    chkFloor.addEventListener('change', () => { state.showFloor = chkFloor.checked; });
+    chkCircle.addEventListener('change', () => { state.showCircle = chkCircle.checked; });
+    matBlueprintBtn.addEventListener('click', () => applyMaterialMode('blueprint'));
+    matOriginalBtn.addEventListener('click', () => applyMaterialMode('original'));
+    matWireBtn.addEventListener('click', () => applyMaterialMode('wire'));
+
+    modelSelect.addEventListener('change', () => {
+      const opt = modelSelect.selectedOptions[0];
+      if (opt) loadModel(opt.value, opt.value.split('/').pop());
+    });
+    fileInput.addEventListener('change', (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const objUrl = URL.createObjectURL(file);
+      loadModel(objUrl, file.name);
+    });
+
+    // Mouse drag orbit + wheel zoom
+    let dragging = false;
+    let lastX = 0, lastY = 0;
+    viewport.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      viewport.classList.add('dragging');
+      viewport.setPointerCapture(e.pointerId);
+    });
+    viewport.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      state.orbitYaw -= dx * 0.008;
+      state.orbitPitch = Math.max(-0.55, Math.min(0.65, state.orbitPitch + dy * 0.006));
+      updateCamera();
+    });
+    viewport.addEventListener('pointerup', () => {
+      dragging = false;
+      viewport.classList.remove('dragging');
+    });
+    viewport.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      state.zoom = Math.max(0.6, Math.min(3.4, state.zoom * (e.deltaY < 0 ? 1.08 : 0.92)));
+      zoomSlider.value = state.zoom.toFixed(2);
+      zoomVal.textContent = `${state.zoom.toFixed(2)}x`;
+      updateCamera();
+    }, { passive: false });
+
+    // Keyboard shortcuts 1-6 + Space play/pause
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      const found = ANIM_DEFS.find((d) => d.key === e.key);
+      if (found) setAnim(found.id, false);
+      if (e.code === 'Space') {
+        e.preventDefault();
+        btnPlay.click();
+      }
+    });
+
+    // ---------- 60fps Main Loop ----------
+    let lastTs = performance.now();
+    let fpsAccum = 0;
+    let fpsFrames = 0;
+    let smoothedFps = 0;
+
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const rawDt = (now - lastTs) / 1000;
+      lastTs = now;
+      const dt = Math.min(0.05, Math.max(0.001, rawDt));
+
+      if (state.playing) {
+        state.animTime += dt * state.speed;
+      }
+
+      // Compute target pose & smoothly cross-fade from currentPose
+      computeStatePose(state.anim, state.animTime, targetPose);
+      const blend = 1 - Math.exp(-dt * 9.0);
+      for (const k of POSE_KEYS) {
+        currentPose[k] += (targetPose[k] - currentPose[k]) * blend;
+      }
+
+      applyPoseToRig(currentPose);
+      drawFloorAndUnderlays(currentPose);
+      renderer.render(scene, camera);
+
+      // Update live FPS display every 250ms
+      fpsAccum += rawDt;
+      fpsFrames += 1;
+      if (fpsAccum >= 0.25) {
+        smoothedFps = fpsFrames / fpsAccum;
+        const fpsInt = Math.round(smoothedFps);
+        fpsChip.innerHTML = `FPS <b>${fpsInt}</b>`;
+        fpsChip.classList.toggle('warn', fpsInt < 30);
+        fpsAccum = 0;
+        fpsFrames = 0;
+      }
+    }
+
+    // Expose verification API for Playwright automated tests
+    window.__LIVE_PREVIEW_API__ = {
+      getState: () => ({
+        anim: state.anim,
+        animTime: state.animTime,
+        modelName: state.modelName,
+        verts: state.verts,
+        tris: state.tris,
+        hasTextures: state.hasTextures,
+        matMode: state.matMode,
+        mirror: state.mirror,
+        zoom: state.zoom,
+        fps: Math.round(smoothedFps),
+        modelDims: state.modelDims,
+      }),
+      setView({ zoom, orbitYaw, orbitPitch, mirror, matMode, showFloor, showCircle }) {
+        if (typeof zoom === 'number') {
+          state.zoom = zoom;
+          zoomSlider.value = String(zoom);
+          zoomVal.textContent = `${zoom.toFixed(2)}x`;
+        }
+        if (typeof orbitYaw === 'number') state.orbitYaw = orbitYaw;
+        if (typeof orbitPitch === 'number') state.orbitPitch = orbitPitch;
+        if (typeof mirror === 'boolean') {
+          state.mirror = mirror;
+          btnMirror.classList.toggle('gold-active', mirror);
+        }
+        if (typeof showFloor === 'boolean') {
+          state.showFloor = showFloor;
+          chkFloor.checked = showFloor;
+        }
+        if (typeof showCircle === 'boolean') {
+          state.showCircle = showCircle;
+          chkCircle.checked = showCircle;
+        }
+        if (matMode) applyMaterialMode(matMode);
+        updateCamera();
+      },
+      snapToAnimPhase(animId, progress) {
+        setAnim(animId, false);
+        const def = ANIM_MAP[animId] || ANIM_DEFS[0];
+        state.animTime = clamp01(progress) * def.duration;
+        state.playing = false;
+        btnPlay.textContent = 'PLAY';
+        btnPlay.classList.remove('gold-active');
+        computeStatePose(state.anim, state.animTime, targetPose);
+        Object.assign(currentPose, targetPose);
+        applyPoseToRig(currentPose);
+        drawFloorAndUnderlays(currentPose);
+        renderer.render(scene, camera);
+      },
+    };
+
+    // Bootstrap
+    resize();
+    detectOptionalModels();
+    loadModel(DEFAULT_MODEL_URL, 'fallen_angel_white_20k.glb').then(() => {
+      window.__LIVE_PREVIEW_READY__ = true;
+    });
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
