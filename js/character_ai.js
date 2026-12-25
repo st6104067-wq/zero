@@ -401,24 +401,12 @@ function _reconRetreatAI(op, dt, world) {
     return { x: 0, y: 0 };
   }
 
+  op.aiIntent = 'extract';
   const dExit = dist(op.x, op.y, EXTRACTION_POINT.x, EXTRACTION_POINT.y);
   const dBoss = boss ? Math.max(1, dist(op.x, op.y, boss.x, boss.y)) : Infinity;
   const hasLosBoss = boss ? !segmentHitsWall(op.x, op.y, boss.x, boss.y) : false;
 
-  if (boss && hasLosBoss) {
-    _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
-    const mult = boss.state === 'telegraph' ? 1.1 : 0.85;
-    if (_canAiFireRifle(op, dt, op.attackCooldown, mult)) {
-      executePrimaryAttack(op, boss.x, boss.y, world);
-    }
-  } else if (nearMinion) {
-    _turnToward(op, Math.atan2(nearMinion.y - op.y, nearMinion.x - op.x), turnRate, dt);
-    if (_canAiFireRifle(op, dt, op.attackCooldown, 0.9)) {
-      executePrimaryAttack(op, nearMinion.x, nearMinion.y, world);
-    }
-  }
-
-  if (dExit <= EXTRACTION_POINT.radius - 10) {
+  if (dExit <= EXTRACTION_POINT.radius - 8) {
     return { x: 0, y: 0 };
   }
 
@@ -430,7 +418,26 @@ function _reconRetreatAI(op, dt, world) {
     my = my * 0.72 + ((op.y - boss.y) / dBoss) * 0.65;
   }
   const n = _normalizeVec(mx, my);
-  return _blendWithSpacing(op, n.x, n.y, world, 0.55);
+
+  if (boss && hasLosBoss) {
+    _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
+    const mult = boss.state === 'telegraph' ? 1.1 : 0.85;
+    if (_canAiFireRifle(op, dt, op.attackCooldown, mult)) {
+      executePrimaryAttack(op, boss.x, boss.y, world);
+    }
+  } else {
+    // 撤離途中優先朝向撤離路線移動，避免回頭直視教堂北端而理智歸零失控
+    if (n.x !== 0 || n.y !== 0) {
+      _turnToward(op, Math.atan2(n.y, n.x), turnRate, dt);
+    }
+    if (nearMinion && dist(op.x, op.y, nearMinion.x, nearMinion.y) < 180) {
+      if (_canAiFireRifle(op, dt, op.attackCooldown, 0.9)) {
+        executePrimaryAttack(op, nearMinion.x, nearMinion.y, world);
+      }
+    }
+  }
+
+  return _blendWithSpacing(op, n.x, n.y, world, 0.22);
 }
 
 // 2. 雷鳴（遠程輸出・刻意保留紅圈弱點）

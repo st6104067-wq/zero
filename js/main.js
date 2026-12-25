@@ -112,6 +112,7 @@ const world = {
   interruptBossCharge: (boss) => flow.stage?.interruptBossCharge?.(boss, flowContext) || false,
   getHazardZones: () => flow.stage?.getHazardZones?.() || [],
   getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
+  hasContactedAnomaly: () => flow.hasContactedAnomaly,
 };
 
 function resolveProjectiles() {

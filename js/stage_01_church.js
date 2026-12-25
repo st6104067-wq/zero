@@ -1659,8 +1659,9 @@ export function createStage01Church() {
       const boss = ctx.enemyMgr.boss;
       const activeOp = ctx.squad.active;
 
-      // === 非操控隊友 AI 跟隨／繞門／主動避視線補強（確保不卡牆、不發呆、不直視至失控） ===
-      if (activeOp && activeOp.status === 'alive') {
+      // === 非操控隊友 AI 跟隨／繞門／主動避視線補強（撤離階段交由 character_ai 全權撤回撤離走廊） ===
+      const isExtracting = Boolean(this.reconContacted || ctx.hasContactedAnomaly?.());
+      if (activeOp && activeOp.status === 'alive' && !(this._phase === 1 && isExtracting)) {
         const aiEvadeCos = Math.cos((52 * Math.PI) / 180); // 提前於 52° 警戒角介入轉身避視線
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive' || op === activeOp) continue;
@@ -1670,8 +1671,8 @@ export function createStage01Church() {
             : 999;
           const isStuckOrIdle = movedDist < 18 * dt;
 
-          // 1) 一隊偵察階段：若即將或正在無遮擋直視墮天使 → 主動轉身側背並往掩體／遠離方向移動
-          if (this._phase === 1 && boss && !boss.captured) {
+          // 1) 一隊偵察階段（已推進至中堂以北）：若即將或正在無遮擋直視墮天使 → 主動轉身側背並往掩體／遠離方向移動
+          if (this._phase === 1 && boss && !boss.captured && op.y <= 860) {
             const dBoss = Math.max(1, dist(op.x, op.y, boss.x, boss.y));
             const blockedBoss = segmentHitsWall(op.x, op.y, boss.x, boss.y);
             const toBossX = (boss.x - op.x) / dBoss;
@@ -1699,20 +1700,16 @@ export function createStage01Church() {
           const followDist = this._phase === 1 ? 86 : 128;
           const dActive = dist(op.x, op.y, activeOp.x, activeOp.y);
           if (dActive > followDist || (isStuckOrIdle && dActive > 58)) {
-            const slotX = clamp(activeOp.x + sideSign * 52, 128, 1152);
-            const slotY = clamp(activeOp.y + (this._phase === 1 ? 36 : 26), 60, 706);
+            const slotX = clamp(activeOp.x + sideSign * 52, 148, 1132);
+            const slotY = clamp(activeOp.y + (this._phase === 1 ? 36 : 26), 46, 1430);
             const steer = getSteerPoint(op.x, op.y, slotX, slotY);
             const sd = Math.max(1, dist(op.x, op.y, steer.x, steer.y));
             if (sd > 8) {
               let mx = (steer.x - op.x) / sd;
               let my = (steer.y - op.y) / sd;
               // 跨越垂直門洞時對齊門洞中央 x: 640，避免卡住門框邊角
-              const crossingDoor =
-                (op.y > 596 && steer.y < 596) ||
-                (op.y < 606 && steer.y > 606) ||
-                (op.y > 406 && steer.y < 406) ||
-                (op.y < 416 && steer.y > 416) ||
-                (op.y > 204 && steer.y < 204);
+              const doorYs = [1237, 1015, 853, 435, 235];
+              const crossingDoor = doorYs.some((dy) => (op.y - dy) * (steer.y - dy) < 0);
               if (crossingDoor && Math.abs(op.x - 640) > 36) {
                 mx = op.x < 640 ? 0.85 : -0.85;
                 my *= 0.35;
@@ -1728,7 +1725,7 @@ export function createStage01Church() {
                 const moveAng = Math.atan2(my, mx);
                 const db = Math.max(1, dist(op.x, op.y, boss.x, boss.y));
                 const facingDot = Math.cos(moveAng) * ((boss.x - op.x) / db) + Math.sin(moveAng) * ((boss.y - op.y) / db);
-                if (!segmentHitsWall(op.x, op.y, boss.x, boss.y) && facingDot >= aiEvadeCos) {
+                if (facingDot >= aiEvadeCos) {
                   op.aimAngle = Math.atan2(op.y - boss.y, op.x - boss.x) + sideSign * 0.55;
                 }
               }
@@ -1763,31 +1760,32 @@ export function createStage01Church() {
           }
         }
         this.gazeAlertLevel = 0;
-      } else if (boss && !boss.captured) {
-        this.angelPos.x = boss.x;
-        this.angelPos.y = boss.y;
+      } else if (!boss || !boss.captured) {
+        // 一隊開局即生效：面朝 boss（未 spawn 時朝 ANGEL_HOME）±70° 內直接扣理智，不受距離、祭壇或內部隔間牆阻擋
+        const gazeTarget = boss && !boss.captured ? boss : ANGEL_HOME;
+        this.angelPos.x = gazeTarget.x;
+        this.angelPos.y = gazeTarget.y;
 
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive') continue;
-          const d = dist(op.x, op.y, boss.x, boss.y);
-          if (d > 580) continue;
-          const blocked = segmentHitsWall(op.x, op.y, boss.x, boss.y);
-          const toX = (boss.x - op.x) / Math.max(1, d);
-          const toY = (boss.y - op.y) / Math.max(1, d);
+          const d = Math.max(1, dist(op.x, op.y, gazeTarget.x, gazeTarget.y));
+          const toX = (gazeTarget.x - op.x) / d;
+          const toY = (gazeTarget.y - op.y) / d;
           const dot = Math.cos(op.aimAngle) * toX + Math.sin(op.aimAngle) * toY;
 
-          // 唯有朝向墮天使（±70° 內且無「牆體」遮擋；祭壇 I/II/III 不得遮擋注視）時理智持續流失
           const baseGazeDrain = TEAM1_GAZE_DRAIN[op.id] || 11.2;
-          if (!blocked && dot >= GAZE_DIRECT_COS) {
+          if (dot >= GAZE_DIRECT_COS) {
             op.sanity = Math.max(0, (op.sanity ?? 100) - dt * baseGazeDrain);
             if (op === ctx.squad.active) activeGazeDanger = 1.0;
-            if (this.lampsCleared && !this.reconIntelGaze && op.y < 600) {
+            if (!this.reconIntelGaze) {
               this.reconIntelGaze = true;
-              this.reconContacted = true;
               ctx.effects.showBanner('視線異常：直視將加速理智流失', '背離目標視線可減緩消耗', 2.8);
             }
+            if (this.lampsCleared) {
+              this.reconContacted = true;
+            }
           } else {
-            // 側身、背對或有掩體遮擋：幾乎不掉並緩慢回穩
+            // 側身或背對（夾角超過 ±70°）：緩慢回穩
             op.sanity = Math.min(100, (op.sanity ?? 100) + dt * 0.6);
           }
 
