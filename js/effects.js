@@ -200,7 +200,7 @@ export class EffectsManager {
   }
 
   spawnDeadMinion(x, y, radius = 16) {
-    this.deadMinions.push({ x, y, radius });
+    this.deadMinions.push({ x, y, radius, life: 1.8, maxLife: 1.8, fadeStart: 0.7 });
     if (this.deadMinions.length > 20) this.deadMinions.shift();
   }
 
@@ -323,6 +323,14 @@ export class EffectsManager {
       const p = 1 - Math.max(0, rr.life) / rr.maxLife;
       rr.radius = 6 + (rr.maxRadius - 6) * (1 - Math.pow(1 - p, 2.2));
       if (rr.life <= 0) this.rippleRings.splice(i, 1);
+    }
+
+    for (let i = this.deadMinions.length - 1; i >= 0; i--) {
+      const dm = this.deadMinions[i];
+      if (dm.life !== undefined) {
+        dm.life -= dt;
+        if (dm.life <= 0) this.deadMinions.splice(i, 1);
+      }
     }
 
     for (let i = this.scorchMarks.length - 1; i >= 0; i--) {

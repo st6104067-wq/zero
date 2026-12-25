@@ -937,11 +937,12 @@ export class TacticalRenderer {
   }
 
   _drawMinion(ctx, m) {
+    const s = Math.max(0.55, (m.radius || 16) / 16);
     ctx.save();
     ctx.translate(m.x, m.y);
     ctx.fillStyle = m.hurtFlash > 0 ? 'rgba(255,255,255,0.4)' : 'rgba(60, 10, 10, 0.9)';
     ctx.strokeStyle = '#EF4444';
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = Math.max(1.8, 2.6 * s);
     ctx.beginPath();
     ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -949,31 +950,36 @@ export class TacticalRenderer {
     ctx.rotate(m.aimAngle);
     ctx.fillStyle = '#EF4444';
     ctx.beginPath();
-    ctx.moveTo(7, 0);
-    ctx.lineTo(-5, -5);
-    ctx.lineTo(-5, 5);
+    ctx.moveTo(7 * s, 0);
+    ctx.lineTo(-5 * s, -5 * s);
+    ctx.lineTo(-5 * s, 5 * s);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
   _drawDeadMinion(ctx, dm) {
+    const s = Math.max(0.55, (dm.radius || 16) / 16);
+    const fadeStart = dm.fadeStart ?? 0.7;
+    const alpha = dm.life !== undefined ? Math.max(0, Math.min(1, dm.life / Math.max(0.1, fadeStart))) : 1;
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.translate(dm.x, dm.y);
     ctx.fillStyle = 'rgba(31, 41, 55, 0.72)';
     ctx.strokeStyle = '#6B7280';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(1.4, 2 * s);
     ctx.beginPath();
     ctx.arc(0, 0, dm.radius * 0.88, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.strokeStyle = '#9CA3AF';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = Math.max(1.5, 2.2 * s);
+    const arm = 5 * s;
     ctx.beginPath();
-    ctx.moveTo(-5, -5);
-    ctx.lineTo(5, 5);
-    ctx.moveTo(5, -5);
-    ctx.lineTo(-5, 5);
+    ctx.moveTo(-arm, -arm);
+    ctx.lineTo(arm, arm);
+    ctx.moveTo(arm, -arm);
+    ctx.lineTo(-arm, arm);
     ctx.stroke();
     ctx.restore();
   }

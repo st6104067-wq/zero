@@ -966,15 +966,16 @@ export function createStage01Church() {
         resolveCircleWalls(op, op.radius);
       });
 
+      const churchMinionRadius = 11.5; // 約 0.72× 原尺寸（16px），與 0.64× 角色比例協調
       ctx.enemyMgr.minions = CHURCH_MINION_SPAWNS.map((msp, idx) => {
-        const msafe = clampOutsideWalls(msp.x, msp.y, 18);
+        const msafe = clampOutsideWalls(msp.x, msp.y, churchMinionRadius + 2);
         return {
           id: idx + 1,
           x: msafe.x,
           y: msafe.y,
           kbVx: 0,
           kbVy: 0,
-          radius: 16,
+          radius: churchMinionRadius,
           hp: 42,
           maxHp: 42,
           dead: false,
