@@ -34,8 +34,8 @@ export class EffectsManager {
     this.bubbleCooldowns = new WeakMap();
   }
 
-  spawnTracer(x1, y1, x2, y2, color = '#FEF08A') {
-    this.tracerLines.push({ x1, y1, x2, y2, color, life: 0.13, maxLife: 0.13 });
+  spawnTracer(x1, y1, x2, y2, color = '#FEF08A', width = 1.6) {
+    this.tracerLines.push({ x1, y1, x2, y2, color, width, life: 0.13, maxLife: 0.13 });
   }
 
   spawnHitSparks(x, y, dirAngle = 0, count = 5, color = '#FEF08A') {
@@ -117,9 +117,12 @@ export class EffectsManager {
     }
   }
 
-  addShake(intensity = 4, duration = 0.1) {
-    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
-    this.shakeTime = Math.max(this.shakeTime, duration);
+  addShake(intensity = 2, duration = 0.08) {
+    // 整體震動大幅收斂：僅保留關鍵重擊／打斷蓄力的克制微震
+    const scaled = Math.min(3.0, Math.max(0, intensity * 0.25));
+    if (scaled < 0.35) return;
+    this.shakeIntensity = Math.max(this.shakeIntensity, scaled);
+    this.shakeTime = Math.max(this.shakeTime, Math.min(0.14, duration));
   }
 
   getShakeOffset() {
@@ -197,31 +200,13 @@ export class EffectsManager {
   }
 
   spawnDeadMinion(x, y, radius = 16) {
-    this.deadMinions.push({ x, y, radius });
+    this.deadMinions.push({ x, y, radius, life: 1.8, maxLife: 1.8, fadeStart: 0.7 });
     if (this.deadMinions.length > 20) this.deadMinions.shift();
   }
 
-  spawnLabel(x, y, text, color = '#E2E8F0', duration = 0.72) {
-    if (this.floatingLabels.length > 16) this.floatingLabels.shift();
-    let spawnY = y - 22;
-    let stack = 0;
-    for (let i = this.floatingLabels.length - 1; i >= 0; i--) {
-      const lb = this.floatingLabels[i];
-      if (Math.abs(lb.x - x) < 46 && Math.abs(lb.y - spawnY) < 16) {
-        stack += 1;
-        spawnY -= 14;
-        if (stack >= 3) break;
-      }
-    }
-    this.floatingLabels.push({
-      x: x + (Math.random() - 0.5) * 44,
-      y: spawnY,
-      text,
-      color,
-      life: duration,
-      maxLife: duration,
-      vy: -36,
-    });
+  spawnLabel(_x, _y, _text, _color = '#E2E8F0', _duration = 0.72) {
+    // 已停用戰場畫布浮動跳字，狀態改由血條、充能環、光環與圖示傳達
+    return;
   }
 
   // 方形碎片爆破粒子（閃光盾擊／撞牆眩暈／重擊）
@@ -338,6 +323,14 @@ export class EffectsManager {
       const p = 1 - Math.max(0, rr.life) / rr.maxLife;
       rr.radius = 6 + (rr.maxRadius - 6) * (1 - Math.pow(1 - p, 2.2));
       if (rr.life <= 0) this.rippleRings.splice(i, 1);
+    }
+
+    for (let i = this.deadMinions.length - 1; i >= 0; i--) {
+      const dm = this.deadMinions[i];
+      if (dm.life !== undefined) {
+        dm.life -= dt;
+        if (dm.life <= 0) this.deadMinions.splice(i, 1);
+      }
     }
 
     for (let i = this.scorchMarks.length - 1; i >= 0; i--) {

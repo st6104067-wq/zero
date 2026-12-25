@@ -8,8 +8,9 @@ import { FREED_ANGEL_CONFIG, TEAM1_GAZE_DRAIN } from './stage_01_church.js';
 const STORAGE_KEY = 'zero_dev_tuning_v1';
 
 const BASE_GAZE_DRAIN = { ...TEAM1_GAZE_DRAIN };
-const BASE_GAZE_REF = BASE_GAZE_DRAIN.recon_2 || 11.2;
+const BASE_GAZE_REF = BASE_GAZE_DRAIN.recon_2 || 16.8;
 
+const BASE_PHASE2_MAX_HP = ANOMALY_CONFIG.phase2MaxHp;
 const BASE_RECON_SPEEDS = RECON_OPERATIVES.map((o) => o.speed);
 const BASE_TEAM2_SPEEDS = TEAM2_OPERATIVES.map((o) => o.speed);
 
@@ -40,13 +41,13 @@ const GROUPS = [
   {
     title: 'CHURCH-01 // 教堂理智',
     controls: [
-      { key: 'team1GazeDrain', label: '理智扣減速率', min: 0, max: 24, step: 0.2, fmt: (v) => `${v.toFixed(1)}/s` },
+      { key: 'team1GazeDrain', label: '理智扣減速率', min: 0, max: 32, step: 0.2, fmt: (v) => `${v.toFixed(1)}/s` },
     ],
   },
   {
     title: 'BOSS // 血量與脫困冷卻',
     controls: [
-      { key: 'bossMaxHp', label: 'Boss 最大血量', min: 200, max: 2000, step: 20, fmt: (v) => `${Math.round(v)}` },
+      { key: 'bossMaxHp', label: 'Boss 最大血量', min: 200, max: 4000, step: 20, fmt: (v) => `${Math.round(v)}` },
       { key: 'aoeCooldown', label: '定點 AOE 冷卻', min: 2.0, max: 15.0, step: 0.2, fmt: (v) => `${v.toFixed(1)}s` },
       { key: 'featherCooldown', label: '巨型黑羽冷卻', min: 2.0, max: 14.0, step: 0.2, fmt: (v) => `${v.toFixed(1)}s` },
       { key: 'wingSweepCooldown', label: '揮翅近戰冷卻', min: 1.5, max: 12.0, step: 0.2, fmt: (v) => `${v.toFixed(1)}s` },
@@ -87,6 +88,7 @@ export class DevTuningPanel {
 
     this.isOpen = false;
     this.hasOverride = false;
+    this._bossHpOverridden = false;
     this.values = { ...DEFAULT_TUNING };
     this._inputs = new Map();
     this._valLabels = new Map();
@@ -104,6 +106,9 @@ export class DevTuningPanel {
       const parsed = JSON.parse(raw);
       this.values = _sanitizeTuning(parsed);
       this.hasOverride = true;
+      if (parsed && parsed.bossMaxHp !== undefined && Number(parsed.bossMaxHp) !== DEFAULT_TUNING.bossMaxHp) {
+        this._bossHpOverridden = true;
+      }
     } catch {
       this.values = { ...DEFAULT_TUNING };
       this.hasOverride = false;
@@ -170,13 +175,16 @@ export class DevTuningPanel {
     TEAM1_GAZE_DRAIN.recon_3 = Math.max(0, BASE_GAZE_DRAIN.recon_3 * drainRatio);
 
     // 2. Boss 血量與脫困技能冷卻
-    const nextMaxHp = Math.max(100, Math.round(v.bossMaxHp));
-    ANOMALY_CONFIG.phase2MaxHp = nextMaxHp;
-    const boss = this.enemyMgr?.boss;
-    if (boss && !boss.dead && !boss.captured && boss.maxHp !== nextMaxHp) {
-      const ratio = boss.maxHp > 0 ? clamp(boss.hp / boss.maxHp, 0, 1) : 1;
-      boss.maxHp = nextMaxHp;
-      boss.hp = Math.max(1, Math.round(nextMaxHp * ratio));
+    // 僅在使用者手動調整 bossMaxHp 滑桿（或 localStorage 存在覆寫）時才改寫關卡自訂 Boss 血量，避免覆蓋教堂 2112 HP
+    if (this._bossHpOverridden) {
+      const nextMaxHp = Math.max(100, Math.round(v.bossMaxHp));
+      ANOMALY_CONFIG.phase2MaxHp = nextMaxHp;
+      const boss = this.enemyMgr?.boss;
+      if (boss && !boss.dead && !boss.captured && boss.maxHp !== nextMaxHp) {
+        const ratio = boss.maxHp > 0 ? clamp(boss.hp / boss.maxHp, 0, 1) : 1;
+        boss.maxHp = nextMaxHp;
+        boss.hp = Math.max(1, Math.round(nextMaxHp * ratio));
+      }
     }
 
     FREED_ANGEL_CONFIG.aoeCooldown = v.aoeCooldown;
@@ -257,6 +265,8 @@ export class DevTuningPanel {
 
   reset() {
     this._clearStorage();
+    this._bossHpOverridden = false;
+    ANOMALY_CONFIG.phase2MaxHp = BASE_PHASE2_MAX_HP;
     this.values = { ...DEFAULT_TUNING };
     if (this.camera) {
       this.values.zoom = clamp(this.camera.baseZoom || DEFAULT_TUNING.zoom, 0.85, 2.0);
@@ -365,6 +375,7 @@ export class DevTuningPanel {
         input.addEventListener('input', () => {
           const next = Number(input.value);
           this.values[ctrl.key] = next;
+          if (ctrl.key === 'bossMaxHp') this._bossHpOverridden = true;
           val.textContent = ctrl.fmt(next);
           this._saveToStorage();
           this.applyAll({ applyZoom: ctrl.key === 'zoom' });

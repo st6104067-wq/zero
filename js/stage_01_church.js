@@ -15,6 +15,8 @@ import {
 } from './map.js';
 
 const T = 18; // 加厚實心教堂牆體
+const CATHEDRAL_WIDTH = 1280;
+const CATHEDRAL_HEIGHT = 1480;
 
 // 二階段「三座祭壇全毀、墮天使脫困後」4 招慢節奏技能與牧師收容過場集中調參常數
 export const FREED_ANGEL_CONFIG = {
@@ -25,12 +27,12 @@ export const FREED_ANGEL_CONFIG = {
   sanityRippleDrain: 14,
 
   // 2) 單根巨型蓄力黑羽（遠程高傷，可側閃或由磐石舉盾格擋）
-  featherCooldown: 6.2,
-  featherChargeTime: 1.35,
-  featherSpeed: 640,
+  featherCooldown: 4.6,
+  featherChargeTime: 1.25,
+  featherSpeed: 740,
   featherLength: 74,
   featherRadius: 10,
-  featherDamage: 48,
+  featherDamage: 64,
 
   // 3) 揮翅近戰（防貼臉）
   wingSweepCooldown: 4.8,
@@ -40,120 +42,140 @@ export const FREED_ANGEL_CONFIG = {
   wingSweepDamage: 32,
   wingSweepKnockback: 440,
 
-  // 4) 地上紅圈範圍技（定點 AOE）
-  aoeCooldown: 7.4,
-  aoeChargeTime: 1.4,
+  // 4) 地上紅圈範圍技（多發＋輕度預判封走位）
+  aoeCooldown: 5.4,
+  aoeChargeTime: 0.82,
   aoeRadius: 68,
-  aoeDamage: 38,
-  aoeMaxTargets: 2,
+  aoeDamage: 52,
+  aoeCount: 2,
+  aoeCountPhase2: 3, // Boss < 50% HP 時升至 3 顆
+  aoeLeadTime: 0.72,
+  aoeMaxLeadDist: 132,
+  aoeFlankOffset: 94,
 
-  // 脫困技能全域間隔與追擊速度倍率
-  globalSkillGap: 1.6,
+  // 二段升溫（Boss <= 50% HP = 1056 / 2112）
+  phase2HpRatio: 0.5,
+  phase2CooldownMult: 0.8,
+
+  // 脫困技能全域間隔、追擊速度倍率與交戰距離帶（不貼臉，保有紅圈／黑羽／攔截空間）
+  globalSkillGap: 1.25,
   freedMoveSpeedMult: 0.85,
+  preferredEngageRange: 175,
+  engageMinRange: 135,
 
   // 牧師收容過場動畫時間
   priestWalkDuration: 1.55,
   priestAmenDuration: 1.85,
 };
 
-// 垂直四區教堂牆體（南→北：前廳 → 中廊(含左右側室) → 祈禱廳 → 祭壇密室）
+// 垂直七區聖骸教堂藍圖牆體（南→北：撤離長走廊 → 前廳 → 窄通道 → 中堂(寬大廳＋5排長椅＋祭壇I/4導引燈) → 祈禱廳(祭壇II) → 祭壇密室(祭壇III/Boss)）
 const CHURCH_WALLS = [
-  // 1) 前廳（Vestibule / 南區）：x 280..1000, y 604..744
-  { x: 280, y: 744 - T, w: 720, h: T },
-  { x: 280, y: 604, w: T, h: 140 },
-  { x: 1000 - T, y: 604, w: T, h: 140 },
-  // 前廳↔中廊隔牆（中央門洞 x 564..716）
-  { x: 280, y: 596, w: 284, h: T },
-  { x: 716, y: 596, w: 284, h: T },
+  // 1) 撤離長走廊（Extraction Corridor）：內框 x 568..712, y 1246..1444
+  { x: 550, y: 1444, w: 180, h: T },
+  { x: 550, y: 1228, w: T, h: 234 },
+  { x: 712, y: 1228, w: T, h: 234 },
 
-  // 2) 中廊與左右側室（Nave + Side Chapels）：x 84..1196, y 416..614
-  { x: 84, y: 416, w: 196, h: T },
-  { x: 84, y: 596, w: 196, h: T },
-  { x: 84, y: 416, w: T, h: 198 },
-  { x: 280, y: 416, w: T, h: 52 },
-  { x: 280, y: 560, w: T, h: 54 },
+  // 2) 前廳（Vestibule）：內框 x 298..982, y 1024..1228
+  { x: 280, y: 1228, w: 288, h: T },
+  { x: 712, y: 1228, w: 288, h: T },
+  { x: 280, y: 1006, w: T, h: 240 },
+  { x: 982, y: 1006, w: T, h: 240 },
+  // 前廳↔窄通道隔牆（中央門洞 x 586..694）
+  { x: 280, y: 1006, w: 306, h: T },
+  { x: 694, y: 1006, w: 306, h: T },
 
-  { x: 1000, y: 416, w: 196, h: T },
-  { x: 1000, y: 596, w: 196, h: T },
-  { x: 1196 - T, y: 416, w: T, h: 198 },
-  { x: 1000 - T, y: 416, w: T, h: 52 },
-  { x: 1000 - T, y: 560, w: T, h: 54 },
+  // 3) 窄通道（Narrow Choke Corridor）：內框 x 586..694, y 862..1006
+  { x: 568, y: 844, w: T, h: 180 },
+  { x: 694, y: 844, w: T, h: 180 },
 
-  // 中廊↔祈禱廳隔牆（中央門洞 x 564..716）
-  { x: 196, y: 406, w: 368, h: T },
-  { x: 716, y: 406, w: 368, h: T },
+  // 4) 中堂（Grand Nave，左右突然拉寬）：內框 x 140..1140, y 444..844
+  // 中堂南牆（中央門洞 x 586..694）
+  { x: 122, y: 844, w: 464, h: T },
+  { x: 694, y: 844, w: 464, h: T },
+  // 中堂左右外牆
+  { x: 122, y: 426, w: T, h: 436 },
+  { x: 1140, y: 426, w: T, h: 436 },
+  // 中堂北端兩根八角石柱實體碰撞（拱衛祭壇 I）
+  { x: 459, y: 497, w: 34, h: 34 },
+  { x: 787, y: 497, w: 34, h: 34 },
+  // 中堂↔祈禱廳隔牆（中央門洞 x 564..716）
+  { x: 122, y: 426, w: 442, h: T },
+  { x: 716, y: 426, w: 442, h: T },
 
-  // 3) 祈禱廳（Prayer Hall）：x 196..1084, y 204..424
-  { x: 196, y: 204, w: T, h: 220 },
-  { x: 1084 - T, y: 204, w: T, h: 220 },
+  // 5) 祈禱廳（Prayer Hall / 後段既有區）：內框 x 214..1066, y 244..426
+  { x: 196, y: 226, w: T, h: 218 },
+  { x: 1066, y: 226, w: T, h: 218 },
   // 祈禱廳兩排八角形石柱實體碰撞
-  { x: 434, y: 266, w: 34, h: 34 },
-  { x: 434, y: 340, w: 34, h: 34 },
-  { x: 812, y: 266, w: 34, h: 34 },
-  { x: 812, y: 340, w: 34, h: 34 },
-
+  { x: 434, y: 289, w: 34, h: 34 },
+  { x: 434, y: 359, w: 34, h: 34 },
+  { x: 812, y: 289, w: 34, h: 34 },
+  { x: 812, y: 359, w: 34, h: 34 },
   // 祈禱廳↔祭壇密室隔牆（中央結界門洞 x 570..710）
-  { x: 196, y: 204, w: 374, h: T },
-  { x: 710, y: 204, w: 374, h: T },
+  { x: 196, y: 226, w: 374, h: T },
+  { x: 710, y: 226, w: 374, h: T },
 
-  // 4) 祭壇密室（Sanctum / Boss 區）：x 280..1000, y 16..222
+  // 6) 祭壇密室（Sanctum / Boss 區）：內框 x 298..982, y 34..226
   { x: 280, y: 16, w: 720, h: T },
-  { x: 280, y: 16, w: T, h: 206 },
-  { x: 1000 - T, y: 16, w: T, h: 206 },
+  { x: 280, y: 16, w: T, h: 228 },
+  { x: 982, y: 16, w: T, h: 228 },
 ];
 
 const CHURCH_ROOMS = [
-  { id: 'vestibule', label: '01 // 前廳（ENTRY）', x: 298, y: 614, w: 684, h: 112, tint: 'rgba(13, 20, 30, 0.52)' },
-  { id: 'chapel_left', label: '側室 W', x: 102, y: 434, w: 178, h: 162, tint: 'rgba(14, 17, 24, 0.62)' },
-  { id: 'nave', label: '02 // 中廊', x: 298, y: 424, w: 684, h: 172, tint: 'rgba(13, 18, 26, 0.44)' },
-  { id: 'chapel_right', label: '側室 E', x: 1000, y: 434, w: 178, h: 162, tint: 'rgba(14, 17, 24, 0.62)' },
-  { id: 'prayer', label: '03 // 祈禱廳', x: 214, y: 222, w: 852, h: 184, tint: 'rgba(14, 19, 28, 0.46)' },
-  { id: 'sanctum', label: '04 // 祭壇密室', x: 298, y: 34, w: 684, h: 170, tint: 'rgba(22, 11, 14, 0.48)' },
+  { id: 'extraction', label: '', x: 568, y: 1246, w: 144, h: 198, tint: 'rgba(11, 17, 25, 0.56)' },
+  { id: 'vestibule', label: '', x: 298, y: 1024, w: 684, h: 204, tint: 'rgba(13, 20, 30, 0.50)' },
+  { id: 'corridor_choke', label: '', x: 586, y: 862, w: 108, h: 144, tint: 'rgba(12, 16, 24, 0.54)' },
+  { id: 'nave', label: '', x: 140, y: 444, w: 1000, h: 400, tint: 'rgba(13, 18, 26, 0.42)' },
+  { id: 'prayer', label: '', x: 214, y: 244, w: 852, h: 182, tint: 'rgba(14, 19, 28, 0.46)' },
+  { id: 'sanctum', label: '', x: 298, y: 34, w: 684, h: 192, tint: 'rgba(22, 11, 14, 0.48)' },
 ];
 
 const CHURCH_DOORWAYS = [
-  { id: 'vestibule_to_nave', x: 640, y: 605, w: 152, h: T, orient: 'h', room: 'nave' },
-  { id: 'nave_to_prayer', x: 640, y: 415, w: 152, h: T, orient: 'h', room: 'prayer' },
-  { id: 'prayer_to_sanctum', x: 640, y: 213, w: 140, h: T, orient: 'h', room: 'sanctum' },
-  { id: 'nave_to_left', x: 289, y: 514, w: T, h: 92, orient: 'v', room: 'chapel_left' },
-  { id: 'nave_to_right', x: 991, y: 514, w: T, h: 92, orient: 'v', room: 'chapel_right' },
+  { id: 'extraction_to_vestibule', x: 640, y: 1237, w: 144, h: T, orient: 'h', room: 'vestibule' },
+  { id: 'vestibule_to_choke', x: 640, y: 1015, w: 108, h: T, orient: 'h', room: 'corridor_choke' },
+  { id: 'choke_to_nave', x: 640, y: 853, w: 108, h: T, orient: 'h', room: 'nave' },
+  { id: 'nave_to_prayer', x: 640, y: 435, w: 152, h: T, orient: 'h', room: 'prayer' },
+  { id: 'prayer_to_sanctum', x: 640, y: 235, w: 140, h: T, orient: 'h', room: 'sanctum' },
 ];
 
-const CHURCH_EXTRACTION = { x: 640, y: 668, radius: 40 };
+const CHURCH_EXTRACTION = { x: 640, y: 1386, radius: 40 };
 
-// 移除大面積模糊圓光圈與舊簡易法陣／鎖鏈，改由本模組 _ensureArtCache() 與 drawCandleCluster() 繪製
+// 移除大面積模糊圓光圈，中央紅毯主走道暢通貫穿全場
 const CHURCH_PROPS = [
-  { kind: 'carpet', x: 604, y: 40, w: 72, h: 682 },
+  { kind: 'carpet', x: 598, y: 40, w: 84, h: 1396 },
 
-  // 前廳：長椅
-  { kind: 'bench', x: 454, y: 634, w: 100, h: 20 },
-  { kind: 'bench', x: 726, y: 634, w: 100, h: 20 },
-  { kind: 'bench', x: 454, y: 682, w: 100, h: 20 },
-  { kind: 'bench', x: 726, y: 682, w: 100, h: 20 },
+  // 前廳：對稱入口長椅
+  { kind: 'bench', x: 380, y: 1076, w: 156, h: 20 },
+  { kind: 'bench', x: 744, y: 1076, w: 156, h: 20 },
+  { kind: 'bench', x: 380, y: 1146, w: 156, h: 20 },
+  { kind: 'bench', x: 744, y: 1146, w: 156, h: 20 },
 
-  // 中廊與側室：長椅與方向箭頭
-  { kind: 'bench', x: 366, y: 478, w: 162, h: 20 },
-  { kind: 'bench', x: 366, y: 530, w: 162, h: 20 },
-  { kind: 'bench', x: 752, y: 478, w: 162, h: 20 },
-  { kind: 'bench', x: 752, y: 530, w: 162, h: 20 },
-  { kind: 'door_arrow', x: 326, y: 514, dir: 'left' },
-  { kind: 'door_arrow', x: 954, y: 514, dir: 'right' },
-  { kind: 'bench', x: 132, y: 468, w: 112, h: 20 },
-  { kind: 'bench', x: 132, y: 534, w: 112, h: 20 },
-  { kind: 'bench', x: 1036, y: 468, w: 112, h: 20 },
-  { kind: 'bench', x: 1036, y: 534, w: 112, h: 20 },
+  // 中堂：左右對稱 5 排長椅，中央留出寬敞暢通的紅毯主走道
+  { kind: 'bench', x: 204, y: 602, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 602, w: 220, h: 20 },
+  { kind: 'bench', x: 204, y: 650, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 650, w: 220, h: 20 },
+  { kind: 'bench', x: 204, y: 698, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 698, w: 220, h: 20 },
+  { kind: 'bench', x: 204, y: 746, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 746, w: 220, h: 20 },
+  { kind: 'bench', x: 204, y: 794, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 794, w: 220, h: 20 },
+
+  // 中堂北端：拱衛祭壇 I 的八角形石柱
+  { kind: 'pillar_oct', x: 476, y: 514, r: 22 },
+  { kind: 'pillar_oct', x: 804, y: 514, r: 22 },
 
   // 祈禱廳：兩排八角形石柱＋多排木製長椅
-  { kind: 'pillar_oct', x: 451, y: 283, r: 22 },
-  { kind: 'pillar_oct', x: 451, y: 357, r: 22 },
-  { kind: 'pillar_oct', x: 829, y: 283, r: 22 },
-  { kind: 'pillar_oct', x: 829, y: 357, r: 22 },
-  { kind: 'bench', x: 256, y: 264, w: 140, h: 20 },
-  { kind: 'bench', x: 256, y: 310, w: 140, h: 20 },
-  { kind: 'bench', x: 256, y: 356, w: 140, h: 20 },
-  { kind: 'bench', x: 884, y: 264, w: 140, h: 20 },
-  { kind: 'bench', x: 884, y: 310, w: 140, h: 20 },
-  { kind: 'bench', x: 884, y: 356, w: 140, h: 20 },
+  { kind: 'pillar_oct', x: 451, y: 306, r: 22 },
+  { kind: 'pillar_oct', x: 451, y: 376, r: 22 },
+  { kind: 'pillar_oct', x: 829, y: 306, r: 22 },
+  { kind: 'pillar_oct', x: 829, y: 376, r: 22 },
+  { kind: 'bench', x: 256, y: 284, w: 140, h: 20 },
+  { kind: 'bench', x: 256, y: 332, w: 140, h: 20 },
+  { kind: 'bench', x: 256, y: 380, w: 140, h: 20 },
+  { kind: 'bench', x: 884, y: 284, w: 140, h: 20 },
+  { kind: 'bench', x: 884, y: 332, w: 140, h: 20 },
+  { kind: 'bench', x: 884, y: 380, w: 140, h: 20 },
 ];
 
 // 清空舊式大面積模糊光圈（改為成簇小亮點燭台群）
@@ -162,68 +184,121 @@ const CHURCH_WARM_LIGHTS = [];
 // 成簇點狀燭台群（每簇 5～7 顆暖白／金橘色光點＋小半徑柔光）
 const CANDLE_CLUSTERS = [
   // 祭壇密室四隅與法陣周邊
-  { x: 350, y: 66, count: 6 },
-  { x: 930, y: 66, count: 6 },
-  { x: 350, y: 178, count: 5 },
-  { x: 930, y: 178, count: 5 },
-  { x: 522, y: 146, count: 7 },
-  { x: 758, y: 146, count: 7 },
-  { x: 552, y: 74, count: 5 },
-  { x: 728, y: 74, count: 5 },
-  // 祈禱廳角落與中廊
-  { x: 242, y: 246, count: 5 },
-  { x: 1038, y: 246, count: 5 },
-  { x: 328, y: 446, count: 5 },
-  { x: 952, y: 446, count: 5 },
+  { x: 350, y: 74, count: 6 },
+  { x: 930, y: 74, count: 6 },
+  { x: 350, y: 192, count: 5 },
+  { x: 930, y: 192, count: 5 },
+  { x: 522, y: 162, count: 7 },
+  { x: 758, y: 162, count: 7 },
+  { x: 552, y: 84, count: 5 },
+  { x: 728, y: 84, count: 5 },
+  // 祈禱廳角落
+  { x: 242, y: 266, count: 5 },
+  { x: 1038, y: 266, count: 5 },
+  // 中堂四角與走道兩側
+  { x: 176, y: 478, count: 5 },
+  { x: 1104, y: 478, count: 5 },
+  { x: 176, y: 812, count: 5 },
+  { x: 1104, y: 812, count: 5 },
+  // 窄通道兩端
+  { x: 602, y: 932, count: 5 },
+  { x: 678, y: 932, count: 5 },
   // 前廳兩側
-  { x: 332, y: 640, count: 5 },
-  { x: 948, y: 640, count: 5 },
-  // 側室燭簇
-  { x: 128, y: 458, count: 5 },
-  { x: 1152, y: 458, count: 5 },
+  { x: 332, y: 1068, count: 5 },
+  { x: 948, y: 1068, count: 5 },
+  { x: 332, y: 1190, count: 5 },
+  { x: 948, y: 1190, count: 5 },
+  // 撤離長走廊入口燈火
+  { x: 586, y: 1320, count: 5 },
+  { x: 694, y: 1320, count: 5 },
 ];
 
-// 祈禱廳 4 座可破壞的指引燈（調軟血量，1～2 槍即可破壞）
+// 中堂北端、環繞祭壇 I 的 4 座可破壞指引燈
 const GUIDING_LAMP_DEFS = [
-  { id: 'lamp_sw', label: '指引燈 SW', x: 528, y: 362, radius: 18, maxHp: 22 },
-  { id: 'lamp_se', label: '指引燈 SE', x: 752, y: 362, radius: 18, maxHp: 22 },
-  { id: 'lamp_nw', label: '指引燈 NW', x: 528, y: 290, radius: 18, maxHp: 22 },
-  { id: 'lamp_ne', label: '指引燈 NE', x: 752, y: 290, radius: 18, maxHp: 22 },
+  { id: 'lamp_sw', label: '指引燈 SW', x: 536, y: 556, radius: 18, maxHp: 22 },
+  { id: 'lamp_se', label: '指引燈 SE', x: 744, y: 556, radius: 18, maxHp: 22 },
+  { id: 'lamp_nw', label: '指引燈 NW', x: 536, y: 478, radius: 18, maxHp: 22 },
+  { id: 'lamp_ne', label: '指引燈 NE', x: 744, y: 478, radius: 18, maxHp: 22 },
 ];
 
-const CHURCH_MINION_SPAWNS = [
-  { x: 192, y: 506 },
-  { x: 1088, y: 506 },
-  { x: 328, y: 310 },
-  { x: 952, y: 310 },
+// 進度綁定小兵波次座標（全部推至房間左右最外側牆邊安全區，距內牆 14px，避開中央紅毯 x: 598..682 與祭壇／長椅；無預警圓環直接刷出）
+const CHURCH_MINION_RADIUS = 11.5; // 約 0.72× 原尺寸（16px），與 0.64× 角色比例協調
+const ALTAR_HAMMER_HITS = 3; // 大錘敲破一座祭壇所需命中次數
+const ALTAR1_GUARD_COOLDOWN = 6.5; // 祭壇 I 未破前，固定守備補兵冷卻秒數
+const ALTAR1_GUARD_MAX_ALIVE = 6; // 中堂／祭壇 I 同場守衛上限
+const ALTAR1_GUARD_BATCH_SIZE = 2; // 每次守備補兵數量（左右對稱包抄）
+
+// 前廳（開場試水，直接存在，左右最外側牆邊）
+const CHURCH_OPENING_MINION_SPAWNS = [
+  { x: 312, y: 1194 },
+  { x: 968, y: 1194 },
 ];
+
+// 中堂／祭壇 I — 第 1 波（踏進中堂時刷 4 隻，左右最外側牆邊）
+const CHURCH_NAVE_WAVE1_SPAWNS = [
+  { x: 154, y: 760 },
+  { x: 1126, y: 760 },
+  { x: 154, y: 650 },
+  { x: 1126, y: 650 },
+];
+
+// 中堂／祭壇 I — 第 2 波與固定守備輪換點（左右最外側牆邊）
+const CHURCH_NAVE_WAVE2_SPAWNS = [
+  { x: 154, y: 472 },
+  { x: 1126, y: 472 },
+  { x: 154, y: 556 },
+  { x: 1126, y: 556 },
+];
+
+// 祈禱廳／祭壇 II — 第 1 波（踏進祈禱廳時刷 3 隻，左右最外側牆邊）
+const CHURCH_PRAYER_WAVE1_SPAWNS = [
+  { x: 228, y: 366 },
+  { x: 1052, y: 366 },
+  { x: 228, y: 264 },
+];
+
+// 祈禱廳／祭壇 II — 第 2 波（開始敲祭壇 II 或清完前波時補 3 隻，左右最外側牆邊）
+const CHURCH_PRAYER_WAVE2_SPAWNS = [
+  { x: 1052, y: 264 },
+  { x: 228, y: 318 },
+  { x: 1052, y: 318 },
+];
+
+// 墮天使（Boss）血量倍率與總血量（方便後續試玩微調）
+export const ANGEL_MAX_HP_MULT = 2.2;
+export const ANGEL_MAX_HP = Math.round(ANOMALY_CONFIG.phase2MaxHp * ANGEL_MAX_HP_MULT); // 960 * 2.2 = 2112
 
 const ALTAR_DEFS = [
-  { id: 'altar_1', roman: 'I', label: '祭壇 I', labelPos: 'above', zone: 'nave', x: 640, y: 472, radius: 22, maxHp: 130 },
-  { id: 'altar_2', roman: 'II', label: '祭壇 II', labelPos: 'above', zone: 'prayer', x: 640, y: 294, radius: 22, maxHp: 150 },
-  { id: 'altar_3', roman: 'III', label: '祭壇 III', labelPos: 'below', zone: 'sanctum', x: 640, y: 152, radius: 22, maxHp: 165 },
+  { id: 'altar_1', roman: 'I', label: '祭壇 I', labelPos: 'above', zone: 'nave', x: 640, y: 516, radius: 22, maxHp: 130 },
+  { id: 'altar_2', roman: 'II', label: '祭壇 II', labelPos: 'above', zone: 'prayer', x: 640, y: 330, radius: 22, maxHp: 150 },
+  { id: 'altar_3', roman: 'III', label: '祭壇 III', labelPos: 'below', zone: 'sanctum', x: 640, y: 166, radius: 22, maxHp: 165 },
 ];
 
-const ANGEL_HOME = { x: 640, y: 88 };
+const ANGEL_HOME = { x: 640, y: 98 };
 // 墮天使嚴格鎖死於祭壇密室內的安全邊界（與四周內牆及南側門洞保持距離）
-const SANCTUM_BOSS_BOUNDS = { minX: 364, maxX: 916, minY: 66, maxY: 158 };
+const SANCTUM_BOSS_BOUNDS = { minX: 364, maxX: 916, minY: 66, maxY: 174 };
 
 // 5 條金屬節點鎖鏈錨點（從墮天使週邊拉緊固定至地面法陣與祭壇 III）
 const CHAIN_ANCHORS = [
-  { x: 486, y: 66, fromOffset: { x: -24, y: -6 } },
-  { x: 794, y: 66, fromOffset: { x: 24, y: -6 } },
-  { x: 468, y: 166, fromOffset: { x: -22, y: 10 } },
-  { x: 812, y: 166, fromOffset: { x: 22, y: 10 } },
-  { x: 640, y: 152, fromOffset: { x: 0, y: 20 } },
+  { x: 486, y: 74, fromOffset: { x: -24, y: -6 } },
+  { x: 794, y: 74, fromOffset: { x: 24, y: -6 } },
+  { x: 468, y: 180, fromOffset: { x: -22, y: 10 } },
+  { x: 812, y: 180, fromOffset: { x: 22, y: 10 } },
+  { x: 640, y: 166, fromOffset: { x: 0, y: 20 } },
 ];
 
-// 一隊三人理智直視抗性（唯有直視 40° 內且無遮擋時流失；已補償 squad.js +2.0/s 基礎恢復，約 10～12 秒歸零）
+// 一隊三人理智直視抗性（唯有直視 70° 內流失；約 6～8 秒歸零）
 export const TEAM1_GAZE_DRAIN = {
-  recon_1: 10.2, // 鷹眼：最慢（淨流失 ~8.2/s，約 12.2s）
-  recon_2: 11.2, // 夜梟：標準（淨流失 ~9.2/s，約 10.9s）
-  recon_3: 12.6, // 灰狼：最快（淨流失 ~10.6/s，約 9.4s）
+  recon_1: 15.2, // 鷹眼：最慢（淨流失 ~13.2/s，約 7.6s）
+  recon_2: 16.8, // 夜梟：標準（淨流失 ~14.8/s，約 6.8s）
+  recon_3: 18.8, // 灰狼：最快（淨流失 ~16.8/s，約 6.0s）
 };
-const GAZE_DIRECT_COS = Math.cos((40 * Math.PI) / 180); // 直視夾角約 40°
+// 二隊脫困戰直視墮天使理智淨流失（已設 lockSanityRegen，連續直視約 10–14s 見底；餃子完全免疫）
+export const TEAM2_GAZE_DRAIN = {
+  leiming: 8.6, // 雷鳴：~11.6s 歸零
+  panshi: 7.8, // 磐石：~12.8s 歸零
+};
+const GAZE_DIRECT_COS = Math.cos((70 * Math.PI) / 180); // 放寬直視判定至 ±70°，大致朝 Boss 方向即扣理智
 const TEAM1_SLOW_SPEED = 128; // 放慢一隊預設推進節奏
 
 // 模組層級單例按鍵偵測（用於撿起掉落破城大錘、以及辨識玩家是否主動切換至持槌者）
@@ -254,13 +329,11 @@ const HAMMER_CHARGE_DURATION = 2.0; // AI／手動大錘蓄力時間（1.8～2.2
 const HAMMER_INTERRUPT_STUN = 0.6; // 被小兵打斷蓄力後的短暫硬直秒數
 
 function churchGetZone(x, y) {
-  if (y >= 604) return 'vestibule';
-  if (y >= 416) {
-    if (x < 289) return 'chapel_left';
-    if (x > 991) return 'chapel_right';
-    return 'nave';
-  }
-  if (y >= 214) return 'prayer';
+  if (y >= 1237) return 'extraction';
+  if (y >= 1015) return 'vestibule';
+  if (y >= 853) return 'corridor_choke';
+  if (y >= 435) return 'nave';
+  if (y >= 235) return 'prayer';
   return 'sanctum';
 }
 
@@ -567,8 +640,7 @@ function drawDroppedHammer(ctx, x, y, time) {
   ctx.rotate(-0.55);
   drawWarHammerShape(ctx, 0);
   ctx.restore();
-
-  drawPillLabel(ctx, '破城大錘 [按 E 撿起]', x, y - 30, '#FACC15', '#FEF08A', 9);
+  // 已移除掉落大錘 pill label，保留金色光環與錘體圖示
 }
 
 // 建立《聖骸教堂》靜態離屏快取畫布：
@@ -577,8 +649,8 @@ function drawDroppedHammer(ctx, x, y, time) {
 //   - 密室壁龕與對稱石棺／十字碑
 function buildChurchArtCache() {
   const c = document.createElement('canvas');
-  c.width = WORLD_WIDTH;
-  c.height = WORLD_HEIGHT;
+  c.width = CATHEDRAL_WIDTH;
+  c.height = CATHEDRAL_HEIGHT;
   const ctx = c.getContext('2d');
 
   // 0) 牆外無效區：#0c1015 配極淡 45° 斜線剖面線，並挖空室內房間與門洞讓棋盤格石磚透出
@@ -597,9 +669,9 @@ function buildChurchArtCache() {
   const extHatchPattern = ctx.createPattern(extHatchTile, 'repeat');
 
   ctx.fillStyle = '#0c1015';
-  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.fillRect(0, 0, CATHEDRAL_WIDTH, CATHEDRAL_HEIGHT);
   ctx.fillStyle = extHatchPattern;
-  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.fillRect(0, 0, CATHEDRAL_WIDTH, CATHEDRAL_HEIGHT);
 
   for (const room of CHURCH_ROOMS) {
     ctx.clearRect(room.x, room.y, room.w, room.h);
@@ -610,9 +682,9 @@ function buildChurchArtCache() {
 
   // 1) 中央主區：低飽和暖暗棕紅色矩形交錯地磚（帶微弱接縫線）
   const warmZones = [
-    { x: 298, y: 34, w: 684, h: 170 }, // 祭壇密室全區
-    { x: 492, y: 204, w: 296, h: 202 }, // 祈禱廳中央祭壇區
-    { x: 500, y: 406, w: 280, h: 190 }, // 中廊中央祭壇區
+    { x: 298, y: 34, w: 684, h: 192 }, // 祭壇密室全區
+    { x: 492, y: 244, w: 296, h: 182 }, // 祈禱廳中央區
+    { x: 472, y: 444, w: 336, h: 400 }, // 中堂中央祭壇與主走道
   ];
 
   const tileW = 36;
@@ -643,13 +715,13 @@ function buildChurchArtCache() {
     ctx.restore();
   }
 
-  // 重新壓回中央低飽和紅地毯金邊質感（不被暖棕紅磚蓋淡）
+  // 重新壓回中央低飽和紅地毯金邊質感（貫穿撤離走廊至祭壇密室）
   ctx.save();
   ctx.fillStyle = 'rgba(116, 22, 46, 0.64)';
-  ctx.fillRect(604, 40, 72, 682);
+  ctx.fillRect(598, 40, 84, 1396);
   ctx.strokeStyle = 'rgba(212, 168, 72, 0.36)';
   ctx.lineWidth = 1.4;
-  ctx.strokeRect(608, 44, 64, 674);
+  ctx.strokeRect(602, 44, 76, 1388);
   ctx.restore();
 
   // 2) 牆體 45° 斜線陰影紋理（Blueprint Hatching）＋內側銳利冷藍細邊
@@ -678,16 +750,16 @@ function buildChurchArtCache() {
   }
 
   // 3) 祭壇密室左右牆面聖骸壁龕（骨架剪影框）
-  drawOssuaryNiche(ctx, 308, 92, 'right');
-  drawOssuaryNiche(ctx, 308, 152, 'right');
-  drawOssuaryNiche(ctx, 972, 92, 'left');
-  drawOssuaryNiche(ctx, 972, 152, 'left');
+  drawOssuaryNiche(ctx, 308, 98, 'right');
+  drawOssuaryNiche(ctx, 308, 166, 'right');
+  drawOssuaryNiche(ctx, 972, 98, 'left');
+  drawOssuaryNiche(ctx, 972, 166, 'left');
 
   // 4) 兩側對稱石棺／十字碑
-  drawSarcophagus(ctx, 386, 118, 48, 26, 'h');
-  drawSarcophagus(ctx, 894, 118, 48, 26, 'h');
-  drawSarcophagus(ctx, 404, 670, 42, 24, 'v');
-  drawSarcophagus(ctx, 876, 670, 42, 24, 'v');
+  drawSarcophagus(ctx, 386, 128, 48, 26, 'h');
+  drawSarcophagus(ctx, 894, 128, 48, 26, 'h');
+  drawSarcophagus(ctx, 404, 1110, 42, 24, 'v');
+  drawSarcophagus(ctx, 876, 1110, 42, 24, 'v');
 
   return c;
 }
@@ -717,6 +789,19 @@ export function createStage01Church() {
     hammerLastHp: null,
     // 理智失控叛變子彈清單
     insaneBullets: [],
+    // 進度綁定小兵波次與 0.6s 地板預警圓環狀態
+    pendingMinionSpawns: [],
+    waveState: {
+      naveWave1: false,
+      naveWave2: false,
+      naveStopped: false,
+      prayerWave1: false,
+      prayerWave2: false,
+      prayerStopped: false,
+    },
+    altar1GuardTimer: ALTAR1_GUARD_COOLDOWN,
+    altar1GuardCursor: 0,
+    _nextMinionId: 100,
     // 二階段脫困 4 招技能與牧師收容過場狀態
     freedMode: false,
     freedSanityRipples: [],
@@ -756,7 +841,7 @@ export function createStage01Church() {
         zoomSmoothing: 4.5,
         mouseLead: 0.14,
         maxMouseLead: 88,
-        bounds: { minX: 72, maxX: 1208, minY: 0, maxY: 760 },
+        bounds: { minX: 72, maxX: 1208, minY: 0, maxY: CATHEDRAL_HEIGHT },
       };
     },
 
@@ -770,6 +855,8 @@ export function createStage01Church() {
           enableAO: true,
           focusedLights: true,
           fogAlpha: 0.50,
+          operativeScale: 0.64,
+          customOpBars: true,
           wallStyle: 'solid',
           wallCore: '#070B12',
           wallTopFace: '#0D131E',
@@ -779,6 +866,9 @@ export function createStage01Church() {
           warmLightColor: '#F97316',
         },
         layout: {
+          worldWidth: CATHEDRAL_WIDTH,
+          worldHeight: CATHEDRAL_HEIGHT,
+          playBounds: { minX: 140, maxX: 1140, minY: 34, maxY: 1444 },
           walls: CHURCH_WALLS,
           rooms: CHURCH_ROOMS,
           doorways: CHURCH_DOORWAYS,
@@ -794,10 +884,10 @@ export function createStage01Church() {
     getReconWaypoints() {
       if (!this.lampsCleared) {
         return [
-          { x: 560, y: 374 },
-          { x: 720, y: 374 },
-          { x: 560, y: 306 },
-          { x: 720, y: 306 },
+          { x: 536, y: 556 },
+          { x: 744, y: 556 },
+          { x: 536, y: 478 },
+          { x: 744, y: 478 },
         ];
       }
       return [
@@ -818,7 +908,7 @@ export function createStage01Church() {
         if (!this.lampsCleared) {
           return {
             hidden: false,
-            label: '前置目標：祈禱廳指引燈',
+            label: '前置目標：中堂指引燈',
             steps: `指引燈 ${lampsDown}/4`,
             percent: Math.round((lampsDown / 4) * 50),
           };
@@ -908,17 +998,19 @@ export function createStage01Church() {
       const offsets =
         phase === 1
           ? [
-              { dx: 0, dy: -16 },
-              { dx: -48, dy: 8 },
-              { dx: 48, dy: 8 },
+              { dx: 0, dy: -22 },
+              { dx: -36, dy: 6 },
+              { dx: 36, dy: 6 },
             ]
           : [
-              { dx: -48, dy: 8 },
-              { dx: 0, dy: -16 },
-              { dx: 48, dy: 8 },
+              { dx: -36, dy: 6 },
+              { dx: 0, dy: -22 },
+              { dx: 36, dy: 6 },
             ];
 
       ctx.squad.operatives.forEach((op, i) => {
+        if (op._baseRadius == null) op._baseRadius = op.radius;
+        op.radius = +(op._baseRadius * 0.64).toFixed(2);
         const off = offsets[i] || { dx: 0, dy: 0 };
         op.x = CHURCH_EXTRACTION.x + off.dx;
         op.y = CHURCH_EXTRACTION.y + off.dy;
@@ -931,21 +1023,36 @@ export function createStage01Church() {
         resolveCircleWalls(op, op.radius);
       });
 
-      ctx.enemyMgr.minions = CHURCH_MINION_SPAWNS.map((msp, idx) => {
-        const msafe = clampOutsideWalls(msp.x, msp.y, 18);
+      this.pendingMinionSpawns = [];
+      this.waveState = {
+        naveWave1: false,
+        naveWave2: false,
+        naveStopped: false,
+        prayerWave1: false,
+        prayerWave2: false,
+        prayerStopped: false,
+      };
+      this.altar1GuardTimer = ALTAR1_GUARD_COOLDOWN;
+      this.altar1GuardCursor = 0;
+      this._nextMinionId = CHURCH_OPENING_MINION_SPAWNS.length + 1;
+
+      ctx.enemyMgr.minions = CHURCH_OPENING_MINION_SPAWNS.map((msp, idx) => {
+        const msafe = clampOutsideWalls(msp.x, msp.y, CHURCH_MINION_RADIUS + 2);
         return {
           id: idx + 1,
           x: msafe.x,
           y: msafe.y,
           kbVx: 0,
           kbVy: 0,
-          radius: 16,
+          radius: CHURCH_MINION_RADIUS,
           hp: 42,
           maxHp: 42,
           dead: false,
           attackCd: 1.25 + Math.random() * 0.6,
           aimAngle: Math.PI / 2,
           hurtFlash: 0,
+          waveZone: 'vestibule',
+          waveNum: 0,
         };
       });
 
@@ -970,8 +1077,8 @@ export function createStage01Church() {
           patrolAngle: 0,
           aimAngle: Math.PI / 2,
           radius: 22,
-          hp: ANOMALY_CONFIG.phase2MaxHp,
-          maxHp: ANOMALY_CONFIG.phase2MaxHp,
+          hp: ANGEL_MAX_HP,
+          maxHp: ANGEL_MAX_HP,
           state: 'patrol',
           stateTimer: 0,
           attackCd: 1.8,
@@ -1030,6 +1137,7 @@ export function createStage01Church() {
       this.altars = ALTAR_DEFS.map((a) => ({
         ...a,
         hp: a.maxHp,
+        hammerHits: 0,
         destroyed: false,
         chargePct: 0,
         glowTimer: 0,
@@ -1038,12 +1146,12 @@ export function createStage01Church() {
 
       ctx.enemyMgr.reset();
       this._setupMapAndSpawns(ctx, 1);
-      ctx.effects.spawnRipple(640, 668, { color: '#7BA6C7', maxRadius: 115, duration: 0.6, count: 2 });
+      ctx.effects.spawnRipple(640, 1386, { color: '#7BA6C7', maxRadius: 115, duration: 0.6, count: 2 });
 
       ctx.effects.showBanner(
-        '異界行動 #02 // 前置目標：指引燈 0/4',
-        '一隊由前廳推進至祈禱廳，先開槍打掉全部 4 個指引燈以解鎖情報與密室',
-        3.4
+        '前置目標：指引燈 0/4',
+        '推進至中堂北端祭壇 I，摧毀四周 4 座指引燈',
+        3.2
       );
     },
 
@@ -1134,6 +1242,7 @@ export function createStage01Church() {
       this.altars = ALTAR_DEFS.map((a) => ({
         ...a,
         hp: a.maxHp,
+        hammerHits: 0,
         destroyed: false,
         chargePct: 0,
         glowTimer: 0,
@@ -1145,9 +1254,9 @@ export function createStage01Church() {
       this._setupMapAndSpawns(ctx, 2);
 
       ctx.effects.showBanner(
-        '異界行動 #02 // 二隊收容戰',
-        '左鍵近戰砸毀祭壇 I・II，再由持大錘隊員進入密室摧毀祭壇 III',
-        3.4
+        '第二階段 // 收容作業',
+        '破壞祭壇 I・II，並由持錘單位進入密室破壞祭壇 III',
+        3.2
       );
     },
 
@@ -1155,8 +1264,16 @@ export function createStage01Church() {
       const intact = this.altars.filter((a) => !a.destroyed);
       if (intact.length === 0) return null;
       if (op && op.id === this.hammerHolderId) {
-        const a12 = intact.find((a) => a.id !== 'altar_3');
-        return a12 || intact[0];
+        let best = intact[0];
+        let bestD = Infinity;
+        for (const a of intact) {
+          const d = dist(op.x, op.y, a.x, a.y);
+          if (d < bestD) {
+            bestD = d;
+            best = a;
+          }
+        }
+        return best;
       }
       return intact.find((a) => a.id !== 'altar_3') || null;
     },
@@ -1172,8 +1289,7 @@ export function createStage01Church() {
           this.threatBoost = Math.min(100, this.threatBoost + 30);
           ctx.effects.spawnPing(a.x, a.y, '#F43F5E', 88);
           ctx.effects.spawnSquareDebris(a.x, a.y, 0, 18, Math.PI * 2, ['#F43F5E', '#FDE047', '#FFFFFF']);
-          ctx.effects.spawnLabel(a.x, a.y - 46, '充能 +30%', '#FF4D6D', 1.35);
-          ctx.effects.addShake(8, 0.2);
+          // 炸藥充能不震動畫面
           ctx.audio.playTimeStopWarn();
 
           if (!this.reconIntelExplosive && this.lampsCleared) {
@@ -1199,7 +1315,7 @@ export function createStage01Church() {
         ctx.effects.spawnScorchMark(lamp.x, lamp.y, 22);
         ctx.effects.spawnDustPuffs(lamp.x, lamp.y, 8);
         ctx.effects.spawnSquareDebris(lamp.x, lamp.y, 0, 14, Math.PI * 2, ['#1E293B', '#334155', '#0F172A', '#FDBA74']);
-        ctx.camera?.triggerCameraShake(5, 0.14);
+        ctx.camera?.triggerCameraShake(2.0, 0.1);
 
         const remaining = this.guidingLamps.filter((l) => !l.destroyed).length;
         if (remaining > 0) {
@@ -1228,7 +1344,7 @@ export function createStage01Church() {
     },
 
     _hitAltarWithHammer(a, op, aimX, aimY, damage, ctx) {
-      // 祭壇 III：持大錘者皆可破壞；非餃子（無母體加成）傷害降低，需要較多下
+      // 祭壇 III：持大錘者皆可破壞
       if (a.id === 'altar_3') {
         if (op.id !== this.hammerHolderId) {
           ctx.effects.showBanner('需要破城大錘', '請切換持錘隊員或靠近掉落的大錘按 E 撿起', 1.8);
@@ -1244,33 +1360,24 @@ export function createStage01Church() {
         return true;
       }
 
-      let hammerDmg;
-      if (a.id === 'altar_3' && op.id !== 'jiaozi') {
-        hammerDmg = 34; // 無母體加成，需 5 下砸毀（防止軟鎖死）
+      // 大錘 3 下破一座祭壇（固定每次扣 1/3 血量，無浮字跳字）
+      a.hammerHits = (a.hammerHits || 0) + 1;
+      if (a.hammerHits >= ALTAR_HAMMER_HITS) {
+        a.hp = 0;
       } else {
-        hammerDmg = op.id === 'jiaozi' ? Math.max(damage, 62) : Math.max(damage, 42);
+        a.hp = Math.max(1, Math.round(a.maxHp * (1 - a.hammerHits / ALTAR_HAMMER_HITS)));
       }
-
-      a.hp = Math.max(0, a.hp - hammerDmg);
       a.hurtFlash = 0.15;
       ctx.audio.playShieldBash();
-      ctx.effects.spawnGroundCrack(a.x, a.y, 26);
+      ctx.effects.spawnGroundCrack(a.x, a.y, 20 + a.hammerHits * 4);
       ctx.effects.spawnSquareDebris(
         a.x,
         a.y,
         Math.atan2(aimY - op.y, aimX - op.x),
-        14,
+        10 + a.hammerHits * 3,
         1.5,
-        ['#FDE047', '#FFFFFF', '#94A3B8']
+        ['#C8A048', '#E2E8F0', '#94A3B8']
       );
-      ctx.effects.spawnLabel(
-        a.x,
-        a.y - 44,
-        a.id === 'altar_3' && op.id !== 'jiaozi' ? `接手砸擊 -${hammerDmg}` : `破城錘 -${Math.round(hammerDmg)}`,
-        '#FEF08A',
-        0.85
-      );
-      ctx.effects.addShake(7, 0.14);
 
       if (a.id === 'altar_2' && !this.angelAwake) {
         this._awakenAngel(ctx, '祭壇 II 受擊 — 墮天使已驚醒！');
@@ -1279,15 +1386,14 @@ export function createStage01Church() {
       if (a.hp <= 0) {
         a.destroyed = true;
         ctx.audio.playInterrupt();
-        ctx.effects.addShake(12, 0.28);
-        ctx.camera?.triggerCameraShake(14, 0.34);
+        ctx.effects.addShake(11, 0.14);
+        ctx.camera?.triggerCameraShake(3.0, 0.18);
         ctx.effects.triggerRedFlash(0.14);
-        ctx.effects.spawnRipple(a.x, a.y, { color: '#F8FAFC', maxRadius: 130, duration: 0.45, count: 2, lineWidth: 1.3 });
+        ctx.effects.spawnRipple(a.x, a.y, { color: '#E2E8F0', maxRadius: 130, duration: 0.45, count: 2, lineWidth: 1.3 });
         ctx.effects.spawnScorchMark(a.x, a.y, 32);
         ctx.effects.spawnGroundCrack(a.x, a.y, 32);
         ctx.effects.spawnDustPuffs(a.x, a.y, 10);
         ctx.effects.spawnSquareDebris(a.x, a.y, 0, 26, Math.PI * 2, ['#1E293B', '#334155', '#0F172A', '#94A3B8']);
-        ctx.effects.spawnLabel(a.x, a.y - 44, `${a.label} 已摧毀！`, '#FEF08A', 1.45);
 
         if (a.id === 'altar_2' && !this.angelAwake) {
           this._awakenAngel(ctx, '祭壇 II 崩毀 — 墮天使驚醒！');
@@ -1315,6 +1421,150 @@ export function createStage01Church() {
         }
       }
       return true;
+    },
+
+    _performHammerSwing(holder, ctx) {
+      const ang = holder.aimAngle ?? -Math.PI / 2;
+      const reach = Math.max(holder.meleeReach || 84, 76) + 18;
+      const impactX = holder.x + Math.cos(ang) * 42;
+      const impactY = holder.y + Math.sin(ang) * 42;
+
+      ctx.audio.playShieldBash();
+      ctx.effects.spawnMeleeSlash(holder.x + Math.cos(ang) * 20, holder.y + Math.sin(ang) * 20, ang, '#C8A048');
+      ctx.effects.spawnGroundCrack(impactX, impactY, 28);
+      ctx.effects.spawnDustPuffs(impactX, impactY, 8);
+      ctx.effects.spawnSquareDebris(impactX, impactY, ang, 12, 1.8, ['#C8A048', '#94A3B8', '#334155']);
+      ctx.camera?.triggerCameraShake(2.6, 0.12);
+      ctx.effects.addShake(6, 0.1);
+
+      // 1) 範圍內小兵：一敲一個直接擊殺（無浮字）
+      if (ctx.enemyMgr?.minions) {
+        for (const m of ctx.enemyMgr.minions) {
+          if (m.dead) continue;
+          const dHolder = dist(holder.x, holder.y, m.x, m.y);
+          const dImpact = dist(impactX, impactY, m.x, m.y);
+          if (dHolder <= reach + m.radius || dImpact <= 66 + m.radius) {
+            ctx.enemyMgr.damageMinion(m, Math.max(m.hp, m.maxHp, 999), ctx.effects, ctx.audio);
+          }
+        }
+      }
+
+      // 2) 範圍內失控隊友
+      for (const ally of ctx.squad.operatives) {
+        if (ally === holder || ally.status !== 'insane') continue;
+        if (dist(holder.x, holder.y, ally.x, ally.y) <= reach + ally.radius + 10) {
+          this._damageInsaneOperative(ally, 999, ctx);
+        }
+      }
+
+      // 3) 範圍內未破祭壇：一錘破一座
+      for (const a of this.altars) {
+        if (a.destroyed) continue;
+        const dHolder = dist(holder.x, holder.y, a.x, a.y);
+        const dImpact = dist(impactX, impactY, a.x, a.y);
+        if (dHolder <= reach + a.radius || dImpact <= 68 + a.radius) {
+          this._hitAltarWithHammer(a, holder, a.x, a.y, a.maxHp, ctx);
+        }
+      }
+    },
+
+    _queueMinionWave(spawns, zone, wave, ctx) {
+      if (!ctx?.enemyMgr?.minions) return;
+      for (const sp of spawns) {
+        const safe = clampOutsideWalls(sp.x, sp.y, CHURCH_MINION_RADIUS + 2);
+        ctx.enemyMgr.minions.push({
+          id: this._nextMinionId++,
+          x: safe.x,
+          y: safe.y,
+          kbVx: 0,
+          kbVy: 0,
+          radius: CHURCH_MINION_RADIUS,
+          hp: 42,
+          maxHp: 42,
+          dead: false,
+          attackCd: 1.0 + Math.random() * 0.5,
+          aimAngle: Math.PI / 2,
+          hurtFlash: 0,
+          waveZone: zone,
+          waveNum: wave,
+        });
+      }
+    },
+
+    _updateMinionWaves(dt, ctx) {
+      this.pendingMinionSpawns.length = 0;
+
+      const ws = this.waveState;
+      const aliveOps = ctx.squad.operatives.filter((o) => o.status === 'alive');
+      if (aliveOps.length === 0) return;
+
+      // 2) 中堂／祭壇 I 守備波次與停刷條件：祭壇 I 被摧毀即停止中堂／祭壇 I 守衛刷怪
+      const altar1 = this.altars.find((a) => a.id === 'altar_1');
+      if (!altar1 || altar1.destroyed) {
+        ws.naveStopped = true;
+      }
+      const lampsDown = this.guidingLamps.filter((l) => l.destroyed).length;
+      if (!ws.naveStopped) {
+        const enteredNave = aliveOps.some((o) => o.y <= 844 && o.y >= 444);
+        if (!ws.naveWave1 && enteredNave) {
+          ws.naveWave1 = true;
+          this.altar1GuardTimer = ALTAR1_GUARD_COOLDOWN;
+          this._queueMinionWave(CHURCH_NAVE_WAVE1_SPAWNS, 'nave', 1, ctx);
+        }
+        if (!ws.naveWave2 && !this.lampsCleared && lampsDown >= 1 && lampsDown < this.guidingLamps.length) {
+          ws.naveWave2 = true;
+          this._queueMinionWave(CHURCH_NAVE_WAVE2_SPAWNS, 'nave', 2, ctx);
+        }
+        // 祭壇 I 未破前：持續定時補出守衛小兵（受同場上限 ALTAR1_GUARD_MAX_ALIVE 約束）
+        if (ws.naveWave1 && altar1 && !altar1.destroyed) {
+          this.altar1GuardTimer -= dt;
+          if (this.altar1GuardTimer <= 0) {
+            this.altar1GuardTimer = ALTAR1_GUARD_COOLDOWN;
+            const naveAlive = ctx.enemyMgr.minions.filter((m) => !m.dead && m.waveZone === 'nave').length;
+            const slots = ALTAR1_GUARD_MAX_ALIVE - naveAlive;
+            if (slots > 0) {
+              const count = Math.min(ALTAR1_GUARD_BATCH_SIZE, slots);
+              const batch = [];
+              for (let k = 0; k < count; k++) {
+                const idx = (this.altar1GuardCursor + k) % CHURCH_NAVE_WAVE2_SPAWNS.length;
+                batch.push(CHURCH_NAVE_WAVE2_SPAWNS[idx]);
+              }
+              this.altar1GuardCursor = (this.altar1GuardCursor + count) % CHURCH_NAVE_WAVE2_SPAWNS.length;
+              this._queueMinionWave(batch, 'nave', 2, ctx);
+            }
+          }
+        }
+      }
+
+      // 3) 祈禱廳／祭壇 II 停刷條件：祭壇 II 破掉即不再刷祈禱廳兵
+      const altar2 = this.altars.find((a) => a.id === 'altar_2');
+      if (!altar2 || altar2.destroyed) {
+        ws.prayerStopped = true;
+      }
+      if (!ws.prayerStopped) {
+        const enteredPrayer = aliveOps.some((o) => o.y <= 426 && o.y >= 244);
+        if (!ws.prayerWave1 && enteredPrayer) {
+          ws.prayerWave1 = true;
+          this._queueMinionWave(CHURCH_PRAYER_WAVE1_SPAWNS, 'prayer', 1, ctx);
+        }
+        if (ws.prayerWave1 && !ws.prayerWave2) {
+          const altar2Hit = altar2.hp < altar2.maxHp;
+          const wave1Alive = ctx.enemyMgr.minions.some(
+            (m) => !m.dead && m.waveZone === 'prayer' && m.waveNum === 1
+          );
+          if (altar2Hit || !wave1Alive) {
+            ws.prayerWave2 = true;
+            this._queueMinionWave(CHURCH_PRAYER_WAVE2_SPAWNS, 'prayer', 2, ctx);
+          }
+        }
+      }
+    },
+
+    getMinionPriorityTarget(squad) {
+      if (this._phase !== 2 || !this.hammerHolderId || !squad?.operatives) return null;
+      const holder = squad.operatives.find((o) => o.id === this.hammerHolderId);
+      if (holder && holder.status === 'alive') return holder;
+      return null;
     },
 
     onMeleeHitAltar(op, aimX, aimY, reach, damage, ctx) {
@@ -1358,16 +1608,30 @@ export function createStage01Church() {
       if (op.hp <= 0) {
         op.status = 'kia';
         op.isInsane = false;
-        ctx.effects.spawnLabel(op.x, op.y - 20, `${op.name} 已擊斃`, '#FCA5A5', 1.2);
         ctx.effects.showBanner(`[失控] ${op.name} 已被處決`, '繼續完成偵察目標或撤回前廳撤離區', 2.4);
       }
+    },
+
+    isHammerHolderAI(op) {
+      if (!op || this._phase !== 2) return false;
+      if (op.id !== this.hammerHolderId) return false;
+      return this.altars.some((a) => !a.destroyed);
+    },
+
+    isOperativeCharging(op) {
+      if (!op || op.status !== 'alive') return false;
+      if (this._phase === 2 && this.hammerHolderId === op.id && this.hammerChargeTimer > 0.02) {
+        return true;
+      }
+      return Boolean(op.isCharging || (op.chargeTimer || 0) > 0);
     },
 
     _awakenAngel(ctx, message) {
       if (this.angelAwake) return;
       this.angelAwake = true;
       const boss = ctx.enemyMgr.boss;
-      if (boss) {
+      const stillBound = !this.freedMode && this.altars.some((a) => !a.destroyed);
+      if (boss && !stillBound) {
         boss.dormant = false;
         boss.exposed = true;
         boss.state = 'chase';
@@ -1375,7 +1639,7 @@ export function createStage01Church() {
       ctx.audio.playTimeStopWarn();
       ctx.effects.addShake(10, 0.28);
       ctx.effects.triggerRedFlash(0.18);
-      ctx.effects.spawnRipple(640, 88, { color: '#B84255', maxRadius: 165, duration: 0.68, count: 3 });
+      ctx.effects.spawnRipple(640, 98, { color: '#B84255', maxRadius: 165, duration: 0.68, count: 3 });
       ctx.effects.showBanner(message, '背對視線減少理智流失，利用八角石柱掩體拉扯！', 3.0);
     },
 
@@ -1399,26 +1663,12 @@ export function createStage01Church() {
         }
       }
 
-      // 3) 子彈打到祭壇（若為撿起破城大錘的遠程隊友於近距離 <= 125px 攻擊，視同揮錘砸祭壇）
-      const shooter = ctx.squad.operatives.find((o) => o.id === p.ownerId);
+      // 3) 子彈打到祭壇：一律不可對祭壇造成傷害（即使射手持有大錘，必須使用大錘近戰揮擊／蓄力砸擊）
       for (const a of this.altars) {
         if (a.destroyed) continue;
         if (dist(p.x, p.y, a.x, a.y) <= a.radius + p.radius) {
-          if (
-            this._phase === 2 &&
-            shooter &&
-            shooter.id === this.hammerHolderId &&
-            shooter.id !== 'jiaozi' &&
-            dist(shooter.x, shooter.y, a.x, a.y) <= 130
-          ) {
-            this._hitAltarWithHammer(a, shooter, a.x, a.y, 28, ctx);
-            return true;
-          }
           a.hurtFlash = 0.08;
           ctx.effects.spawnBurst(p.x, p.y, 4, '#CBD5E1', 100, 2.5);
-          if (Math.random() < 0.3) {
-            ctx.effects.spawnLabel(a.x, a.y - 44, '需大錘破壞', '#94A3B8', 0.65);
-          }
           return true;
         }
       }
@@ -1442,8 +1692,10 @@ export function createStage01Church() {
         l.hurtFlash = Math.max(0, l.hurtFlash - dt);
       }
 
-      // === 機制 3：破城大錘掉落、按 E 接手、持槌自動轉 AI 護衛模式與自動蓄力 ===
-      if (this._phase === 2 && !this.altars[2]?.destroyed) {
+      this._updateMinionWaves(dt, ctx);
+
+      // === 機制 3：破城大錘掉落、按 E 接手、持槌自動轉 AI 護衛模式與隨時隨地蓄力揮擊 ===
+      if (this._phase === 2) {
         // 偵測玩家是否主動按 1/2/3/Tab 切換至持槌者（允許手動接管例外）
         if (_switchKeyQueued) {
           _switchKeyQueued = false;
@@ -1454,7 +1706,8 @@ export function createStage01Church() {
           }
         }
 
-        if (this.hammerHolderId) {
+        const hasIntactAltarForHammer = this.altars.some((a) => !a.destroyed);
+        if (this.hammerHolderId && hasIntactAltarForHammer) {
           const holder = ctx.squad.operatives.find((o) => o.id === this.hammerHolderId);
           if (!holder || holder.status === 'kia' || holder.status === 'insane') {
             const dropPt = holder ? { x: holder.x, y: holder.y } : { x: 640, y: 248 };
@@ -1466,7 +1719,7 @@ export function createStage01Church() {
             this.hammerInterruptStun = 0;
             this.hammerLastHp = null;
             ctx.effects.spawnPing(dropPt.x, dropPt.y, '#FACC15', 86);
-            ctx.effects.showBanner('破城大錘已掉落！', '存活隊員靠近按 E 撿起接手敲毀祭壇 III（需較多下）', 3.4);
+            ctx.effects.showBanner('破城大錘已掉落！', '存活隊員靠近按 E 撿起接手敲毀祭壇 III', 3.4);
           }
         }
 
@@ -1492,8 +1745,8 @@ export function createStage01Church() {
         if (holder) {
           const otherAlive = ctx.squad.operatives.filter((o) => o.status === 'alive' && o !== holder);
 
-          // 只要還有其他存活隊友且玩家未主動切回持槌者 → 自動交由 AI 控制並切換玩家操控給護衛隊友
-          if (otherAlive.length > 0 && !this.manualHammerControl && ctx.squad.active === holder) {
+          // 只要還有未破祭壇與其他存活隊友且玩家未主動切回持槌者 → 自動交由 AI 控制並切換玩家操控給護衛隊友
+          if (hasIntactAltarForHammer && otherAlive.length > 0 && !this.manualHammerControl && ctx.squad.active === holder) {
             ctx.squad.switchTo(otherAlive[0].index, ctx.effects, ctx.audio);
             ctx.effects.showBanner(
               `${holder.name} 持有破城大錘`,
@@ -1502,14 +1755,13 @@ export function createStage01Church() {
             );
           }
 
-          // 受傷打斷蓄力判定（歸零並跳出 [蓄力中斷]，短暫硬直 0.6s 後重新蓄力）
+          // 受傷打斷蓄力判定（歸零，短暫硬直 0.6s 後重新蓄力）
           if (this.hammerLastHp === null) this.hammerLastHp = holder.hp;
           if (holder.hp < this.hammerLastHp) {
             if (this.hammerChargeTimer > 0) {
               this.hammerChargeTimer = 0;
               this.hammerInterruptStun = HAMMER_INTERRUPT_STUN;
               ctx.audio.playInterrupt();
-              ctx.effects.spawnLabel(holder.x, holder.y - 34, '[蓄力中斷]', '#EF4444', 1.15);
               ctx.effects.addShake(5, 0.12);
             }
           }
@@ -1518,52 +1770,85 @@ export function createStage01Church() {
           if (this.hammerInterruptStun > 0) {
             this.hammerInterruptStun = Math.max(0, this.hammerInterruptStun - dt);
           } else {
-            // 目標祭壇：優先敲祭壇 III（若 I/II 未破則依序敲破）
-            const targetAltar =
-              this.altars.find((a) => !a.destroyed && a.id !== 'altar_3') ||
-              this.altars.find((a) => !a.destroyed && a.id === 'altar_3') ||
-              null;
+            const isAiControlled = holder !== ctx.squad.active;
 
-            if (targetAltar) {
-              const dAltar = dist(holder.x, holder.y, targetAltar.x, targetAltar.y);
-              const hitRange = targetAltar.radius + holder.radius + 36;
-              const isAiControlled = holder !== ctx.squad.active;
+            if (isAiControlled) {
+              // 統一所有 AI 持錘者（jiaozi / leiming / panshi）：推進至最近的未破祭壇並蓄力砸擊
+              // 若推進途中被小兵近身干擾，順手蓄力揮擊清開（1 擊擊殺）
+              const intactAltars = this.altars.filter((a) => !a.destroyed);
+              let targetAltar = null;
+              let bestAltarDist = Infinity;
+              for (const a of intactAltars) {
+                const ad = dist(holder.x, holder.y, a.x, a.y);
+                if (ad < bestAltarDist) {
+                  bestAltarDist = ad;
+                  targetAltar = a;
+                }
+              }
 
-              if (isAiControlled) {
-                if (dAltar > hitRange) {
-                  // AI 持槌者自動往祭壇移動
+              if (targetAltar) {
+                const dAltar = bestAltarDist;
+                const hitRange = targetAltar.radius + holder.radius + 36;
+                let closeMinion = null;
+                let closeMinionDist = Infinity;
+                const clearRange = holder.radius + 54;
+                if (ctx.enemyMgr?.minions) {
+                  for (const m of ctx.enemyMgr.minions) {
+                    if (m.dead) continue;
+                    const md = dist(holder.x, holder.y, m.x, m.y);
+                    if (md <= clearRange + m.radius && md < closeMinionDist) {
+                      closeMinionDist = md;
+                      closeMinion = m;
+                    }
+                  }
+                }
+
+                if (dAltar <= hitRange) {
+                  holder.aimAngle = Math.atan2(targetAltar.y - holder.y, targetAltar.x - holder.x);
+                  this.hammerChargeTimer += dt;
+                  if (this.hammerChargeTimer >= HAMMER_CHARGE_DURATION) {
+                    this.hammerChargeTimer = 0;
+                    this._performHammerSwing(holder, ctx);
+                  }
+                } else if (closeMinion) {
+                  holder.aimAngle = Math.atan2(closeMinion.y - holder.y, closeMinion.x - holder.x);
+                  this.hammerChargeTimer += dt;
+                  if (this.hammerChargeTimer >= HAMMER_CHARGE_DURATION) {
+                    this.hammerChargeTimer = 0;
+                    this._performHammerSwing(holder, ctx);
+                  }
+                } else {
                   this.hammerChargeTimer = Math.max(0, this.hammerChargeTimer - dt * 1.5);
                   const steer = getSteerPoint(holder.x, holder.y, targetAltar.x, targetAltar.y);
                   const sd = Math.max(1, dist(holder.x, holder.y, steer.x, steer.y));
                   if (sd > 6) {
                     const spd = (holder.speed || 152) * 0.92;
-                    moveCircleAlongWalls(holder, ((steer.x - holder.x) / sd) * spd * dt, ((steer.y - holder.y) / sd) * spd * dt, holder.radius);
+                    moveCircleAlongWalls(
+                      holder,
+                      ((steer.x - holder.x) / sd) * spd * dt,
+                      ((steer.y - holder.y) / sd) * spd * dt,
+                      holder.radius
+                    );
                     holder.aimAngle = Math.atan2(steer.y - holder.y, steer.x - holder.x);
-                  }
-                } else {
-                  // 進入距離 → AI 自動蓄力約 2.0s
-                  holder.aimAngle = Math.atan2(targetAltar.y - holder.y, targetAltar.x - holder.x);
-                  this.hammerChargeTimer += dt;
-                  if (this.hammerChargeTimer >= HAMMER_CHARGE_DURATION) {
-                    this.hammerChargeTimer = 0;
-                    const dmg = holder.id === 'jiaozi' ? 68 : 34;
-                    this._hitAltarWithHammer(targetAltar, holder, targetAltar.x, targetAltar.y, dmg, ctx);
                   }
                 }
               } else {
-                // 玩家手動操控持槌者例外：長按左鍵或 E 鍵靠近祭壇蓄力重擊
-                const manualHold = Boolean(ctx.input.mouseDown || ctx.input.keys.has('KeyE'));
-                if (manualHold && dAltar <= hitRange + 16) {
-                  holder.aimAngle = Math.atan2(targetAltar.y - holder.y, targetAltar.x - holder.x);
-                  this.hammerChargeTimer += dt;
-                  if (this.hammerChargeTimer >= HAMMER_CHARGE_DURATION) {
-                    this.hammerChargeTimer = 0;
-                    const dmg = holder.id === 'jiaozi' ? 68 : 34;
-                    this._hitAltarWithHammer(targetAltar, holder, targetAltar.x, targetAltar.y, dmg, ctx);
-                  }
-                } else {
-                  this.hammerChargeTimer = Math.max(0, this.hammerChargeTimer - dt * 2.0);
+                this.hammerChargeTimer = Math.max(0, this.hammerChargeTimer - dt * 2.0);
+              }
+            } else {
+              // 玩家手動操控持槌者：教堂內任何位置長按左鍵或 E 鍵皆可蓄力揮擊（無距離限制）
+              const manualHold = Boolean(ctx.input.mouseDown || ctx.input.keys.has('KeyE'));
+              if (manualHold) {
+                if (ctx.input.mouseInitialized) {
+                  holder.aimAngle = Math.atan2(ctx.input.mouseY - holder.y, ctx.input.mouseX - holder.x);
                 }
+                this.hammerChargeTimer += dt;
+                if (this.hammerChargeTimer >= HAMMER_CHARGE_DURATION) {
+                  this.hammerChargeTimer = 0;
+                  this._performHammerSwing(holder, ctx);
+                }
+              } else {
+                this.hammerChargeTimer = Math.max(0, this.hammerChargeTimer - dt * 2.0);
               }
             }
           }
@@ -1575,69 +1860,35 @@ export function createStage01Church() {
       _hammerPickupQueued = false;
       _switchKeyQueued = false;
 
-      // === 祭壇密室結界阻擋：原為餃子獨入；若大錘掉落或被隊友接手，解除限制防止軟鎖死 ===
-      for (const op of ctx.squad.operatives) {
-        if (op.status !== 'alive') continue;
-        const inSanctumDoor = op.x > 555 && op.x < 725 && op.y < 226;
-        if (!inSanctumDoor) continue;
-
-        const allAltarsDown = this.freedMode || (this.altars.length > 0 && this.altars.every((a) => a.destroyed));
-        const allowEnter =
-          allAltarsDown ||
-          (this._phase === 2 &&
-            (op.id === 'jiaozi' || op.id === this.hammerHolderId || Boolean(this.droppedHammer)));
-
-        if (allowEnter) {
-          if (op.id === 'jiaozi' && !this.jiaoziVesselTriggered && op.y < 200) {
-            this.jiaoziVesselTriggered = true;
-            ctx.audio.playRadarPing();
-            ctx.effects.spawnPing(op.x, op.y, '#EF4444', 110);
-            ctx.effects.spawnLabel(op.x, op.y - 28, '「我就是母體」', '#FDE047', 1.6);
-            ctx.camera?.focusTarget(640, 140, 1.55, { zoom: 1.55 });
-            ctx.effects.showBanner('母體識別植入體生效 — 「我就是母體」', '墮天使誤認母體，立即砸毀祭壇 III！', 3.0);
-            if (!this.angelAwake) {
-              this._awakenAngel(ctx, '墮天使感應到密室入侵！');
-            }
-          }
-        } else {
-          op.y = Math.max(op.y, 236);
-          if (this._sanctumWarnCd <= 0) {
-            this._sanctumWarnCd = 1.4;
-            ctx.effects.showBanner(
-              this._phase === 1 && !this.lampsCleared ? '前置目標未完成' : '母體結界阻擋',
-              this._phase === 1 && !this.lampsCleared
-                ? '請先打掉祈禱廳全部 4 個指引燈'
-                : '祭壇密室僅允許持母體植入體的「餃子」（或大錘接手者）進入',
-              1.8
-            );
-          }
-        }
-      }
-
-      if (this._phase === 2 && !this.angelAwake) {
-        const nearSanctum = ctx.squad.operatives.some((o) => o.status === 'alive' && o.y < 320);
-        if (nearSanctum) {
-          this._awakenAngel(ctx, '逼近祭壇密室 — 墮天使驚醒！');
-        }
+      // === 祭壇密室封鎖線已關閉：動線暢通，但只要尚有任一祭壇未毀，墮天使仍嚴格維持束縛狀態 ===
+      const anyAltarIntact = this.altars.some((a) => !a.destroyed);
+      if (this._phase === 2 && !anyAltarIntact && !this.angelAwake) {
+        this._awakenAngel(ctx, '三座祭壇全數崩毀 — 墮天使解除束縛！');
       }
 
       // === 機制 4：僅一隊啟用理智系統；二隊（STATE_DISPOSAL）完全關閉理智計算與失控判定 ===
       const boss = ctx.enemyMgr.boss;
       const activeOp = ctx.squad.active;
 
-      // === 非操控隊友 AI 跟隨／繞門／主動避視線補強（確保不卡牆、不發呆、不直視至失控） ===
-      if (activeOp && activeOp.status === 'alive') {
+      // === 非操控隊友 AI 跟隨／繞門／主動避視線補強（撤離階段交由 character_ai 全權撤回撤離走廊） ===
+      const isExtracting = Boolean(this.reconContacted || ctx.hasContactedAnomaly?.());
+      if (activeOp && activeOp.status === 'alive' && !(this._phase === 1 && isExtracting)) {
         const aiEvadeCos = Math.cos((52 * Math.PI) / 180); // 提前於 52° 警戒角介入轉身避視線
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive' || op === activeOp) continue;
+          // 持大錘 AI 推進中由大錘邏輯單獨驅動，避免雙重疊加速度；磐石掩護蓄力隊友時亦不覆寫
+          if (this.isHammerHolderAI(op) || (op.id === 'panshi' && op.aiIntent === 'guard_charging_ally')) {
+            op._prevChurchPos = { x: op.x, y: op.y };
+            continue;
+          }
           const sideSign = op.index % 2 === 0 ? -1 : 1;
           const movedDist = op._prevChurchPos
             ? dist(op.x, op.y, op._prevChurchPos.x, op._prevChurchPos.y)
             : 999;
           const isStuckOrIdle = movedDist < 18 * dt;
 
-          // 1) 一隊偵察階段：若即將或正在無遮擋直視墮天使 → 主動轉身側背並往掩體／遠離方向移動
-          if (this._phase === 1 && boss && !boss.captured) {
+          // 1) 一隊偵察階段（已推進至中堂以北）：若即將或正在無遮擋直視墮天使 → 主動轉身側背並往掩體／遠離方向移動
+          if (this._phase === 1 && boss && !boss.captured && op.y <= 860) {
             const dBoss = Math.max(1, dist(op.x, op.y, boss.x, boss.y));
             const blockedBoss = segmentHitsWall(op.x, op.y, boss.x, boss.y);
             const toBossX = (boss.x - op.x) / dBoss;
@@ -1665,20 +1916,16 @@ export function createStage01Church() {
           const followDist = this._phase === 1 ? 86 : 128;
           const dActive = dist(op.x, op.y, activeOp.x, activeOp.y);
           if (dActive > followDist || (isStuckOrIdle && dActive > 58)) {
-            const slotX = clamp(activeOp.x + sideSign * 52, 128, 1152);
-            const slotY = clamp(activeOp.y + (this._phase === 1 ? 36 : 26), 60, 706);
+            const slotX = clamp(activeOp.x + sideSign * 52, 148, 1132);
+            const slotY = clamp(activeOp.y + (this._phase === 1 ? 36 : 26), 46, 1430);
             const steer = getSteerPoint(op.x, op.y, slotX, slotY);
             const sd = Math.max(1, dist(op.x, op.y, steer.x, steer.y));
             if (sd > 8) {
               let mx = (steer.x - op.x) / sd;
               let my = (steer.y - op.y) / sd;
               // 跨越垂直門洞時對齊門洞中央 x: 640，避免卡住門框邊角
-              const crossingDoor =
-                (op.y > 596 && steer.y < 596) ||
-                (op.y < 606 && steer.y > 606) ||
-                (op.y > 406 && steer.y < 406) ||
-                (op.y < 416 && steer.y > 416) ||
-                (op.y > 204 && steer.y < 204);
+              const doorYs = [1237, 1015, 853, 435, 235];
+              const crossingDoor = doorYs.some((dy) => (op.y - dy) * (steer.y - dy) < 0);
               if (crossingDoor && Math.abs(op.x - 640) > 36) {
                 mx = op.x < 640 ? 0.85 : -0.85;
                 my *= 0.35;
@@ -1694,7 +1941,7 @@ export function createStage01Church() {
                 const moveAng = Math.atan2(my, mx);
                 const db = Math.max(1, dist(op.x, op.y, boss.x, boss.y));
                 const facingDot = Math.cos(moveAng) * ((boss.x - op.x) / db) + Math.sin(moveAng) * ((boss.y - op.y) / db);
-                if (!segmentHitsWall(op.x, op.y, boss.x, boss.y) && facingDot >= aiEvadeCos) {
+                if (facingDot >= aiEvadeCos) {
                   op.aimAngle = Math.atan2(op.y - boss.y, op.x - boss.x) + sideSign * 0.55;
                 }
               }
@@ -1712,48 +1959,63 @@ export function createStage01Church() {
             if (op.isInsane) op.isInsane = false;
           }
         } else {
+          const gazeTarget = boss && !boss.captured ? boss : ANGEL_HOME;
           for (const op of ctx.squad.operatives) {
             if (op.id === 'jiaozi' || op.sanityImmune) {
               op.sanity = 100;
             } else {
               op.lockSanityRegen = true;
-              if (op.status === 'alive' && (op.sanity ?? 100) < 20) {
-                op._shakenLabelCd = Math.max(0, (op._shakenLabelCd || 0) - dt);
-                if (op._shakenLabelCd <= 0) {
-                  op._shakenLabelCd = 2.2;
-                  ctx.effects.spawnLabel(op.x, op.y - 24, '[動搖]', '#FDA4AF', 0.9);
+              if (op.status === 'alive') {
+                const d = Math.max(1, dist(op.x, op.y, gazeTarget.x, gazeTarget.y));
+                const toX = (gazeTarget.x - op.x) / d;
+                const toY = (gazeTarget.y - op.y) / d;
+                const dot = Math.cos(op.aimAngle) * toX + Math.sin(op.aimAngle) * toY;
+                const t2Drain = TEAM2_GAZE_DRAIN[op.id] || 8.0;
+                if (dot >= GAZE_DIRECT_COS) {
+                  op.sanity = Math.max(0, (op.sanity ?? 100) - dt * t2Drain);
+                  if (op === ctx.squad.active) activeGazeDanger = 1.0;
+                } else {
+                  // 轉向避開視線：緩慢穩定理智
+                  op.sanity = Math.min(100, (op.sanity ?? 100) + dt * 1.5);
+                }
+                if ((op.sanity ?? 100) < 20) {
+                  op._shakenLabelCd = Math.max(0, (op._shakenLabelCd || 0) - dt);
+                  if (op._shakenLabelCd <= 0) {
+                    op._shakenLabelCd = 2.2;
+                  }
                 }
               }
             }
             if (op.isInsane) op.isInsane = false;
           }
         }
-        this.gazeAlertLevel = 0;
-      } else if (boss && !boss.captured) {
-        this.angelPos.x = boss.x;
-        this.angelPos.y = boss.y;
+        this.gazeAlertLevel = activeGazeDanger;
+      } else if (!boss || !boss.captured) {
+        // 一隊開局即生效：面朝 boss（未 spawn 時朝 ANGEL_HOME）±70° 內直接扣理智，不受距離、祭壇或內部隔間牆阻擋
+        const gazeTarget = boss && !boss.captured ? boss : ANGEL_HOME;
+        this.angelPos.x = gazeTarget.x;
+        this.angelPos.y = gazeTarget.y;
 
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive') continue;
-          const d = dist(op.x, op.y, boss.x, boss.y);
-          if (d > 580) continue;
-          const blocked = segmentHitsWall(op.x, op.y, boss.x, boss.y);
-          const toX = (boss.x - op.x) / Math.max(1, d);
-          const toY = (boss.y - op.y) / Math.max(1, d);
+          const d = Math.max(1, dist(op.x, op.y, gazeTarget.x, gazeTarget.y));
+          const toX = (gazeTarget.x - op.x) / d;
+          const toY = (gazeTarget.y - op.y) / d;
           const dot = Math.cos(op.aimAngle) * toX + Math.sin(op.aimAngle) * toY;
 
-          // 唯有直視墮天使（約 40° 內且無遮擋）時理智才會明顯流失；側身／背對／有遮擋時幾乎不掉
           const baseGazeDrain = TEAM1_GAZE_DRAIN[op.id] || 11.2;
-          if (!blocked && dot >= GAZE_DIRECT_COS) {
+          if (dot >= GAZE_DIRECT_COS) {
             op.sanity = Math.max(0, (op.sanity ?? 100) - dt * baseGazeDrain);
             if (op === ctx.squad.active) activeGazeDanger = 1.0;
-            if (this.lampsCleared && !this.reconIntelGaze && op.y < 540) {
+            if (!this.reconIntelGaze) {
               this.reconIntelGaze = true;
+              ctx.effects.showBanner('視線異常：直視將加速理智流失', '背離目標視線可減緩消耗', 2.8);
+            }
+            if (this.lampsCleared) {
               this.reconContacted = true;
-              ctx.effects.showBanner('情報 02：直視理智暴跌！', '背對或側身避開直視，理智歸零將會失控叛變', 3.0);
             }
           } else {
-            // 側身、背對或有掩體遮擋：幾乎不掉並緩慢回穩
+            // 側身或背對（夾角超過 ±70°）：緩慢回穩
             op.sanity = Math.min(100, (op.sanity ?? 100) + dt * 0.6);
           }
 
@@ -1844,7 +2106,23 @@ export function createStage01Church() {
         this._enterFreedMode(ctx, boss);
       }
 
-      if (this.freedMode && boss && !boss.captured && !boss.dead) {
+      const hasIntactAltarPre = this.altars.some((a) => !a.destroyed);
+      const isBound = Boolean(boss && !boss.captured && !this.freedMode && hasIntactAltarPre);
+      if (isBound) {
+        // 未脫困（束縛）期間：強制鎖死座標並完全禁用移動與所有攻擊／冷卻／蓄力
+        boss.dormant = true;
+        boss.x = ANGEL_HOME.x;
+        boss.y = ANGEL_HOME.y;
+        boss.kbVx = 0;
+        boss.kbVy = 0;
+        boss.state = 'patrol';
+        boss.stateTimer = 0;
+        boss.aimAngle = Math.PI / 2;
+        boss.attackCd = 99;
+        boss.pulseCd = 99;
+        boss.pounceTargetId = null;
+        boss.pounceHitIds?.clear?.();
+      } else if (this.freedMode && boss && !boss.captured && !boss.dead) {
         boss.attackCd = 99;
         boss.pulseCd = 99;
       }
@@ -1864,10 +2142,24 @@ export function createStage01Church() {
         this._updateFreedAngelKit(dt, ctx, boss);
       }
 
-      // === 機制 2：強制將墮天使鎖死於祭壇密室內＋略微放慢二隊移動與攻擊節奏＋拉開最小碰撞距離 ===
+      // === 機制 2：未脫困時鎖死 ANGEL_HOME；脫困後才解除密室限制並恢復攻擊 ===
       if (boss && !boss.captured) {
-        boss.invulnerable = this.altars.some((a) => !a.destroyed);
-        if (this._phase === 2 && this.angelAwake) {
+        const hasIntactAltar = this.altars.some((a) => !a.destroyed);
+        boss.invulnerable = hasIntactAltar;
+        if (!this.freedMode && hasIntactAltar) {
+          boss.dormant = true;
+          boss.x = ANGEL_HOME.x;
+          boss.y = ANGEL_HOME.y;
+          boss.kbVx = 0;
+          boss.kbVy = 0;
+          boss.state = 'patrol';
+          boss.stateTimer = 0;
+          boss.aimAngle = Math.PI / 2;
+          boss.attackCd = 99;
+          boss.pulseCd = 99;
+          boss.pounceTargetId = null;
+          boss.pounceHitIds?.clear?.();
+        } else if (this._phase === 2 && this.angelAwake) {
           const speedFactor = this.freedMode ? FREED_ANGEL_CONFIG.freedMoveSpeedMult : 0.72;
           const chargingFreeze = this.freedSkillState?.active ? 0.15 : speedFactor;
           boss.x = prevBossX + (boss.x - prevBossX) * chargingFreeze;
@@ -1876,22 +2168,15 @@ export function createStage01Church() {
             boss.attackCd = Math.min(2.4, boss.attackCd + dt * 0.35);
           }
         }
-        if (!this.angelAwake || (this._phase === 2 && this.jiaoziVesselTriggered && !this.altars[2].destroyed)) {
-          boss.x += (ANGEL_HOME.x - boss.x) * Math.min(1, dt * 4);
-          boss.y += (ANGEL_HOME.y - boss.y) * Math.min(1, dt * 4);
-          boss.state = 'patrol';
-          boss.aimAngle = Math.PI / 2;
-        }
 
         // 祭壇破壞前：強制夾住於祭壇密室內；祭壇全數破壞後：解除密室限制，僅保留不穿出地圖最外圍邊界
-        const hasIntactAltar = this.altars.some((a) => !a.destroyed);
         const activeBounds = hasIntactAltar
           ? SANCTUM_BOSS_BOUNDS
           : {
-              minX: 102 + boss.radius,
-              maxX: 1178 - boss.radius,
+              minX: 140 + boss.radius,
+              maxX: 1140 - boss.radius,
               minY: 34 + boss.radius,
-              maxY: 726 - boss.radius,
+              maxY: 1444 - boss.radius,
             };
         const clampedX = clamp(boss.x, activeBounds.minX, activeBounds.maxX);
         const clampedY = clamp(boss.y, activeBounds.minY, activeBounds.maxY);
@@ -1907,20 +2192,38 @@ export function createStage01Church() {
           }
         }
 
-        // 拉開密室內角色與墮天使的最小碰撞距離，避免貼圖與名牌重疊
-        for (const op of ctx.squad.operatives) {
-          if (op.status !== 'alive' && op.status !== 'insane') continue;
-          const dx = op.x - boss.x;
-          const dy = op.y - boss.y;
-          const d = Math.hypot(dx, dy);
-          const minSep = boss.radius + op.radius + 26;
-          if (d < minSep) {
-            const nx = d > 0.01 ? dx / d : 0;
-            const ny = d > 0.01 ? dy / d : 1;
-            op.x = boss.x + nx * minSep;
-            op.y = boss.y + ny * minSep;
-            resolveCircleWalls(op, op.radius);
+        // 堕天使為浮空 Boss：保留受擊判定（Hurtbox），移除對隊員的實體阻擋與推開碰撞，避免閃招／繞背卡住或推穿外牆
+      }
+
+      // 安全邊界防護：確保所有存活／失控幹員不會落入教堂外框黑區
+      for (const op of ctx.squad.operatives) {
+        if (op.status !== 'alive' && op.status !== 'insane' && op.status !== 'downed_buffer') continue;
+        const pad = op.radius + 1;
+        const inRoom = CHURCH_ROOMS.some(
+          (rm) => op.x >= rm.x + pad && op.x <= rm.x + rm.w - pad && op.y >= rm.y + pad && op.y <= rm.y + rm.h - pad
+        );
+        const inDoor = CHURCH_DOORWAYS.some(
+          (dr) => Math.abs(op.x - dr.x) <= dr.w * 0.5 + pad && Math.abs(op.y - dr.y) <= dr.h * 0.5 + pad + 4
+        );
+        if (!inRoom && !inDoor) {
+          let bestX = op.x;
+          let bestY = op.y;
+          let bestD = Infinity;
+          for (const rm of CHURCH_ROOMS) {
+            const cx = clamp(op.x, rm.x + pad, rm.x + rm.w - pad);
+            const cy = clamp(op.y, rm.y + pad, rm.y + rm.h - pad);
+            const d = Math.hypot(op.x - cx, op.y - cy);
+            if (d < bestD) {
+              bestD = d;
+              bestX = cx;
+              bestY = cy;
+            }
           }
+          op.x = bestX;
+          op.y = bestY;
+          op.vx *= 0.2;
+          op.vy *= 0.2;
+          resolveCircleWalls(op, op.radius);
         }
       }
 
@@ -1955,6 +2258,9 @@ export function createStage01Church() {
         boss.exposed = true;
         boss.state = 'chase';
         boss.attackCd = 99;
+        boss.preferDpsTarget = true;
+        boss.preferredEngageRange = FREED_ANGEL_CONFIG.preferredEngageRange;
+        boss.engageMinRange = FREED_ANGEL_CONFIG.engageMinRange;
       }
     },
 
@@ -1974,13 +2280,10 @@ export function createStage01Church() {
           if (dist(rp.x, rp.y, op.x, op.y) <= rp.radius) {
             rp.hitIds.add(op.id);
             if (op.id === 'jiaozi' || op.sanityImmune) {
-              ctx.effects.spawnLabel(op.x, op.y - 20, '免疫', '#94A3B8', 0.7);
+              // 餃子具母體植入體，完全免疫理智波紋
             } else {
               op.sanity = Math.max(0, (op.sanity ?? 100) - FREED_ANGEL_CONFIG.sanityRippleDrain);
               ctx.effects.triggerRedFlash(0.08);
-              if (op.sanity < 20) {
-                ctx.effects.spawnLabel(op.x, op.y - 24, '[動搖]', '#FDA4AF', 0.9);
-              }
             }
           }
         }
@@ -2070,16 +2373,24 @@ export function createStage01Church() {
         ctx.audio.playRadarPing();
       }
 
-      // 找最近存活幹員
-      let nearestOp = aliveOps[0];
+      // 優先鎖定存活輸出（leiming）；若倒地再依距離切至最近存活幹員
+      let nearestOp = aliveOps.find((o) => o.id === 'leiming') || aliveOps[0];
       let nearestDist = Infinity;
-      for (const op of aliveOps) {
-        const d = dist(boss.x, boss.y, op.x, op.y);
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearestOp = op;
+      if (nearestOp && nearestOp.id === 'leiming') {
+        nearestDist = dist(boss.x, boss.y, nearestOp.x, nearestOp.y);
+      } else {
+        for (const op of aliveOps) {
+          const d = dist(boss.x, boss.y, op.x, op.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestOp = op;
+          }
         }
       }
+
+      // 二段升溫判定：Boss <= 50% HP（<= 1056 / 2112）
+      const phase2Escalated = boss.maxHp > 0 && boss.hp / boss.maxHp <= FREED_ANGEL_CONFIG.phase2HpRatio;
+      const cdMult = phase2Escalated ? FREED_ANGEL_CONFIG.phase2CooldownMult : 1.0;
 
       // 若正在蓄力「巨型黑羽」或「揮翅近戰」
       if (st.active) {
@@ -2105,7 +2416,7 @@ export function createStage01Church() {
             });
             ctx.audio.playShoot(true);
             ctx.effects.addShake(5, 0.14);
-            st.featherCd = FREED_ANGEL_CONFIG.featherCooldown;
+            st.featherCd = FREED_ANGEL_CONFIG.featherCooldown * cdMult;
           } else if (act.type === 'sweep') {
             ctx.audio.playShieldBash();
             ctx.effects.spawnMeleeSlash(boss.x, boss.y, act.angle, '#B84255');
@@ -2127,10 +2438,10 @@ export function createStage01Church() {
                 }
               }
             }
-            st.sweepCd = FREED_ANGEL_CONFIG.wingSweepCooldown;
+            st.sweepCd = FREED_ANGEL_CONFIG.wingSweepCooldown * cdMult;
           }
           st.active = null;
-          st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap;
+          st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap * cdMult;
         }
         return;
       }
@@ -2141,21 +2452,83 @@ export function createStage01Church() {
       st.gapTimer = Math.max(0, st.gapTimer - dt);
       if (st.gapTimer > 0) return;
 
-      // 技能 4：腳下紅圈定點 AOE（優先於連續揮翅，確保脫困後視覺與走位壓力完整呈現）
+      // 技能 4：多發紅圈定點 AOE＋輕度預判封走位（2 顆；Boss <= 50% HP 升為 3 顆）
       if (st.aoeCd <= 0 && (st.lastSkill !== 'aoe' || (st.featherCd > 0 && st.sweepCd > 0))) {
-        const picked = aliveOps.slice(0, FREED_ANGEL_CONFIG.aoeMaxTargets);
-        for (const op of picked) {
+        const aoeTotal = phase2Escalated ? FREED_ANGEL_CONFIG.aoeCountPhase2 : FREED_ANGEL_CONFIG.aoeCount;
+        const vx = (nearestOp.moveVx || 0) + (nearestOp.vx || 0);
+        const vy = (nearestOp.moveVy || 0) + (nearestOp.vy || 0);
+        const spd = Math.hypot(vx, vy);
+
+        let leadX = 0;
+        let leadY = 0;
+        let ux = 0;
+        let uy = 1;
+        if (spd >= 20) {
+          ux = vx / spd;
+          uy = vy / spd;
+          const rawLead = Math.min(FREED_ANGEL_CONFIG.aoeMaxLeadDist, spd * FREED_ANGEL_CONFIG.aoeLeadTime);
+          leadX = ux * rawLead;
+          leadY = uy * rawLead;
+        } else {
+          const angFromBoss = Math.atan2(nearestOp.y - boss.y, nearestOp.x - boss.x);
+          ux = Math.cos(angFromBoss);
+          uy = Math.sin(angFromBoss);
+        }
+
+        const perpX = -uy;
+        const perpY = ux;
+        const flank = FREED_ANGEL_CONFIG.aoeFlankOffset;
+        const clampCenter = (cx, cy) => {
+          const pt = {
+            x: clamp(cx, 170, 1110),
+            y: clamp(cy, 66, 1412),
+          };
+          resolveCircleWalls(pt, 22);
+          if (pointInWall(pt.x, pt.y, 12)) {
+            clampOutsideWalls(pt, 22);
+          }
+          return pt;
+        };
+
+        const centers = [
+          // 第 1 顆：目標前方輕度預判
+          { ...clampCenter(nearestOp.x + leadX, nearestOp.y + leadY), isLead: true, leadDx: leadX, leadDy: leadY },
+        ];
+        if (aoeTotal >= 2) {
+          // 第 2 顆：側前方／退路錯落布設，保留可滑步脫離的縫隙
+          centers.push({
+            ...clampCenter(nearestOp.x + leadX * 0.45 + perpX * flank, nearestOp.y + leadY * 0.45 + perpY * flank),
+            isLead: false,
+            leadDx: 0,
+            leadDy: 0,
+          });
+        }
+        if (aoeTotal >= 3) {
+          // 第 3 顆（二段升溫 <= 50% HP）：反向側翼封走位，保留後方或滑步空隙
+          centers.push({
+            ...clampCenter(nearestOp.x - ux * 28 - perpX * flank, nearestOp.y - uy * 28 - perpY * flank),
+            isLead: false,
+            leadDx: 0,
+            leadDy: 0,
+          });
+        }
+
+        for (const c of centers) {
           this.freedAoeZones.push({
-            x: op.x,
-            y: op.y,
+            x: c.x,
+            y: c.y,
             radius: FREED_ANGEL_CONFIG.aoeRadius,
             elapsed: 0,
             chargeTime: FREED_ANGEL_CONFIG.aoeChargeTime,
+            isLead: c.isLead,
+            leadDx: c.leadDx,
+            leadDy: c.leadDy,
+            phase2: phase2Escalated,
           });
         }
-        st.aoeCd = FREED_ANGEL_CONFIG.aoeCooldown;
+        st.aoeCd = FREED_ANGEL_CONFIG.aoeCooldown * cdMult;
         st.lastSkill = 'aoe';
-        st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap;
+        st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap * cdMult;
         return;
       }
 
@@ -2204,27 +2577,27 @@ export function createStage01Church() {
       let priestTargetY = 354;
       let squadSlots = [];
 
-      if (boss.y < 213) {
-        // 祭壇密室 (y: 34..204)
+      if (boss.y < 235) {
+        // 祭壇密室 (y: 34..226)
         stageX = clamp(boss.x, 460, 820);
-        stageY = 96;
-        priestStartY = 190;
-        priestTargetY = 158;
+        stageY = 104;
+        priestStartY = 204;
+        priestTargetY = 172;
         squadSlots = [
-          { x: stageX - 96, y: 122 },
-          { x: stageX + 96, y: 122 },
-          { x: stageX - 118, y: 168 },
+          { x: stageX - 96, y: 132 },
+          { x: stageX + 96, y: 132 },
+          { x: stageX - 118, y: 178 },
         ];
-      } else if (boss.y < 415) {
-        // 祈禱廳 (y: 222..406，避開兩排石柱 x:434..468 / 812..846)
+      } else if (boss.y < 435) {
+        // 祈禱廳 (y: 244..426，避開兩排石柱 x:434..468 / 812..846)
         stageX = 640;
-        stageY = 286;
-        priestStartY = 392;
-        priestTargetY = 352;
+        stageY = 308;
+        priestStartY = 408;
+        priestTargetY = 368;
         squadSlots = [
-          { x: stageX - 98, y: 304 },
-          { x: stageX + 98, y: 304 },
-          { x: stageX - 114, y: 356 },
+          { x: stageX - 98, y: 326 },
+          { x: stageX + 98, y: 326 },
+          { x: stageX - 114, y: 376 },
         ];
       } else {
         // 中廊 (y: 424..596)
@@ -2322,19 +2695,14 @@ export function createStage01Church() {
     // ============================================================
     // 關卡專屬程式化美術渲染（《聖骸教堂》風格）
     // ============================================================
-    drawStageEntities(ctx, time, _flow, squad, enemyMgr, input) {
-      // 0) 疊加離屏快取美術：暖暗棕紅中央矩形地磚、牆體 45° 斜線紋理、壁龕與對稱石棺
+    drawStageFloor(ctx) {
+      // 0) 離屏快取地板與牆外剖面：暖暗棕紅中央矩形地磚、紅地毯暗金滾邊、牆體 45° 斜線紋理、壁龕與對稱石棺
+      //    獨立於地板層，確保小兵與幹員永遠繪製於紅毯與走道地板之上
       ctx.drawImage(this._ensureArtCache(), 0, 0);
 
-      // 1) 成簇點狀燭台群（每簇 5～7 顆暖白／金橘色光點＋小半徑柔光）
-      for (let i = 0; i < CANDLE_CLUSTERS.length; i++) {
-        const cl = CANDLE_CLUSTERS[i];
-        drawCandleCluster(ctx, cl.x, cl.y, cl.count, time, true, i);
-      }
-
-      // 2) 雙層細線同心圓法陣（圍繞祭壇密室核心）
+      // 雙層細線同心圓法陣（地板層，圍繞祭壇密室核心）
       ctx.save();
-      ctx.translate(640, 120);
+      ctx.translate(640, 130);
       ctx.strokeStyle = 'rgba(212, 168, 72, 0.34)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -2361,6 +2729,14 @@ export function createStage01Church() {
         ctx.stroke();
       }
       ctx.restore();
+    },
+
+    drawStageEntities(ctx, time, _flow, squad, enemyMgr, input) {
+      // 1) 成簇點狀燭台群（每簇 5～7 顆暖白／金橘色光點＋小半徑柔光）
+      for (let i = 0; i < CANDLE_CLUSTERS.length; i++) {
+        const cl = CANDLE_CLUSTERS[i];
+        drawCandleCluster(ctx, cl.x, cl.y, cl.count, time, true, i);
+      }
 
       // 3) 5 條環狀金屬節點鎖鏈（連接墮天使與地面法陣／祭壇 III）
       const boss = enemyMgr.boss;
@@ -2384,47 +2760,16 @@ export function createStage01Church() {
         drawCandleCluster(ctx, l.x, l.y, 6, time, !l.destroyed, 20 + i);
         if (!l.destroyed) {
           drawEnhancedBar(ctx, l.x, l.y + 18, 34, 5.5, l.hp / l.maxHp, 'lamp');
-          if (isNearOrHovered(l.x, l.y, squad, input, 115, 50)) {
-            drawPillLabel(ctx, '指引燈', l.x, l.y - 24, '#C8963E', '#FDE68A', 8.5);
-          }
         }
       }
 
-      // 5) 祭壇密室結界線與深色底標籤（僅靠近或懸停時顯示）
-      if (!this.altars[2]?.destroyed) {
-        const barrierOpen = this.jiaoziVesselTriggered || Boolean(this.droppedHammer) || (this.hammerHolderId && this.hammerHolderId !== 'jiaozi');
-        ctx.save();
-        const pulse = 0.55 + Math.sin(time * 6) * 0.25;
-        ctx.strokeStyle = barrierOpen
-          ? `rgba(74, 222, 128, ${pulse})`
-          : `rgba(184, 66, 66, ${pulse + 0.15})`;
-        ctx.lineWidth = 3.5;
-        ctx.setLineDash([10, 6]);
-        ctx.lineDashOffset = -time * 24;
-        ctx.beginPath();
-        ctx.moveTo(570, 213);
-        ctx.lineTo(710, 213);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        if (isNearOrHovered(640, 213, squad, input, 125, 68)) {
-          drawPillLabel(
-            ctx,
-            barrierOpen ? '結界已開放' : '僅母體可入（餃子）',
-            640,
-            213,
-            barrierOpen ? '#4ADE80' : '#B84242',
-            barrierOpen ? '#86EFAC' : '#FCA5A5',
-            8.5
-          );
-        }
-        ctx.restore();
-      }
+      // 5) 祭壇密室結界封鎖線已關閉（地板與門口動線保持乾淨通暢）
 
       // 6) 掉落中的破城大錘＋持槌者自動蓄力光環與硬直提示
       if (this.droppedHammer) {
         drawDroppedHammer(ctx, this.droppedHammer.x, this.droppedHammer.y, time);
       }
-      if (this._phase === 2 && this.hammerHolderId && !this.altars[2]?.destroyed) {
+      if (this._phase === 2 && this.hammerHolderId) {
         const holder = squad.operatives.find((o) => o.id === this.hammerHolderId && o.status === 'alive');
         if (holder) {
           if (this.hammerChargeTimer > 0.02) {
@@ -2442,9 +2787,15 @@ export function createStage01Church() {
             ctx.arc(0, 0, holder.radius + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
             ctx.stroke();
             ctx.restore();
-            drawPillLabel(ctx, `蓄力 ${Math.round(frac * 100)}%`, holder.x, holder.y - holder.radius - 26, '#FACC15', '#FEF08A', 8.5);
           } else if (this.hammerInterruptStun > 0) {
-            drawPillLabel(ctx, '硬直中', holder.x, holder.y - holder.radius - 26, '#EF4444', '#FECACA', 8.5);
+            ctx.save();
+            ctx.translate(holder.x, holder.y);
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, holder.radius + 9, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
           }
         }
       }
@@ -2534,16 +2885,13 @@ export function createStage01Church() {
           ctx.stroke();
 
           drawEnhancedBar(ctx, 0, 20, 50, 6, a.hp / a.maxHp, 'hp');
-          if (showAltarLabel || a.chargePct > 0) {
-            drawPillLabel(
-              ctx,
-              a.chargePct > 0 ? `祭壇 III [充能 ${a.chargePct}%]` : '祭壇 III',
-              0,
-              37,
-              a.chargePct > 0 ? '#C96D3B' : '#D4A848',
-              '#FEF08A',
-              8.5
-            );
+          if (a.chargePct > 0) {
+            const cFrac = clamp(a.chargePct / 100, 0, 1);
+            ctx.strokeStyle = '#C96D3B';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, a.radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cFrac);
+            ctx.stroke();
           }
           ctx.restore();
           continue;
@@ -2588,18 +2936,13 @@ export function createStage01Church() {
 
         drawEnhancedBar(ctx, 0, a.radius + 5, 48, 6, a.hp / a.maxHp, 'hp');
 
-        if (showAltarLabel || a.chargePct > 0) {
-          const labelText = a.chargePct > 0 ? `${a.label} [充能 ${a.chargePct}%]` : a.label;
-          const labelY = a.labelPos === 'below' ? a.radius + 20 : -a.radius - 13;
-          drawPillLabel(
-            ctx,
-            labelText,
-            0,
-            labelY,
-            a.chargePct > 0 ? '#C96D3B' : '#B84255',
-            a.chargePct > 0 ? '#FED7AA' : '#FDE68A',
-            8.5
-          );
+        if (a.chargePct > 0) {
+          const cFrac = clamp(a.chargePct / 100, 0, 1);
+          ctx.strokeStyle = '#C96D3B';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, a.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cFrac);
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -2680,10 +3023,7 @@ export function createStage01Church() {
         ctx.shadowBlur = 0;
 
         const badgeText = boss.invulnerable ? '墮天使 [祭壇護盾]' : '墮天使';
-        const badgeColor = boss.invulnerable ? '#B84255' : '#D4A848';
-        const badgeTextCol = boss.invulnerable ? '#FECDD3' : '#FEF08A';
-        drawPillLabel(ctx, badgeText, 0, -boss.radius - 13, badgeColor, badgeTextCol, 9);
-        // 墮天使頭頂血條：只讀取墮天使自身的 hp / maxHp
+        // 墮天使頭頂血條：只讀取墮天使自身的 hp / maxHp（已移除 [祭壇護盾] pill label）
         if (!boss.invulnerable) {
           drawEnhancedBar(ctx, 0, boss.radius + 8, 56, 6, boss.hp / Math.max(1, boss.maxHp), 'boss');
         }
@@ -2703,7 +3043,7 @@ export function createStage01Church() {
         ctx.arc(0, 0, op.radius + 6, 0, Math.PI * 2);
         ctx.stroke();
         ctx.shadowBlur = 0;
-        drawPillLabel(ctx, '[失控]', 0, -op.radius - 19, '#B84242', '#FECACA', 8);
+        // 已移除 [失控] pill label，保留紅框標記
         ctx.restore();
       }
 
@@ -2933,7 +3273,7 @@ export function createStage01Church() {
         ctx.lineTo(4.5, -1.5);
         ctx.stroke();
 
-        drawPillLabel(ctx, '牧師', 0, -24, '#D4A848', '#F5E6C4', 8.5);
+        // 僅保留神父「阿門。」一個 pill label
         if (p.spoke) {
           drawPillLabel(ctx, '「阿門。」', 0, -45, '#E8D8B5', '#FFFFFF', 10.5);
         }
@@ -3007,10 +3347,34 @@ export function createStage01Church() {
 
         for (const op of squad.operatives) {
           if (op.status !== 'alive' && op.status !== 'insane') continue;
-          const barY = op.y + 15.0;
-          drawEnhancedBar(ctx, op.x, barY, 30, 5.5, op.hp / Math.max(1, op.maxHp), 'hp');
-          if (this._phase === 1 && op.status === 'alive') {
-            drawEnhancedBar(ctx, op.x, barY + 6.5, 30, 2.8, (op.sanity ?? 100) / 100, 'sanity');
+          // 唯一一組極簡「一粗一細」低飽和角色狀態條（無厚灰框，寬 22px）
+          const bw = 22;
+          const bx = op.x - bw / 2;
+          const hpY = op.y + 13.5;
+          const hpH = 3.5;
+          const hpRatio = clamp(op.hp / Math.max(1, op.maxHp), 0, 1);
+          ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+          ctx.fillRect(bx, hpY, bw, hpH);
+          if (hpRatio > 0) {
+            ctx.fillStyle = hpRatio <= 0.35 ? '#963c40' : '#5a8a63';
+            ctx.fillRect(bx, hpY, bw * hpRatio, hpH);
+          }
+          // 副條：僅在聖骸教堂一隊存活或二隊脫困戰期間且非免疫時繪製理智條（緊貼血條正下方 1px，高 2px）
+          const showSanity =
+            op.status === 'alive' &&
+            !op.sanityImmune &&
+            (this._phase === 1 || (this._phase === 2 && this.freedMode));
+          if (showSanity) {
+            const sanY = hpY + hpH + 1;
+            const sanH = 2;
+            const sanVal = clamp(op.sanity ?? 100, 0, 100);
+            const sanRatio = sanVal / 100;
+            ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+            ctx.fillRect(bx, sanY, bw, sanH);
+            if (sanRatio > 0) {
+              ctx.fillStyle = sanVal <= 25 ? '#963c40' : sanVal <= 50 ? '#a38443' : '#5d7e96';
+              ctx.fillRect(bx, sanY, bw * sanRatio, sanH);
+            }
           }
         }
 

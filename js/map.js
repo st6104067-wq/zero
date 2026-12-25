@@ -2,6 +2,14 @@
 
 export const WORLD_WIDTH = 1280;
 export const WORLD_HEIGHT = 760;
+export let ACTIVE_WORLD_WIDTH = WORLD_WIDTH;
+export let ACTIVE_WORLD_HEIGHT = WORLD_HEIGHT;
+export let ACTIVE_PLAY_BOUNDS = {
+  minX: 46,
+  maxX: WORLD_WIDTH - 46,
+  minY: 46,
+  maxY: WORLD_HEIGHT - 46,
+};
 export const EXTRACTION_POINT = { x: 108, y: 380, radius: 46 };
 
 const DEFAULT_EXTRACTION_POINT = { x: 108, y: 380, radius: 46 };
@@ -126,15 +134,23 @@ export function resolveCircleWalls(entity, radius) {
   resolveCircleWallsWithHit(entity, radius);
 }
 
-// 分軸滑動＋門框導角推離，確保貼牆與過門滑順不卡死
+// 分段步進＋分軸滑動，確保高速擊退與滑步絕不穿過薄牆或彈出地圖外
 export function moveCircleAlongWalls(entity, dx, dy, radius) {
-  if (Math.abs(dx) > 0.0001) {
-    entity.x += dx;
-    resolveCircleWallsWithHit(entity, radius);
-  }
-  if (Math.abs(dy) > 0.0001) {
-    entity.y += dy;
-    resolveCircleWallsWithHit(entity, radius);
+  const distMove = Math.hypot(dx, dy);
+  if (distMove < 0.0001) return;
+  const maxStep = Math.max(4, Math.min(radius * 0.5, 6));
+  const steps = Math.max(1, Math.ceil(distMove / maxStep));
+  const stepX = dx / steps;
+  const stepY = dy / steps;
+  for (let i = 0; i < steps; i++) {
+    if (Math.abs(stepX) > 0.0001) {
+      entity.x += stepX;
+      resolveCircleWallsWithHit(entity, radius);
+    }
+    if (Math.abs(stepY) > 0.0001) {
+      entity.y += stepY;
+      resolveCircleWallsWithHit(entity, radius);
+    }
   }
 }
 
@@ -266,6 +282,14 @@ export function setActiveMap(spec = null) {
     WALLS = _defaultWalls.slice();
     ROOMS = _defaultRooms.slice();
     DOORWAYS = _defaultDoorways.slice();
+    ACTIVE_WORLD_WIDTH = WORLD_WIDTH;
+    ACTIVE_WORLD_HEIGHT = WORLD_HEIGHT;
+    ACTIVE_PLAY_BOUNDS = {
+      minX: 46,
+      maxX: WORLD_WIDTH - 46,
+      minY: 46,
+      maxY: WORLD_HEIGHT - 46,
+    };
     Object.assign(EXTRACTION_POINT, DEFAULT_EXTRACTION_POINT);
     _customGetZone = null;
     _customGetDoorForZone = null;
@@ -274,6 +298,16 @@ export function setActiveMap(spec = null) {
   WALLS = (spec.walls || _defaultWalls).slice();
   ROOMS = (spec.rooms || _defaultRooms).slice();
   DOORWAYS = (spec.doorways || _defaultDoorways).slice();
+  ACTIVE_WORLD_WIDTH = spec.worldWidth || WORLD_WIDTH;
+  ACTIVE_WORLD_HEIGHT = spec.worldHeight || WORLD_HEIGHT;
+  ACTIVE_PLAY_BOUNDS = spec.playBounds
+    ? { ...spec.playBounds }
+    : {
+        minX: 46,
+        maxX: ACTIVE_WORLD_WIDTH - 46,
+        minY: 46,
+        maxY: ACTIVE_WORLD_HEIGHT - 46,
+      };
   if (spec.extractionZone) {
     Object.assign(EXTRACTION_POINT, spec.extractionZone);
   }
@@ -312,16 +346,21 @@ export function getSteerPoint(ax, ay, tx, ty) {
   const fromZone = getZone(ax, ay);
   const toZone = getZone(tx, ty);
 
-  // 若關卡自訂垂直／多區導航，依垂直相鄰門口順序推進
+  // 若關卡自訂垂直／多區導航，依垂直相鄰門口順序推進（含撤離走廊與窄通道）
   if (_customGetZone && fromZone !== toZone) {
-    const order = ['vestibule', 'nave', 'prayer', 'sanctum'];
+    const order = ['extraction', 'vestibule', 'corridor_choke', 'nave', 'prayer', 'sanctum'];
+    const doorBetween = [
+      'extraction_to_vestibule',
+      'vestibule_to_choke',
+      'choke_to_nave',
+      'nave_to_prayer',
+      'prayer_to_sanctum',
+    ];
     const fi = order.indexOf(fromZone);
     const ti = order.indexOf(toZone);
     if (fi >= 0 && ti >= 0) {
       const goingNorth = ti > fi;
-      const stepDoorName = goingNorth
-        ? fi === 0 ? 'vestibule_to_nave' : fi === 1 ? 'nave_to_prayer' : 'prayer_to_sanctum'
-        : fi === 3 ? 'prayer_to_sanctum' : fi === 2 ? 'nave_to_prayer' : 'vestibule_to_nave';
+      const stepDoorName = goingNorth ? doorBetween[fi] : doorBetween[fi - 1];
       const door = DOORWAYS.find((d) => d.id === stepDoorName);
       if (door) {
         if (Math.abs(ax - door.x) > 28) {
@@ -372,8 +411,8 @@ export function getSteerPoint(ax, ay, tx, ty) {
 // 確保位置不在牆壁內（供技能投擲與時停紅圈校正）
 export function clampOutsideWalls(x, y, radius = 12) {
   const pt = {
-    x: Math.max(46, Math.min(WORLD_WIDTH - 46, x)),
-    y: Math.max(46, Math.min(WORLD_HEIGHT - 46, y)),
+    x: Math.max(46, Math.min(ACTIVE_WORLD_WIDTH - 46, x)),
+    y: Math.max(46, Math.min(ACTIVE_WORLD_HEIGHT - 46, y)),
   };
   resolveCircleWalls(pt, radius);
   return pt;

@@ -8,7 +8,7 @@ import {
   RADIO_LINES,
   dist,
 } from './config.js';
-import { EXTRACTION_POINT, ROOMS, resetDefaultMap } from './map.js';
+import { ACTIVE_PLAY_BOUNDS, EXTRACTION_POINT, ROOMS, resetDefaultMap } from './map.js';
 import { SoundEngine } from './audio.js';
 import { EffectsManager } from './effects.js';
 import { SquadManager } from './squad.js';
@@ -38,6 +38,10 @@ const btnMute = document.getElementById('btn-mute');
 const btnRestart = document.getElementById('btn-restart');
 const btnKeys = document.getElementById('btn-keys');
 const keyHintBar = document.getElementById('key-hint-bar');
+const cooldownDock = document.getElementById('cooldown-dock');
+const cdSlotSkill = document.getElementById('cd-slot-skill');
+const cdSlotDash = document.getElementById('cd-slot-dash');
+const cdSlotReload = document.getElementById('cd-slot-reload');
 
 const audio = new SoundEngine();
 const effects = new EffectsManager();
@@ -108,6 +112,11 @@ const world = {
   interruptBossCharge: (boss) => flow.stage?.interruptBossCharge?.(boss, flowContext) || false,
   getHazardZones: () => flow.stage?.getHazardZones?.() || [],
   getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
+  hasContactedAnomaly: () => flow.hasContactedAnomaly,
+  isHammerHolderAI: (op) => flow.stage?.isHammerHolderAI?.(op) || false,
+  isOperativeCharging: (op) =>
+    Boolean(flow.stage?.isOperativeCharging?.(op) || op?.isCharging || (op?.chargeTimer || 0) > 0),
+  getMinionPriorityTarget: () => flow.stage?.getMinionPriorityTarget?.(squad) || null,
 };
 
 function resolveProjectiles() {
@@ -160,7 +169,8 @@ const flowContext = {
   world,
   camera,
   extractionPoint: EXTRACTION_POINT,
-  playBounds: PLAY_BOUNDS,
+  get playBounds() { return ACTIVE_PLAY_BOUNDS; },
+  hasContactedAnomaly: () => flow.hasContactedAnomaly,
   resolveProjectiles,
 };
 
@@ -335,7 +345,6 @@ function buildSquadCards() {
       }
       <div class="op-foot-row">
         <span>${hasSkill ? op.skillName : '常規步槍'}</span>
-        <span>${op.maxAmmo ? `<span class="op-ammo-pill">${op.ammo}/${op.maxAmmo}</span>` : ''}<span class="dash-pill">DASH RDY</span></span>
       </div>
     `;
     card.addEventListener('click', () => {
@@ -445,7 +454,7 @@ function updateHUD() {
         bossStatusText.textContent = '核心異常體 // 壓至 25% 以下可活捉';
         bossStatusText.className = 'boss-status-text';
         bossBerserkTimer.textContent = `狂暴倒數 ${Math.max(0, ANOMALY_CONFIG.berserkTimeLimit - enemyMgr.phase2Elapsed).toFixed(1)}s`;
-        phaseHintEl.textContent = '第二階段：1 雷鳴 / 2 磐石重盾 / 3 餃子爆發破除';
+        phaseHintEl.textContent = '第二階段：1 雷鳴 / 2 磐石 / 3 餃子';
         phaseHintEl.className = 'phase-hint';
       }
     }
@@ -481,8 +490,9 @@ function updateHUD() {
         uiCard.ammoPill.textContent = '換彈中';
         uiCard.ammoPill.className = 'op-ammo-pill reloading';
       } else {
+        const lowAmmo = op.ammo / Math.max(1, op.maxAmmo) <= 0.25;
         uiCard.ammoPill.textContent = `${op.ammo}/${op.maxAmmo}`;
-        uiCard.ammoPill.className = op.ammo <= 8 ? 'op-ammo-pill low' : 'op-ammo-pill';
+        uiCard.ammoPill.className = lowAmmo ? 'op-ammo-pill low' : 'op-ammo-pill';
       }
     }
 
@@ -503,12 +513,101 @@ function updateHUD() {
       uiCard.skillVal.textContent = ready ? 'RDY' : `${op.skillCd.toFixed(1)}s`;
     }
 
-    uiCard.dashPill.classList.toggle('cooling', op.dashCd > 0 || op.status !== 'alive');
-    if (op.status !== 'alive') {
-      uiCard.dashPill.textContent =
-        op.status === 'extracted' ? 'OUT' : op.status === 'evacuated' ? 'EVAC' : op.status === 'kia' ? 'KIA' : 'HOLD';
-    } else {
-      uiCard.dashPill.textContent = op.dashCd > 0 ? `DASH ${op.dashCd.toFixed(1)}s` : 'DASH RDY';
+    if (uiCard.dashPill) {
+      uiCard.dashPill.classList.toggle('cooling', op.dashCd > 0 || op.status !== 'alive');
+      if (op.status !== 'alive') {
+        uiCard.dashPill.textContent =
+          op.status === 'extracted' ? 'OUT' : op.status === 'evacuated' ? 'EVAC' : op.status === 'kia' ? 'KIA' : 'HOLD';
+      } else {
+        uiCard.dashPill.textContent = op.dashCd > 0 ? `DASH ${op.dashCd.toFixed(1)}s` : 'DASH RDY';
+      }
+    }
+
+    // 統一更新右下「技能 / 滑步 / 換彈」冷卻框群組（僅顯示當前操控角色）
+    if (op === squad.active && cooldownDock) {
+      const showDock = flow.isSimulationRunning();
+      cooldownDock.classList.toggle('hidden', !showDock);
+      if (showDock) {
+        const setSlot = (el, { state, label, maskPct, ready, active, disabled, low }) => {
+          if (!el) return;
+          const mask = el.querySelector('.cd-mask');
+          const stEl = el.querySelector('.cd-state');
+          const lbEl = el.querySelector('.cd-label');
+          if (mask) mask.style.height = `${Math.max(0, Math.min(100, maskPct))}%`;
+          if (stEl) stEl.textContent = state;
+          if (lbEl && label) lbEl.textContent = label;
+          el.classList.toggle('ready', Boolean(ready));
+          el.classList.toggle('is-active', Boolean(active));
+          el.classList.toggle('is-disabled', Boolean(disabled));
+          el.classList.toggle('is-low', Boolean(low));
+        };
+
+        // E 技能
+        if (op.skillCooldown && op.skillCooldown > 0) {
+          const ready = op.skillCd <= 0 && op.status === 'alive';
+          const pct = ready ? 0 : Math.min(100, (op.skillCd / op.skillCooldown) * 100);
+          setSlot(cdSlotSkill, {
+            state: ready ? 'RDY' : `${op.skillCd.toFixed(1)}s`,
+            label: 'SKILL',
+            maskPct: pct,
+            ready,
+            active: false,
+            disabled: op.status !== 'alive',
+            low: false,
+          });
+        } else {
+          setSlot(cdSlotSkill, {
+            state: '—',
+            label: 'SKILL',
+            maskPct: 0,
+            ready: false,
+            active: false,
+            disabled: true,
+            low: false,
+          });
+        }
+
+        // SPACE 滑步
+        const dashMax = op.dashCooldown || 1.45;
+        const dashReady = op.dashCd <= 0 && op.status === 'alive';
+        const dashPct = dashReady ? 0 : Math.min(100, (op.dashCd / dashMax) * 100);
+        setSlot(cdSlotDash, {
+          state: dashReady ? 'RDY' : `${op.dashCd.toFixed(1)}s`,
+          label: 'DASH',
+          maskPct: dashPct,
+          ready: dashReady,
+          active: op.dashTimer > 0,
+          disabled: op.status !== 'alive',
+          low: false,
+        });
+
+        // R 彈藥 / RELOADING
+        if (op.maxAmmo && op.maxAmmo > 0) {
+          const reloading = op.reloadTimer > 0;
+          const relDur = op.reloadDuration || 0.78;
+          const relPct = reloading ? Math.min(100, (op.reloadTimer / relDur) * 100) : 0;
+          const lowAmmo = !reloading && op.ammo / op.maxAmmo <= 0.25;
+          setSlot(cdSlotReload, {
+            state: reloading ? `${op.reloadTimer.toFixed(1)}s` : `${op.ammo}/${op.maxAmmo}`,
+            label: reloading ? 'RELOAD' : 'AMMO',
+            maskPct: relPct,
+            ready: !reloading && !lowAmmo,
+            active: reloading,
+            disabled: op.status !== 'alive',
+            low: lowAmmo,
+          });
+        } else {
+          setSlot(cdSlotReload, {
+            state: 'MELEE',
+            label: 'WEAP',
+            maskPct: 0,
+            ready: false,
+            active: false,
+            disabled: true,
+            low: false,
+          });
+        }
+      }
     }
 
     if (op.status === 'downed_buffer') {
@@ -610,7 +709,7 @@ function frame(timestamp) {
   if (flow.isSimulationRunning()) {
     if (hitstopTimer > 0) {
       hitstopTimer = Math.max(0, hitstopTimer - simDt);
-      effects.update(simDt * 0.25, PLAY_BOUNDS);
+      effects.update(simDt * 0.25, ACTIVE_PLAY_BOUNDS);
     } else {
       flow.update(simDt, flowContext);
     }
@@ -620,7 +719,7 @@ function frame(timestamp) {
     if (flow.pendingNextState) {
       flow.update(simDt, flowContext);
     }
-    effects.update(simDt * 0.5, PLAY_BOUNDS);
+    effects.update(simDt * 0.5, ACTIVE_PLAY_BOUNDS);
   }
 
   renderer.render(ctx, view, {

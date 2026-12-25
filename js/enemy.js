@@ -10,7 +10,6 @@ import {
   MINION_SPAWNS,
   PHASE1_CONFIG,
   SUSPECT_SPAWNS,
-  PLAY_BOUNDS,
   COLORS,
   RADIO_LINES,
   clamp,
@@ -18,8 +17,10 @@ import {
   pickRandom,
 } from './config.js';
 import {
+  ACTIVE_PLAY_BOUNDS,
   clampOutsideWalls,
   getSteerPoint,
+  moveCircleAlongWalls,
   resolveCircleWalls,
   resolveCircleWallsWithHit,
   resolveCircleBarrier,
@@ -234,12 +235,9 @@ export class EnemyManager {
     this.supportTimer = PHASE1_CONFIG.supportDuration;
     this.inVisionLock = true;
     audio.playTimeStopWarn();
-    effects.addShake(6, 0.16);
+    // 一般擊中不震動畫面
     effects.spawnPing(target.x, target.y, COLORS.ANOMALY_RED, 104);
     effects.showBanner('發現核心異常體！', '至少 1 人退回「ENTRY / 撤離」停留 1 秒（或按 F）撤離！', 2.6);
-    if (squad.active) {
-      effects.spawnSpeech(squad.active, pickRandom(RADIO_LINES.expose), { duration: 2.2, force: true });
-    }
   }
 
   // 一隊步槍擊中核心異常體：不扣血顯示「無效」，可微幅擊退並打斷 0.7s 撲擊前搖
@@ -261,10 +259,9 @@ export class EnemyManager {
       target.stunTimer = ANOMALY_CONFIG.interruptStun;
       this.interruptCount += 1;
       audio.playInterrupt();
-      effects.addShake(7, 0.14);
+      effects.addShake(9, 0.12); // 打斷撲擊蓄力微震
       effects.spawnBreachBurst(target.x, target.y, Math.atan2(ny, nx), 14, 1.3);
       effects.spawnLabel(target.x, target.y - 10, '撲擊打斷！', COLORS.AMBER, 0.95);
-      effects.spawnSpeech(squad.active, pickRandom(RADIO_LINES.interrupt), { duration: 1.5, cooldown: 2.2 });
       squad.evacuateBuffered(effects, '重傷撤離（已掩護）');
     } else {
       audio.playHit(false);
@@ -343,41 +340,114 @@ export class EnemyManager {
     };
 
     // 1. 紅小怪更新
+    const panshi = this.phase === 2 ? squad.getPanshi?.() : null;
+    const shieldActive = Boolean(panshi && panshi.status === 'alive' && panshi.shieldRaised);
+    const SHIELD_BLOCK_RANGE = 68;
+    const SHIELD_BLOCK_COS = Math.cos(Math.PI * 0.36); // 約 ±65° 正面扇形
+    const SHIELD_SLOW_MULT = 0.28;
+    const SHIELD_SLOW_DURATION = 0.22;
+    const SHIELD_PUSH_SPEED = 78;
+    const SHIELD_MAX_STEP_PUSH = 3.2;
+
     for (const m of this.minions) {
       if (m.dead) continue;
       m.hurtFlash = Math.max(0, m.hurtFlash - dt);
       m.attackCd = Math.max(0, m.attackCd - dt);
-      m.x += m.kbVx * dt;
-      m.y += m.kbVy * dt;
-      m.kbVx *= 0.84;
-      m.kbVy *= 0.84;
+      m.shieldSlowTimer = Math.max(0, (m.shieldSlowTimer || 0) - dt);
 
-      const aliveOps = squad.operatives.filter((o) => o.status === 'alive');
-      let targetOp = null;
-      let bestD = Infinity;
-      for (const op of aliveOps) {
-        const d = dist(m.x, m.y, op.x, op.y);
-        if (d < bestD) {
-          bestD = d;
-          targetOp = op;
+      // 磐石舉盾正面扇形軟性阻擋：短暫減速＋沿盾牌外法線上限化輕推（分段碰撞，不穿牆／卡死）
+      let shieldPushX = 0;
+      let shieldPushY = 0;
+      if (shieldActive) {
+        const dx = m.x - panshi.x;
+        const dy = m.y - panshi.y;
+        const dP = Math.hypot(dx, dy);
+        if (dP > 0.01 && dP <= SHIELD_BLOCK_RANGE + m.radius) {
+          const sx = Math.cos(panshi.aimAngle);
+          const sy = Math.sin(panshi.aimAngle);
+          const dot = (dx / dP) * sx + (dy / dP) * sy;
+          if (dot >= SHIELD_BLOCK_COS) {
+            m.shieldSlowTimer = SHIELD_SLOW_DURATION;
+            const minD = panshi.radius + m.radius;
+            const falloff = clamp(1 - (dP - minD) / Math.max(1, SHIELD_BLOCK_RANGE + m.radius - minD), 0.25, 1.0);
+            // 抑制朝盾牌內側衝撞的擊退分量，避免穿盾
+            const kbDot = m.kbVx * sx + m.kbVy * sy;
+            if (kbDot < 0) {
+              m.kbVx -= sx * kbDot * 0.7;
+              m.kbVy -= sy * kbDot * 0.7;
+            }
+            const pushDist = Math.min(SHIELD_MAX_STEP_PUSH, SHIELD_PUSH_SPEED * falloff * dt);
+            shieldPushX = sx * pushDist;
+            shieldPushY = sy * pushDist;
+          }
         }
       }
 
-      if (targetOp && bestD < (MINION_CONFIG.aggroRange || 330)) {
+      moveCircleAlongWalls(m, m.kbVx * dt, m.kbVy * dt, m.radius);
+      m.kbVx *= 0.84;
+      m.kbVy *= 0.84;
+
+      const moveSpeed = m.shieldSlowTimer > 0 ? MINION_CONFIG.speed * SHIELD_SLOW_MULT : MINION_CONFIG.speed;
+      const aliveOps = squad.operatives.filter((o) => o.status === 'alive');
+      const priorityTarget = world?.getMinionPriorityTarget?.() || null;
+      let targetOp = null;
+      let bestD = Infinity;
+      let hasPriority = false;
+      if (priorityTarget && priorityTarget.status === 'alive') {
+        targetOp = priorityTarget;
+        bestD = dist(m.x, m.y, targetOp.x, targetOp.y);
+        hasPriority = true;
+      } else {
+        for (const op of aliveOps) {
+          const d = dist(m.x, m.y, op.x, op.y);
+          if (d < bestD) {
+            bestD = d;
+            targetOp = op;
+          }
+        }
+      }
+
+      const aggroRange = hasPriority ? Math.max(MINION_CONFIG.aggroRange || 330, 520) : MINION_CONFIG.aggroRange || 330;
+      if (targetOp && bestD < aggroRange) {
         const hasLos = !segmentHitsWall(m.x, m.y, targetOp.x, targetOp.y);
-        m.aimAngle = Math.atan2(targetOp.y - m.y, targetOp.x - m.x);
-        if (hasLos && bestD > MINION_CONFIG.attackRange) {
-          m.x += Math.cos(m.aimAngle) * MINION_CONFIG.speed * dt;
-          m.y += Math.sin(m.aimAngle) * MINION_CONFIG.speed * dt;
-        } else if (hasLos && bestD <= MINION_CONFIG.attackRange + 8 && m.attackCd <= 0) {
-          m.attackCd = MINION_CONFIG.attackCooldown;
-          damageOp(targetOp, MINION_CONFIG.attackDamage, Math.cos(m.aimAngle) * 140, Math.sin(m.aimAngle) * 140);
+        if (hasLos) {
+          m.aimAngle = Math.atan2(targetOp.y - m.y, targetOp.x - m.x);
+          if (bestD > MINION_CONFIG.attackRange) {
+            moveCircleAlongWalls(
+              m,
+              Math.cos(m.aimAngle) * moveSpeed * dt,
+              Math.sin(m.aimAngle) * moveSpeed * dt,
+              m.radius
+            );
+          } else if (bestD <= MINION_CONFIG.attackRange + 8 && m.attackCd <= 0) {
+            m.attackCd = MINION_CONFIG.attackCooldown;
+            damageOp(targetOp, MINION_CONFIG.attackDamage, Math.cos(m.aimAngle) * 140, Math.sin(m.aimAngle) * 140);
+          }
+        } else if (hasPriority && bestD > MINION_CONFIG.attackRange) {
+          const steer = getSteerPoint(m.x, m.y, targetOp.x, targetOp.y);
+          const sd = Math.max(1, dist(m.x, m.y, steer.x, steer.y));
+          if (sd > 4) {
+            m.aimAngle = Math.atan2(steer.y - m.y, steer.x - m.x);
+            moveCircleAlongWalls(
+              m,
+              Math.cos(m.aimAngle) * moveSpeed * dt,
+              Math.sin(m.aimAngle) * moveSpeed * dt,
+              m.radius
+            );
+          }
+        }
+      }
+
+      // 輕推頂開採兩段碰撞步進，確保不穿牆、不擠出室內邊界
+      if (shieldPushX !== 0 || shieldPushY !== 0) {
+        for (let s = 0; s < 2; s++) {
+          moveCircleAlongWalls(m, shieldPushX * 0.5, shieldPushY * 0.5, m.radius);
         }
       }
 
       for (const b of effects.barriers) resolveCircleBarrier(m, m.radius, b);
-      m.x = clamp(m.x, PLAY_BOUNDS.minX + m.radius, PLAY_BOUNDS.maxX - m.radius);
-      m.y = clamp(m.y, PLAY_BOUNDS.minY + m.radius, PLAY_BOUNDS.maxY - m.radius);
+      m.x = clamp(m.x, ACTIVE_PLAY_BOUNDS.minX + m.radius, ACTIVE_PLAY_BOUNDS.maxX - m.radius);
+      m.y = clamp(m.y, ACTIVE_PLAY_BOUNDS.minY + m.radius, ACTIVE_PLAY_BOUNDS.maxY - m.radius);
       resolveCircleWalls(m, m.radius);
     }
 
@@ -519,16 +589,31 @@ export class EnemyManager {
       let targetOp = aliveOps[0];
       if (this.phase === 1) {
         targetOp = squad.active.status === 'alive' ? squad.active : aliveOps[0];
+      } else if (t.preferDpsTarget) {
+        const dpsTarget = aliveOps.find((o) => o.id === 'leiming');
+        if (dpsTarget) {
+          targetOp = dpsTarget;
+        } else {
+          let bestD = Infinity;
+          for (const op of aliveOps) {
+            const od = dist(t.x, t.y, op.x, op.y);
+            if (od < bestD) {
+              bestD = od;
+              targetOp = op;
+            }
+          }
+        }
       } else {
         let bestD = Infinity;
         for (const op of aliveOps) {
-          const d = dist(t.x, t.y, op.x, op.y);
-          if (d < bestD) {
-            bestD = d;
+          const od = dist(t.x, t.y, op.x, op.y);
+          if (od < bestD) {
+            bestD = od;
             targetOp = op;
           }
         }
       }
+      t.currentTargetId = targetOp?.id || null;
 
       const d = Math.max(1, dist(t.x, t.y, targetOp.x, targetOp.y));
       if (t.state !== 'telegraph' && t.state !== 'pouncing') {
@@ -588,8 +673,8 @@ export class EnemyManager {
           const prevY = t.y;
           t.x += t.pounceDx * speed * stepDt;
           t.y += t.pounceDy * speed * stepDt;
-          t.x = clamp(t.x, PLAY_BOUNDS.minX + t.radius, PLAY_BOUNDS.maxX - t.radius);
-          t.y = clamp(t.y, PLAY_BOUNDS.minY + t.radius, PLAY_BOUNDS.maxY - t.radius);
+          t.x = clamp(t.x, ACTIVE_PLAY_BOUNDS.minX + t.radius, ACTIVE_PLAY_BOUNDS.maxX - t.radius);
+          t.y = clamp(t.y, ACTIVE_PLAY_BOUNDS.minY + t.radius, ACTIVE_PLAY_BOUNDS.maxY - t.radius);
 
           const pounceHitWall = resolveCircleWallsWithHit(t, t.radius);
           let pounceHitBarrier = false;
@@ -630,8 +715,30 @@ export class EnemyManager {
 
       const steer = getSteerPoint(t.x, t.y, targetOp.x, targetOp.y);
       const sd = Math.max(1, dist(t.x, t.y, steer.x, steer.y));
-      t.x += ((steer.x - t.x) / sd) * moveSpd * dt;
-      t.y += ((steer.y - t.y) / sd) * moveSpd * dt;
+      const hasLosMove = !segmentHitsWall(t.x, t.y, targetOp.x, targetOp.y);
+      const preferredRange = t.preferredEngageRange || 0;
+      const minRange = t.engageMinRange || 0;
+      if (preferredRange > 0 && hasLosMove) {
+        if (d > preferredRange + 28) {
+          t.x += ((steer.x - t.x) / sd) * moveSpd * dt;
+          t.y += ((steer.y - t.y) / sd) * moveSpd * dt;
+        } else if (d < minRange) {
+          const awayX = (t.x - targetOp.x) / d;
+          const awayY = (t.y - targetOp.y) / d;
+          t.x += awayX * moveSpd * 0.72 * dt;
+          t.y += awayY * moveSpd * 0.72 * dt;
+        } else {
+          t._hoverClock = (t._hoverClock || 0) + dt;
+          const strafeDir = Math.sin(t._hoverClock * 1.1) >= 0 ? 1 : -1;
+          const nx = (targetOp.x - t.x) / d;
+          const ny = (targetOp.y - t.y) / d;
+          t.x += -ny * strafeDir * moveSpd * 0.42 * dt;
+          t.y += nx * strafeDir * moveSpd * 0.42 * dt;
+        }
+      } else {
+        t.x += ((steer.x - t.x) / sd) * moveSpd * dt;
+        t.y += ((steer.y - t.y) / sd) * moveSpd * dt;
+      }
 
       t.attackCd -= dt;
       t.pulseCd = Math.max(0, (t.pulseCd ?? 1.8) - dt);
@@ -642,7 +749,7 @@ export class EnemyManager {
         t.pulseCd = this.berserk ? ANOMALY_CONFIG.pulseBerserkCooldown || 1.4 : ANOMALY_CONFIG.pulseCooldown || 2.4;
         effects.spawnPing(t.x, t.y, COLORS.ANOMALY_RED, ANOMALY_CONFIG.pulseRange || 108);
         effects.spawnSquareDebris(t.x, t.y, 0, 14, Math.PI * 2, ['#F43F5E', '#FCA5A5']);
-        effects.addShake(7, 0.16);
+        // 一般撞擊不震動畫面
         audio.playTimeStopWarn();
         for (const op of aliveOps) {
           const od = dist(t.x, t.y, op.x, op.y);
@@ -664,8 +771,8 @@ export class EnemyManager {
         audio.playRadarPing();
       }
 
-      t.x = clamp(t.x, PLAY_BOUNDS.minX + t.radius, PLAY_BOUNDS.maxX - t.radius);
-      t.y = clamp(t.y, PLAY_BOUNDS.minY + t.radius, PLAY_BOUNDS.maxY - t.radius);
+      t.x = clamp(t.x, ACTIVE_PLAY_BOUNDS.minX + t.radius, ACTIVE_PLAY_BOUNDS.maxX - t.radius);
+      t.y = clamp(t.y, ACTIVE_PLAY_BOUNDS.minY + t.radius, ACTIVE_PLAY_BOUNDS.maxY - t.radius);
       resolveCircleWalls(t, t.radius);
     }
   }

@@ -5,7 +5,7 @@
 //   2. 由各關卡模組傳入的「theme + layout 場景渲染插槽」
 
 import { WORLD_WIDTH, WORLD_HEIGHT, ANOMALY_CONFIG } from './config.js';
-import { castVisionPolygon, isVisibleToSquad } from './map.js';
+import { ACTIVE_WORLD_WIDTH, ACTIVE_WORLD_HEIGHT, castVisionPolygon, isVisibleToSquad } from './map.js';
 
 export const DEFAULT_SCENE_THEME = {
   bgDeep: '#0B0F15',
@@ -45,19 +45,22 @@ export class TacticalRenderer {
     const theme = { ...DEFAULT_SCENE_THEME, ...(spec.theme || {}) };
     const layout = spec.layout || {};
 
+    const wW = layout.worldWidth || ACTIVE_WORLD_WIDTH || WORLD_WIDTH;
+    const wH = layout.worldHeight || ACTIVE_WORLD_HEIGHT || WORLD_HEIGHT;
+
     // 1. 地板、暗灰藍棋盤格、隔間裝飾（紅地毯／長椅／石柱）與暖光光暈
     const mc = document.createElement('canvas');
-    mc.width = WORLD_WIDTH;
-    mc.height = WORLD_HEIGHT;
+    mc.width = wW;
+    mc.height = wH;
     const mctx = mc.getContext('2d');
 
     mctx.fillStyle = theme.bgDeep;
-    mctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    mctx.fillRect(0, 0, wW, wH);
 
     // 暗灰藍棋盤格地板基底
     const tile = theme.checkerSize || 40;
-    for (let y = 24; y < WORLD_HEIGHT - 24; y += tile) {
-      for (let x = 24; x < WORLD_WIDTH - 24; x += tile) {
+    for (let y = 24; y < wH - 24; y += tile) {
+      for (let x = 24; x < wW - 24; x += tile) {
         const even = ((Math.floor(x / tile) + Math.floor(y / tile)) % 2) === 0;
         mctx.fillStyle = even ? theme.checkerDark : theme.checkerLight;
         mctx.fillRect(x, y, tile, tile);
@@ -71,7 +74,7 @@ export class TacticalRenderer {
       mctx.fillStyle = 'rgba(203, 213, 225, 0.17)';
       mctx.font = '700 11px "Consolas", "Microsoft JhengHei", monospace';
       mctx.textAlign = 'left';
-      mctx.fillText(room.label || '', room.x + 14, room.y + 20);
+      // 房間大標字已停用以降低畫布噪音
     }
 
     // 可替換裝飾物插槽（紅地毯 / 長椅 / 石柱 / 通風口 / 桌 / 木箱）
@@ -363,8 +366,8 @@ export class TacticalRenderer {
 
     // 2. 牆體渲染（支援 solid 深灰藍實心厚牆＋內側冷光邊緣高光，或預設雙層藍圖牆）
     const wc = document.createElement('canvas');
-    wc.width = WORLD_WIDTH;
-    wc.height = WORLD_HEIGHT;
+    wc.width = wW;
+    wc.height = wH;
     const wctx = wc.getContext('2d');
     if (theme.wallStyle === 'solid') {
       // 柔和地面陰影增加厚重與立體感
@@ -433,8 +436,8 @@ export class TacticalRenderer {
 
     // 3. 真實視野迷霧畫布
     const fc = document.createElement('canvas');
-    fc.width = WORLD_WIDTH;
-    fc.height = WORLD_HEIGHT;
+    fc.width = wW;
+    fc.height = wH;
     this.fogCanvas = fc;
   }
 
@@ -456,9 +459,9 @@ export class TacticalRenderer {
     const bright = this.ambientBrightness ?? 1.0;
     const fogAlpha = Math.max(0.12, Math.min(0.94, baseFogAlpha * (2 - bright)));
     fctx.globalCompositeOperation = 'source-over';
-    fctx.clearRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    fctx.clearRect(0, 0, this.fogCanvas.width, this.fogCanvas.height);
     fctx.fillStyle = `rgba(3, 6, 11, ${fogAlpha.toFixed(3)})`;
-    fctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    fctx.fillRect(0, 0, this.fogCanvas.width, this.fogCanvas.height);
 
     fctx.globalCompositeOperation = 'destination-out';
     for (const op of squad.operatives) {
@@ -519,6 +522,8 @@ export class TacticalRenderer {
 
     // 1. 關卡場景層
     ctx.drawImage(this.mapCanvas, 0, 0);
+    // 1.5 關卡地板附加層（地磚／紅地毯／法陣，確保永遠位於小兵與幹員之下）
+    stage?.drawStageFloor?.(ctx, time, flow, squad, enemyMgr, input);
 
     // 2. 地表裂痕與焦黑殘骸（近戰重擊／破壞回饋）
     this._drawGroundCracks(ctx, effects.groundCracks);
@@ -672,25 +677,27 @@ export class TacticalRenderer {
     ctx.save();
     ctx.translate(op.x, op.y);
 
+    const opScale = this.sceneSpec?.theme?.operativeScale ?? 1.0;
     const isBuffer = op.status === 'downed_buffer';
     const isKia = op.status === 'kia';
     const color = isKia ? '#EF4444' : isBuffer ? '#F5B731' : op.color;
-    const r = isActive && op.status === 'alive' ? 13.5 : 12;
+    const r = (isActive && op.status === 'alive' ? 13.5 : 12) * opScale;
 
     if (isKia) {
+      const xHalf = 9 * opScale;
       // 陣亡原地保留紅色 ✕ 標記
       ctx.strokeStyle = '#B84242';
       ctx.shadowColor = '#B84242';
       ctx.shadowBlur = 3;
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = Math.max(2.0, 3.2 * opScale);
       ctx.beginPath();
-      ctx.moveTo(-9, -9);
-      ctx.lineTo(9, 9);
-      ctx.moveTo(9, -9);
-      ctx.lineTo(-9, 9);
+      ctx.moveTo(-xHalf, -xHalf);
+      ctx.lineTo(xHalf, xHalf);
+      ctx.moveTo(xHalf, -xHalf);
+      ctx.lineTo(-xHalf, xHalf);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      this._drawCallsignBadge(ctx, `${op.name} KIA`, -24, '#B84242', '#FCA5A5');
+      this._drawOperativeNameplate(ctx, `${op.name} KIA`, -r - 9, 'rgba(196, 118, 122, 0.72)');
       ctx.restore();
       return;
     }
@@ -702,10 +709,10 @@ export class TacticalRenderer {
       ctx.strokeStyle = color;
       ctx.globalAlpha = 0.52;
       ctx.lineWidth = 1.2;
-      ctx.setLineDash([5, 5]);
+      ctx.setLineDash([5 * opScale, 5 * opScale]);
       ctx.rotate(time * 0.7);
       ctx.beginPath();
-      ctx.arc(0, 0, 19.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, 19.5 * opScale, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -719,36 +726,36 @@ export class TacticalRenderer {
       if (raised) {
         // 舉盾狀態：清晰低飽和藍圖重盾弧板
         ctx.strokeStyle = 'rgba(138, 184, 217, 0.32)';
-        ctx.lineWidth = 8.5;
+        ctx.lineWidth = 8.5 * opScale;
         ctx.beginPath();
-        ctx.arc(0, 0, 20.5, -0.96, 0.96);
+        ctx.arc(0, 0, 20.5 * opScale, -0.96, 0.96);
         ctx.stroke();
 
         ctx.strokeStyle = '#8AB8D9';
-        ctx.lineWidth = 3.8;
+        ctx.lineWidth = Math.max(2.4, 3.8 * opScale);
         ctx.beginPath();
-        ctx.arc(0, 0, 20.5, -0.96, 0.96);
+        ctx.arc(0, 0, 20.5 * opScale, -0.96, 0.96);
         ctx.stroke();
 
         ctx.strokeStyle = '#E2E8F0';
         ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(0, 0, 22.2, -0.92, 0.92);
+        ctx.arc(0, 0, 22.2 * opScale, -0.92, 0.92);
         ctx.stroke();
 
         // 暗金藍圖中軸鉚釘標記
         ctx.strokeStyle = '#C8A864';
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(16.5, 0);
-        ctx.lineTo(24.0, 0);
+        ctx.moveTo(16.5 * opScale, 0);
+        ctx.lineTo(24.0 * opScale, 0);
         ctx.stroke();
       } else {
         // 收盾狀態：貼身極淡收合細弧
         ctx.strokeStyle = 'rgba(123, 166, 199, 0.36)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(0, 0, 16.2, -0.58, 0.58);
+        ctx.arc(0, 0, 16.2 * opScale, -0.58, 0.58);
         ctx.stroke();
       }
       ctx.restore();
@@ -782,10 +789,10 @@ export class TacticalRenderer {
     ctx.save();
     ctx.rotate(op.aimAngle);
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(r + 1.5, 0);
-    ctx.lineTo(r + 10, 0);
+    ctx.moveTo(r + 1.5 * opScale, 0);
+    ctx.lineTo(r + 10 * opScale, 0);
     ctx.stroke();
     ctx.restore();
 
@@ -795,7 +802,7 @@ export class TacticalRenderer {
     ctx.shadowColor = color;
     ctx.shadowBlur = isActive ? 4 : 0;
     ctx.strokeStyle = color;
-    ctx.lineWidth = isActive ? 2.4 : 2.0;
+    ctx.lineWidth = (isActive ? 2.2 : 1.8) * Math.max(0.75, opScale);
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
@@ -804,7 +811,7 @@ export class TacticalRenderer {
 
     if (isBuffer) {
       ctx.fillStyle = '#FDE047';
-      ctx.font = '800 8.5px "Consolas", monospace';
+      ctx.font = `800 ${Math.max(6.5, 8.5 * opScale).toFixed(1)}px "Consolas", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(op.downBufferTimer.toFixed(0), 0, 0.5);
@@ -813,38 +820,59 @@ export class TacticalRenderer {
       ctx.rotate(op.aimAngle);
       ctx.fillStyle = op.hurtTimer > 0 ? '#FFFFFF' : color;
       ctx.beginPath();
-      ctx.moveTo(7.2, 0);
-      ctx.lineTo(-4.6, -4.6);
-      ctx.lineTo(-2.2, 0);
-      ctx.lineTo(-4.6, 4.6);
+      ctx.moveTo(7.2 * opScale, 0);
+      ctx.lineTo(-4.6 * opScale, -4.6 * opScale);
+      ctx.lineTo(-2.2 * opScale, 0);
+      ctx.lineTo(-4.6 * opScale, 4.6 * opScale);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
 
-    // 圓環旁緊貼 HUD：簡潔代號＋極細理智條（彈藥固定顯示於底部隊員卡，場上僅於非預設狀態顯示提示）
+    // 弱化無框小字名牌（操控角亮度正常；AI 隊友調淡避免擁擠搶焦點）
     const tagText = isBuffer ? `待援 ${op.downBufferTimer.toFixed(1)}s` : op.name;
-    this._drawCallsignBadge(ctx, tagText, -r - 11, color, isActive ? '#FFFFFF' : '#E2E8F0');
+    const tagColor = isBuffer
+      ? 'rgba(224, 184, 102, 0.92)'
+      : isActive
+      ? 'rgba(226, 232, 240, 0.92)'
+      : 'rgba(203, 213, 225, 0.42)';
+    this._drawOperativeNameplate(ctx, tagText, -r - 9.5, tagColor);
 
-    // 極細理智條（低飽和藍圖色票：灰綠→暗琥珀→暗紅）
-    const sanity = Math.max(0, Math.min(100, op.sanity ?? 100));
-    const sanColor = sanity > 65 ? '#5A8F73' : sanity > 35 ? '#B88B3E' : '#B84242';
-    const sw = 24;
-    ctx.fillStyle = 'rgba(11, 15, 21, 0.85)';
-    ctx.fillRect(-sw / 2, r + 3.5, sw, 2.0);
-    ctx.fillStyle = sanColor;
-    ctx.fillRect(-sw / 2, r + 3.5, sw * (sanity / 100), 2.0);
+    // 換彈中：角色頭頂極簡暗金細進度條（寬 24px、高 2px，不與名牌或腳下血條重疊；無彈藥近戰角色不會出現）
+    if (op.maxAmmo > 0 && op.reloadTimer > 0 && op.status === 'alive') {
+      const dur = Math.max(0.01, op.reloadDuration || 0.78);
+      const reloadFrac = Math.max(0, Math.min(1, 1 - op.reloadTimer / dur));
+      const rw = 24;
+      const rh = 2;
+      const ry = -r - 18.5;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+      ctx.fillRect(-rw / 2, ry - rh / 2, rw, rh);
+      if (reloadFrac > 0) {
+        ctx.fillStyle = '#c8a048';
+        ctx.fillRect(-rw / 2, ry - rh / 2, rw * reloadFrac, rh);
+      }
+      ctx.restore();
+    }
 
-    // 極簡低飽和藍圖風冷卻／換彈環形細弧（避開磐石舉盾弧線，完成即自然消失）
+    // 非自訂血條關卡（例如 Sector 00）：腳下僅繪製 1 條極簡血條（不畫理智條）
+    if (!this.sceneSpec?.theme?.customOpBars) {
+      const hpRatio = Math.max(0, Math.min(1, op.hp / Math.max(1, op.maxHp || 1)));
+      const bw = 24;
+      const bh = 3.5;
+      const by = r + 5.5;
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+      ctx.fillRect(-bw / 2, by, bw, bh);
+      if (hpRatio > 0) {
+        ctx.fillStyle = hpRatio <= 0.35 ? '#963c40' : '#5a8a63';
+        ctx.fillRect(-bw / 2, by, bw * hpRatio, bh);
+      }
+    }
+
+    // 極簡低飽和藍圖風技能冷卻環形細弧（換彈改為頭頂進度條；避開磐石舉盾弧線）
     let cdProgress = null;
     let cdColor = 'rgba(200, 160, 72, 0.72)';
-    let cdDashed = false;
-    if (op.maxAmmo && op.reloadTimer > 0) {
-      const dur = Math.max(0.01, op.reloadDuration || 1.4);
-      cdProgress = Math.max(0, Math.min(1, 1 - op.reloadTimer / dur));
-      cdColor = 'rgba(200, 168, 100, 0.72)';
-      cdDashed = true;
-    } else if (op.id === 'jiaozi' && op.attackCd > 0.05) {
+    if (op.id === 'jiaozi' && op.attackCd > 0.05) {
       const dur = Math.max(0.01, op.attackCooldown || 4.0);
       cdProgress = Math.max(0, Math.min(1, 1 - op.attackCd / dur));
       cdColor = 'rgba(184, 74, 74, 0.78)';
@@ -870,11 +898,9 @@ export class TacticalRenderer {
 
       ctx.strokeStyle = cdColor;
       ctx.lineWidth = 1.5;
-      if (cdDashed) ctx.setLineDash([2.5, 2.5]);
       ctx.beginPath();
       ctx.arc(0, 0, cdR, startAngle, endAngle);
       ctx.stroke();
-      if (cdDashed) ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -905,9 +931,22 @@ export class TacticalRenderer {
       ctx.lineTo(-8, 8);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      this._drawCallsignBadge(ctx, `${m.name} KIA`, -22, '#B84242', '#FCA5A5');
+      this._drawOperativeNameplate(ctx, `${m.name} KIA`, -18, 'rgba(196, 118, 122, 0.72)');
       ctx.restore();
     }
+  }
+
+  _drawOperativeNameplate(ctx, text, yOffset, textColor) {
+    ctx.save();
+    ctx.font = '600 8px "Microsoft JhengHei", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 2;
+    ctx.shadowOffsetY = 1;
+    ctx.fillStyle = textColor;
+    ctx.fillText(text, 0, yOffset);
+    ctx.restore();
   }
 
   _drawCallsignBadge(ctx, text, yOffset, borderColor, textColor) {
@@ -930,11 +969,12 @@ export class TacticalRenderer {
   }
 
   _drawMinion(ctx, m) {
+    const s = Math.max(0.55, (m.radius || 16) / 16);
     ctx.save();
     ctx.translate(m.x, m.y);
     ctx.fillStyle = m.hurtFlash > 0 ? 'rgba(255,255,255,0.4)' : 'rgba(60, 10, 10, 0.9)';
     ctx.strokeStyle = '#EF4444';
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = Math.max(1.8, 2.6 * s);
     ctx.beginPath();
     ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -942,31 +982,51 @@ export class TacticalRenderer {
     ctx.rotate(m.aimAngle);
     ctx.fillStyle = '#EF4444';
     ctx.beginPath();
-    ctx.moveTo(7, 0);
-    ctx.lineTo(-5, -5);
-    ctx.lineTo(-5, 5);
+    ctx.moveTo(7 * s, 0);
+    ctx.lineTo(-5 * s, -5 * s);
+    ctx.lineTo(-5 * s, 5 * s);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+
+    // 存活且受傷時顯示極細無框暗紅血條（滿血隱藏、死亡由 _drawDeadMinion 繪製故不顯示）
+    if (m.hp > 0 && m.maxHp > 0 && m.hp < m.maxHp) {
+      const barW = 18;
+      const barH = 2;
+      const ratio = Math.max(0, Math.min(1, m.hp / m.maxHp));
+      const bx = m.x - barW * 0.5;
+      const by = m.y - (m.radius || 16) - 6;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+      ctx.fillRect(bx, by, barW, barH);
+      ctx.fillStyle = '#8e3338';
+      ctx.fillRect(bx, by, barW * ratio, barH);
+      ctx.restore();
+    }
   }
 
   _drawDeadMinion(ctx, dm) {
+    const s = Math.max(0.55, (dm.radius || 16) / 16);
+    const fadeStart = dm.fadeStart ?? 0.7;
+    const alpha = dm.life !== undefined ? Math.max(0, Math.min(1, dm.life / Math.max(0.1, fadeStart))) : 1;
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.translate(dm.x, dm.y);
     ctx.fillStyle = 'rgba(31, 41, 55, 0.72)';
     ctx.strokeStyle = '#6B7280';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(1.4, 2 * s);
     ctx.beginPath();
     ctx.arc(0, 0, dm.radius * 0.88, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.strokeStyle = '#9CA3AF';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = Math.max(1.5, 2.2 * s);
+    const arm = 5 * s;
     ctx.beginPath();
-    ctx.moveTo(-5, -5);
-    ctx.lineTo(5, 5);
-    ctx.moveTo(5, -5);
-    ctx.lineTo(-5, 5);
+    ctx.moveTo(-arm, -arm);
+    ctx.lineTo(arm, arm);
+    ctx.moveTo(arm, -arm);
+    ctx.lineTo(-arm, arm);
     ctx.stroke();
     ctx.restore();
   }
@@ -1127,7 +1187,7 @@ export class TacticalRenderer {
       grad.addColorStop(0.55, 'rgba(250, 204, 21, 0.65)');
       grad.addColorStop(1, tr.color || '#FEF9C3');
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = tr.width || 1.6;
       ctx.beginPath();
       ctx.moveTo(tr.x1, tr.y1);
       ctx.lineTo(tr.x2, tr.y2);

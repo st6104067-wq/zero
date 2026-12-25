@@ -2,7 +2,7 @@
 // 負責：重量感滑順移動、角色原型模板、常規步槍、遠程壓制、舉盾減傷／閃光盾擊、餃子重擊爆發與 Hitstop
 
 import { COLORS, DASH_CONFIG, PLAY_BOUNDS, RADIO_LINES, clamp, dist, pickRandom } from './config.js';
-import { moveCircleAlongWalls } from './map.js';
+import { ACTIVE_PLAY_BOUNDS, moveCircleAlongWalls } from './map.js';
 
 export const CHARACTER_ARCHETYPES = {
   // 一隊偵察兵（3 人共用模板）：常規步槍，對異常體無血量傷害但可微擊退並打斷前搖
@@ -53,14 +53,20 @@ export function updateOperativeMotion(op, desiredX, desiredY, dt, speedMultiplie
   op.moveVx = (op.moveVx || 0) + (targetVx - (op.moveVx || 0)) * blend;
   op.moveVy = (op.moveVy || 0) + (targetVy - (op.moveVy || 0)) * blend;
 
+  const kbSpeed = Math.hypot(op.vx || 0, op.vy || 0);
+  if (kbSpeed > 380) {
+    const k = 380 / kbSpeed;
+    op.vx *= k;
+    op.vy *= k;
+  }
   const stepX = (op.moveVx + op.vx) * dt;
   const stepY = (op.moveVy + op.vy) * dt;
   op.vx *= Math.pow(0.08, dt);
   op.vy *= Math.pow(0.08, dt);
 
   moveCircleAlongWalls(op, stepX, stepY, op.radius);
-  op.x = clamp(op.x, PLAY_BOUNDS.minX + op.radius * 0.4, PLAY_BOUNDS.maxX - op.radius * 0.4);
-  op.y = clamp(op.y, PLAY_BOUNDS.minY + op.radius * 0.4, PLAY_BOUNDS.maxY - op.radius * 0.4);
+  op.x = clamp(op.x, ACTIVE_PLAY_BOUNDS.minX + op.radius, ACTIVE_PLAY_BOUNDS.maxX - op.radius);
+  op.y = clamp(op.y, ACTIVE_PLAY_BOUNDS.minY + op.radius, ACTIVE_PLAY_BOUNDS.maxY - op.radius);
 }
 
 export function triggerDash(op, dirX, dirY, world) {
@@ -95,8 +101,8 @@ export function triggerDash(op, dirX, dirY, world) {
 export function updateDashStep(op, dt, world) {
   op.dashTimer = Math.max(0, op.dashTimer - dt);
   moveCircleAlongWalls(op, op.dashDx * DASH_CONFIG.speed * dt, op.dashDy * DASH_CONFIG.speed * dt, op.radius);
-  op.x = clamp(op.x, PLAY_BOUNDS.minX + op.radius * 0.4, PLAY_BOUNDS.maxX - op.radius * 0.4);
-  op.y = clamp(op.y, PLAY_BOUNDS.minY + op.radius * 0.4, PLAY_BOUNDS.maxY - op.radius * 0.4);
+  op.x = clamp(op.x, ACTIVE_PLAY_BOUNDS.minX + op.radius * 0.4, ACTIVE_PLAY_BOUNDS.maxX - op.radius * 0.4);
+  op.y = clamp(op.y, ACTIVE_PLAY_BOUNDS.minY + op.radius * 0.4, ACTIVE_PLAY_BOUNDS.maxY - op.radius * 0.4);
 
   op.afterimageTimer -= dt;
   if (op.afterimageTimer <= 0) {
@@ -133,17 +139,22 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     const lowSanitySpread = !op.sanityImmune && san < 35 ? 0.12 : 0;
     const spread = (Math.random() - 0.5) * ((overdrive ? 0.08 : 0.04) + lowSanitySpread);
     const finalAngle = angle + spread;
-    const muzzleX = op.x + Math.cos(finalAngle) * 26;
-    const muzzleY = op.y + Math.sin(finalAngle) * 26;
+    const isPistol = op.archetype === 'recon';
+    const muzzleOffset = isPistol ? 22 : 26;
+    const tracerLen = isPistol ? 105 : 145;
+    const tracerWidth = isPistol ? 1.15 : 1.6;
+    const muzzleX = op.x + Math.cos(finalAngle) * muzzleOffset;
+    const muzzleY = op.y + Math.sin(finalAngle) * muzzleOffset;
 
-    // 亮黃細彈道線＋槍口閃光
+    // 亮黃細彈道線＋槍口閃光（手槍略微細短以區分步槍）
     world.effects.spawnMuzzleFlash(muzzleX, muzzleY, finalAngle);
     world.effects.spawnTracer(
       muzzleX,
       muzzleY,
-      muzzleX + Math.cos(finalAngle) * 145,
-      muzzleY + Math.sin(finalAngle) * 145,
-      '#FEF08A'
+      muzzleX + Math.cos(finalAngle) * tracerLen,
+      muzzleY + Math.sin(finalAngle) * tracerLen,
+      '#FEF08A',
+      tracerWidth
     );
 
     world.effects.spawnProjectile({
@@ -181,8 +192,8 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     const sinA = Math.sin(angle);
 
     moveCircleAlongWalls(op, cosA * op.lungeDist, sinA * op.lungeDist, op.radius);
-    op.x = clamp(op.x, PLAY_BOUNDS.minX + op.radius, PLAY_BOUNDS.maxX - op.radius);
-    op.y = clamp(op.y, PLAY_BOUNDS.minY + op.radius, PLAY_BOUNDS.maxY - op.radius);
+    op.x = clamp(op.x, ACTIVE_PLAY_BOUNDS.minX + op.radius, ACTIVE_PLAY_BOUNDS.maxX - op.radius);
+    op.y = clamp(op.y, ACTIVE_PLAY_BOUNDS.minY + op.radius, ACTIVE_PLAY_BOUNDS.maxY - op.radius);
     world.effects.spawnAfterimage(op.x - cosA * 26, op.y - sinA * 26, COLORS.JIAOZI_ORANGE);
     world.effects.spawnMeleeSlash(op.x + cosA * 22, op.y + sinA * 22, angle, COLORS.JIAOZI_ORANGE);
     world.effects.spawnGroundCrack(op.x + cosA * 34, op.y + sinA * 34, 28);
@@ -232,7 +243,7 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
           world.effects.spawnLabel(boss.x, boss.y - 22, `爆發破除 ${finalDamage}！`, '#FDE047', 1.1);
           world.effects.spawnSquareDebris(boss.x, boss.y, angle, 22, 1.8, ['#FFFFFF', COLORS.JIAOZI_ORANGE, '#FDE047']);
           world.triggerHitstop(op.hitstopDuration);
-          world.effects.addShake(11, 0.2);
+          world.effects.addShake(11, 0.14);
           world.audio.playInterrupt();
         }
       }
@@ -243,7 +254,7 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     }
 
     if (hitAny && !triggeredBurst) {
-      world.effects.addShake(7, 0.14);
+      // 普通近戰不再震動畫面
       world.effects.spawnSquareDebris(op.x + cosA * 38, op.y + sinA * 38, angle, 12, 1.3, ['#FFFFFF', COLORS.JIAOZI_ORANGE]);
     }
     return true;
@@ -263,7 +274,7 @@ export function triggerTestExplosive(op, aimX, aimY, world) {
   const radius = 84;
 
   world.audio.playInterrupt();
-  world.effects.addShake(9, 0.22);
+  // 試爆不震動畫面
   world.effects.spawnPing(tx, ty, '#F97316', radius);
   world.effects.spawnDustPuffs(tx, ty, 12);
   world.effects.spawnSquareDebris(tx, ty, 0, 20, Math.PI * 2, ['#F97316', '#FDE047', '#FFFFFF']);
@@ -307,7 +318,7 @@ export function executeSkill(op, aimX, aimY, world) {
     op.pulseAngle = angle;
     op.pulseRange = op.pulseRange ?? 140;
     world.audio.playInterrupt();
-    world.effects.addShake(7, 0.16);
+    // 普通技能不再震動畫面
     world.effects.spawnRipple(op.x + Math.cos(angle) * 20, op.y + Math.sin(angle) * 20, {
       color: '#CBD5E1',
       maxRadius: op.pulseRange,
@@ -354,7 +365,8 @@ export function executeSkill(op, aimX, aimY, world) {
               boss.pounceTargetId = null;
             }
             boss.stunTimer = Math.max(boss.stunTimer, op.pulseStunDuration ?? 1.2);
-            world.effects.addShake(9, 0.18);
+            // 打斷 Boss 蓄力／眩暈保留克制微震
+            world.effects.addShake(10, 0.12);
             world.effects.spawnSquareDebris(boss.x, boss.y, Math.atan2(ny, nx), 16, 2.2, ['#E2E8F0', '#C8A864', '#9E2A3B']);
           } else {
             // 非蓄力目標：僅給小幅擊退拉開空間
@@ -436,6 +448,12 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
   op.hurtTimer = 0.34;
   op.vx += knockX * (blocked ? 0.35 : 0.8);
   op.vy += knockY * (blocked ? 0.35 : 0.8);
+  const newKb = Math.hypot(op.vx, op.vy);
+  if (newKb > 380) {
+    const k = 380 / newKb;
+    op.vx *= k;
+    op.vy *= k;
+  }
 
   if (op.isCapturing) {
     op.isCapturing = false;
@@ -444,7 +462,7 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
     world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.captureInterrupt), { duration: 2.0, force: true });
   }
 
-  world.effects.addShake(isPhase1AI ? 4 : blocked ? 3.5 : 6.5, 0.13);
+  // 一般受擊不再震動畫面
   world.effects.spawnBurst(op.x, op.y, 6, blocked ? '#94A3B8' : COLORS.ANOMALY_RED, 140, 3.8);
   world.audio.playHit(!blocked);
 
@@ -454,7 +472,6 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
       op.status = 'downed_buffer';
       op.downBufferTimer = op.downBufferDuration;
       world.effects.spawnLabel(op.x, op.y, '倒地待援！', COLORS.AMBER, 1.1);
-      world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.downBuffer), { duration: 2.2, force: true });
     } else {
       op.status = 'kia';
       op.shieldRaised = false;
@@ -465,7 +482,6 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
 
   if (isPhase1AI) {
     world.effects.spawnLabel(op.x, op.y, `-${dmg} (掩護減半)`, '#FDE68A', 0.75);
-    world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.aiHurt), { duration: 1.6, cooldown: 2.6 });
   } else if (!blocked) {
     world.effects.spawnLabel(op.x, op.y, `-${dmg}`, '#FDA4AF', 0.65);
   }

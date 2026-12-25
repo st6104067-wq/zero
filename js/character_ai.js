@@ -295,6 +295,17 @@ function _checkPounceDodge(op, boss, dt, world) {
 export function computeOperativeAI(op, dt, world) {
   _ensureAiState(op);
 
+  // 統一規則：只要任一 AI 隊員持有大錘（jiaozi / leiming / panshi），立即跳過其原本的槍戰／側翼／舉盾保護／閃避 AI
+  // 避免兩套 AI 搶控制權或疊加速度；交接／掉落後自動恢復各自 AI
+  if (world.isHammerHolderAI?.(op)) {
+    op.shieldRaised = false;
+    op.aiIntent = 'hammer_advance';
+    op.aiSmoothX = 0;
+    op.aiSmoothY = 0;
+    op.aiPounceReaction = 0;
+    return { x: 0, y: 0 };
+  }
+
   op.aiStrafeTimer -= dt;
   if (op.aiStrafeTimer <= 0) {
     op.aiStrafeTimer = _randRange(1.55, 2.75);
@@ -349,7 +360,8 @@ function _reconRetreatAI(op, dt, world) {
   const nearMinion = _findNearestVisibleMinion(op, world, 330);
   const turnRate = AI_TUNING.aimTurnRate.recon;
 
-  if (!boss) {
+  const shouldExtract = Boolean(boss || world.hasContactedAnomaly?.());
+  if (!shouldExtract) {
     if (nearMinion) {
       _turnToward(op, Math.atan2(nearMinion.y - op.y, nearMinion.x - op.x), turnRate, dt);
       if (_canAiFireRifle(op, dt, op.attackCooldown, 0.92)) {
@@ -400,36 +412,43 @@ function _reconRetreatAI(op, dt, world) {
     return { x: 0, y: 0 };
   }
 
+  op.aiIntent = 'extract';
   const dExit = dist(op.x, op.y, EXTRACTION_POINT.x, EXTRACTION_POINT.y);
-  const dBoss = Math.max(1, dist(op.x, op.y, boss.x, boss.y));
-  const hasLosBoss = !segmentHitsWall(op.x, op.y, boss.x, boss.y);
+  const dBoss = boss ? Math.max(1, dist(op.x, op.y, boss.x, boss.y)) : Infinity;
+  const hasLosBoss = boss ? !segmentHitsWall(op.x, op.y, boss.x, boss.y) : false;
 
-  if (hasLosBoss) {
-    _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
-    const mult = boss.state === 'telegraph' ? 1.1 : 0.85;
-    if (_canAiFireRifle(op, dt, op.attackCooldown, mult)) {
-      executePrimaryAttack(op, boss.x, boss.y, world);
-    }
-  } else if (nearMinion) {
-    _turnToward(op, Math.atan2(nearMinion.y - op.y, nearMinion.x - op.x), turnRate, dt);
-    if (_canAiFireRifle(op, dt, op.attackCooldown, 0.9)) {
-      executePrimaryAttack(op, nearMinion.x, nearMinion.y, world);
-    }
-  }
-
-  if (dExit <= EXTRACTION_POINT.radius - 10) {
+  if (dExit <= EXTRACTION_POINT.radius - 8) {
     return { x: 0, y: 0 };
   }
 
   const st = _steerToward(op, EXTRACTION_POINT.x, EXTRACTION_POINT.y);
   let mx = st.x;
   let my = st.y;
-  if (dBoss < 210 || op.evadeTimer > 0) {
+  if (boss && (dBoss < 210 || op.evadeTimer > 0)) {
     mx = mx * 0.72 + ((op.x - boss.x) / dBoss) * 0.65;
     my = my * 0.72 + ((op.y - boss.y) / dBoss) * 0.65;
   }
   const n = _normalizeVec(mx, my);
-  return _blendWithSpacing(op, n.x, n.y, world, 0.55);
+
+  if (boss && hasLosBoss) {
+    _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
+    const mult = boss.state === 'telegraph' ? 1.1 : 0.85;
+    if (_canAiFireRifle(op, dt, op.attackCooldown, mult)) {
+      executePrimaryAttack(op, boss.x, boss.y, world);
+    }
+  } else {
+    // 撤離途中優先朝向撤離路線移動，避免回頭直視教堂北端而理智歸零失控
+    if (n.x !== 0 || n.y !== 0) {
+      _turnToward(op, Math.atan2(n.y, n.x), turnRate, dt);
+    }
+    if (nearMinion && dist(op.x, op.y, nearMinion.x, nearMinion.y) < 180) {
+      if (_canAiFireRifle(op, dt, op.attackCooldown, 0.9)) {
+        executePrimaryAttack(op, nearMinion.x, nearMinion.y, world);
+      }
+    }
+  }
+
+  return _blendWithSpacing(op, n.x, n.y, world, 0.22);
 }
 
 // 2. 雷鳴（遠程輸出・刻意保留紅圈弱點）
@@ -543,17 +562,156 @@ function _leimingRangedAI(op, dt, world) {
   return _blendWithSpacing(op, n.x, n.y, world, 0.82);
 }
 
+// 通用「蓄力中隊友」查詢（相容大錘蓄力與未來其他角色 isCharging / chargeTimer 狀態）
+function _isAllyCharging(ally, world) {
+  if (!ally || ally.status !== 'alive') return false;
+  if (world?.isOperativeCharging?.(ally)) return true;
+  return Boolean(ally.isCharging || (ally.chargeTimer || 0) > 0);
+}
+
+function _findThreatNearAlly(ally, world) {
+  const minions = world.getMinions?.() || [];
+  let nearestMinion = null;
+  let nearestMinionDist = Infinity;
+  for (const m of minions) {
+    if (!m || m.dead) continue;
+    const d = dist(ally.x, ally.y, m.x, m.y);
+    if (d < nearestMinionDist) {
+      nearestMinionDist = d;
+      nearestMinion = m;
+    }
+  }
+  const boss = world.getBoss?.();
+  const bossThreat = boss && !boss.dead && !boss.captured && !boss.dormant && !boss.invulnerable ? boss : null;
+  const bossDist = bossThreat ? dist(ally.x, ally.y, bossThreat.x, bossThreat.y) : Infinity;
+
+  // 優先防禦追擊蓄力者的小兵（若距離合理 <= 520px），其次為已脫困的 Boss
+  if (nearestMinion && nearestMinionDist <= 520) {
+    return { threat: nearestMinion, dist: nearestMinionDist };
+  }
+  if (bossThreat) {
+    return { threat: bossThreat, dist: bossDist };
+  }
+  if (nearestMinion) {
+    return { threat: nearestMinion, dist: nearestMinionDist };
+  }
+  return { threat: null, dist: Infinity };
+}
+
+function _findChargingAllyToGuard(panshi, world) {
+  const allies = world.getAliveOperatives?.() || [];
+  let best = null;
+  for (const ally of allies) {
+    if (!ally || ally === panshi || !_isAllyCharging(ally, world)) continue;
+    const { threat, dist: threatDist } = _findThreatNearAlly(ally, world);
+    const hpRatio = ally.hp / Math.max(1, ally.maxHp);
+    if (!best) {
+      best = { ally, threat, threatDist, hpRatio };
+    } else if (
+      threatDist < best.threatDist - 10 ||
+      (Math.abs(threatDist - best.threatDist) <= 10 && hpRatio < best.hpRatio)
+    ) {
+      best = { ally, threat, threatDist, hpRatio };
+    }
+  }
+  return best;
+}
+
 // 3. 磐石（純重盾前排）
+//    - 最高優先：若場上有其他存活隊友正在蓄力（如大錘蓄力），立即移動至「蓄力者與最近威脅之間」舉盾掩護
 //    - 維持隊伍與 Boss 之間的正面軸線，適中距離主動舉盾朝向 Boss（不靠近連砍）
 //    - Boss 蓄力／前搖且 E 技「破勢盾震」就緒時，帶短暫延遲嘗試靠近並施放打斷
 //    - 紅圈時緩慢評估橫移避難，但舉盾移速只有 60%，不一定每次躲掉
 function _panshiShieldGuardAI(op, dt, world) {
+  // 若磐石本人自己正由大錘 AI 接管或正在蓄力，不與大錘／蓄力邏輯衝突
+  if (world.isHammerHolderAI?.(op) || _isAllyCharging(op, world)) {
+    return { x: 0, y: 0 };
+  }
+
+  const turnRate = AI_TUNING.aimTurnRate.panshi;
+
+  // === 最高優先：掩護蓄力中的隊友（覆蓋一般巡邏／跟隨／其他非蓄力隊友） ===
+  const guardTask = _findChargingAllyToGuard(op, world);
+  if (guardTask) {
+    const { ally, threat, threatDist } = guardTask;
+    op.aiIntent = 'guard_charging_ally';
+    let guardX;
+    let guardY;
+    let faceAngle;
+
+    if (threat) {
+      const tx = (threat.x - ally.x) / Math.max(1, threatDist);
+      const ty = (threat.y - ally.y) / Math.max(1, threatDist);
+      // 與蓄力者保持 36–54px 安全保護間距（不擠開或卡住蓄力者）
+      const guardDist = Math.max(36, Math.min(54, Math.min(44, threatDist * 0.55)));
+      guardX = ally.x + tx * guardDist;
+      guardY = ally.y + ty * guardDist;
+      faceAngle = Math.atan2(threat.y - op.y, threat.x - op.x);
+    } else {
+      const ang = ally.aimAngle ?? -Math.PI / 2;
+      guardX = ally.x + Math.cos(ang) * 44;
+      guardY = ally.y + Math.sin(ang) * 44;
+      faceAngle = ang;
+    }
+
+    _turnToward(op, faceAngle, turnRate * 1.4, dt);
+    op.shieldRaised = true;
+
+    // 若磐石 → guardPos 直線穿過蓄力隊友碰撞半徑，先沿外圓切線繞側邊一拍，再切進正面保護位
+    let steerX = guardX;
+    let steerY = guardY;
+    const segX = guardX - op.x;
+    const segY = guardY - op.y;
+    const segLenSq = segX * segX + segY * segY;
+    if (segLenSq > 1) {
+      const tProj = Math.max(0, Math.min(1, ((ally.x - op.x) * segX + (ally.y - op.y) * segY) / segLenSq));
+      const nearX = op.x + segX * tProj;
+      const nearY = op.y + segY * tProj;
+      const dToAlly = Math.hypot(nearX - ally.x, nearY - ally.y);
+      const clearR = (op.radius || 15) + (ally.radius || 14) + 12;
+      if (dToAlly < clearR) {
+        const toOpX = op.x - ally.x;
+        const toOpY = op.y - ally.y;
+        const toOpLen = Math.max(1, Math.hypot(toOpX, toOpY));
+        const ux = toOpX / toOpLen;
+        const uy = toOpY / toOpLen;
+        const tan1X = -uy;
+        const tan1Y = ux;
+        const tan2X = uy;
+        const tan2Y = -ux;
+        const side1D = dist(ally.x + tan1X * clearR, ally.y + tan1Y * clearR, guardX, guardY);
+        const side2D = dist(ally.x + tan2X * clearR, ally.y + tan2Y * clearR, guardX, guardY);
+        let chosenX;
+        let chosenY;
+        if (Math.abs(side1D - side2D) < 2) {
+          const sign = (op.aiStrafeDir || 1) >= 0 ? 1 : -1;
+          chosenX = tan1X * sign;
+          chosenY = tan1Y * sign;
+        } else if (side1D < side2D) {
+          chosenX = tan1X;
+          chosenY = tan1Y;
+        } else {
+          chosenX = tan2X;
+          chosenY = tan2Y;
+        }
+        const orbitR = clearR + 10;
+        steerX = ally.x + (ux * 0.25 + chosenX * 0.97) * orbitR;
+        steerY = ally.y + (uy * 0.25 + chosenY * 0.97) * orbitR;
+      }
+    }
+
+    const st = _steerToward(op, steerX, steerY);
+    if (st.dist > 10) {
+      return { x: st.x, y: st.y };
+    }
+    return { x: 0, y: 0 };
+  }
+
   const boss = world.getBoss();
   const altarTarget = world.getAltarTarget?.(op);
   const jiaozi = world.getOperativeById?.('jiaozi');
   const leiming = world.getOperativeById?.('leiming');
   const activeOp = world.getActiveOperative?.();
-  const turnRate = AI_TUNING.aimTurnRate.panshi;
 
   const vip = jiaozi && jiaozi.isCapturing
     ? jiaozi
@@ -656,6 +814,10 @@ function _panshiShieldGuardAI(op, dt, world) {
 //    - Boss 硬直／可破綻或威脅隊友時積極貼近重擊爆發，打完立刻拉開
 //    - 平時靈活側翼游走並保持隊友間距；看到地上紅圈適時拉開（仍略慢於玩家手動）
 function _jiaoziFlankFinisherAI(op, dt, world) {
+  // 若目前正由關卡的破城大錘 AI 接管移動與蓄力，避免重複疊加移動速度
+  if (world.isHammerHolderAI?.(op)) {
+    return { x: 0, y: 0 };
+  }
   const boss = world.getBoss();
   const panshi = world.getOperativeById?.('panshi');
   const activeOp = world.getActiveOperative?.();
