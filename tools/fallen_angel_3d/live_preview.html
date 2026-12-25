@@ -973,6 +973,77 @@ uniform float uRimPower;
     proceduralHaloGroup.add(proceduralHaloMesh);
     rootStage.add(proceduralHaloGroup);
 
+    // ---------- Restrained oppressive dark-red slit eyes recessed deep inside hood cavity ----------
+    function makeMicroEyeFalloffTexture() {
+      const w = 64, h = 32;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.5);
+      ctx.scale(1.0, 0.5);
+      const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, w * 0.46);
+      grad.addColorStop(0.00, 'rgba(196, 54, 66, 0.72)');
+      grad.addColorStop(0.38, 'rgba(164, 38, 48, 0.30)');
+      grad.addColorStop(0.76, 'rgba(110, 26, 34, 0.08)');
+      grad.addColorStop(1.00, 'rgba(90, 18, 24, 0.00)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(-w * 0.5, -w * 0.5, w, w);
+      ctx.restore();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const hoodEyeCoreMat = new THREE.MeshStandardMaterial({
+      name: 'hood_slit_eye_pbr',
+      color: new THREE.Color('#2c090d'),
+      emissive: new THREE.Color('#c43642'),
+      emissiveIntensity: 1.05,
+      roughness: 0.36,
+      metalness: 0.05,
+    });
+    const hoodEyeHaloMat = new THREE.MeshBasicMaterial({
+      map: makeMicroEyeFalloffTexture(),
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+      side: THREE.DoubleSide,
+    });
+    const hoodEyeSlitGeom = new THREE.SphereGeometry(1.0, 14, 10);
+    const hoodEyeFalloffGeom = new THREE.PlaneGeometry(0.072, 0.028);
+
+    function createHoodEyesGroup() {
+      const group = new THREE.Group();
+      const eyeHalfSep = 0.064;
+      for (const side of [-1, 1]) {
+        const socket = new THREE.Group();
+        socket.position.set(side * eyeHalfSep, 0, 0);
+        // Subtle fierce inward slant & slight curvature matching hood recess
+        socket.rotation.set(0.06, side * 0.14, side * 0.11);
+
+        const slit = new THREE.Mesh(hoodEyeSlitGeom, hoodEyeCoreMat);
+        slit.scale.set(0.033, 0.0105, 0.009);
+        slit.frustumCulled = false;
+        slit.renderOrder = 4;
+        slit.userData.sharedGeom = true;
+        socket.add(slit);
+
+        const microHalo = new THREE.Mesh(hoodEyeFalloffGeom, hoodEyeHaloMat);
+        microHalo.position.set(0, 0, -0.002);
+        microHalo.frustumCulled = false;
+        microHalo.renderOrder = 3;
+        microHalo.userData.sharedGeom = true;
+        socket.add(microHalo);
+
+        group.add(socket);
+      }
+      return group;
+    }
+
     // Base anchor in wrapper space (aligned behind & above hood; updated per loaded GLB)
     const haloAnchorLocal = new THREE.Vector3(0, 2.96, -0.18);
     const HALO_BASE_TILT_X = 0.34; // subtle crown tilt framing hood from 3/4 top-down camera
@@ -2122,6 +2193,12 @@ uniform float uRimPower;
         'YXZ'
       );
       proceduralHaloGroup.scale.setScalar(haloLagState.scale);
+
+      // Subtle breathing pulse on hood slit eyes (dims gently during Amen containment)
+      const eyeDim = 1.0 - pose.amenAlpha * 0.65;
+      const eyePulse = 0.96 + Math.sin(state.animTime * 1.65) * 0.10;
+      hoodEyeCoreMat.emissiveIntensity = 1.05 * eyePulse * eyeDim;
+      hoodEyeHaloMat.opacity = 0.28 * eyePulse * eyeDim;
     }
 
     // ---------- Material mode switcher ----------
@@ -2165,7 +2242,7 @@ uniform float uRimPower;
       ghostGroup.clear();
       ghostMeshes = [];
       activeRig.wrapper.traverse((obj) => {
-        if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+        if (obj.isMesh && obj.geometry && !obj.userData.sharedGeom) obj.geometry.dispose();
       });
       activeRig = null;
     }
@@ -2256,6 +2333,34 @@ uniform float uRimPower;
             );
           }
           haloLagState.initialized = false;
+
+          // Probe recessed hood interior surface Z at eye level (ny ~ 0.795) so eyes sit cleanly inside shadow without clipping
+          const pArr = g.attributes.position.array;
+          const pCnt = g.attributes.position.count;
+          const lcx = lb.min.x + lbSize.x * 0.5;
+          const lcz = lb.min.z + lbSize.z * 0.5;
+          const invLX = 1 / Math.max(1e-5, lbSize.x);
+          const invLY = 1 / Math.max(1e-5, lbSize.y);
+          let faceMaxZ = -Infinity;
+          for (let i = 0; i < pCnt; i++) {
+            const vx = pArr[i * 3];
+            const vy = pArr[i * 3 + 1];
+            const vz = pArr[i * 3 + 2];
+            const vnx = Math.abs(((vx - lcx) * 2) * invLX);
+            const vny = (vy - lb.min.y) * invLY;
+            if (vnx < 0.045 && vny > 0.775 && vny < 0.818 && vz > lcz) {
+              if (vz > faceMaxZ) faceMaxZ = vz;
+            }
+          }
+          const eyeLocalY = lb.min.y + lbSize.y * 0.798;
+          const eyeLocalZ = (faceMaxZ > -Infinity ? faceMaxZ : (lb.min.z + lbSize.z * 0.80)) + 0.011;
+          const eyesGroup = createHoodEyesGroup();
+          eyesGroup.position.set(
+            lcx * scale + gltfScene.position.x,
+            eyeLocalY * scale + gltfScene.position.y,
+            eyeLocalZ * scale + gltfScene.position.z
+          );
+          modelGroup.add(eyesGroup);
 
           const rigEntry = buildSmoothJointWeights(obj, lb.min, lbSize);
           rigEntry.originalMaterial = obj.material;
