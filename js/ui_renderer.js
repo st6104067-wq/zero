@@ -462,18 +462,27 @@ export class TacticalRenderer {
 
     fctx.globalCompositeOperation = 'destination-out';
     for (const op of squad.operatives) {
-      if (op.status !== 'alive') continue;
-      const cone = castVisionPolygon(op.x, op.y, op.aimAngle, op.fovHalf, op.fovRange, 28);
-      fctx.fillStyle = 'rgba(255, 255, 255, 1)';
-      fctx.beginPath();
-      cone.forEach((pt, i) => (i === 0 ? fctx.moveTo(pt.x, pt.y) : fctx.lineTo(pt.x, pt.y)));
-      fctx.closePath();
-      fctx.fill();
+      if (op.status === 'kia' || op.status === 'evacuated' || op.status === 'extracted') continue;
+      const isActive = op === squad.active;
 
-      const near = castVisionPolygon(op.x, op.y, 0, Math.PI, 82, 26);
+      if (op.status === 'alive') {
+        const cone = castVisionPolygon(op.x, op.y, op.aimAngle, op.fovHalf, op.fovRange, 28);
+        fctx.fillStyle = 'rgba(255, 255, 255, 1)';
+        fctx.beginPath();
+        cone.forEach((pt, i) => (i === 0 ? fctx.moveTo(pt.x, pt.y) : fctx.lineTo(pt.x, pt.y)));
+        fctx.closePath();
+        fctx.fill();
+      }
+
+      // Soft feathered ambient cutout around every visible squad member (wider for ACTIVE)
+      const nearR = isActive ? 112 : 88;
+      const nearGrad = fctx.createRadialGradient(op.x, op.y, 24, op.x, op.y, nearR);
+      nearGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      nearGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
+      nearGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      fctx.fillStyle = nearGrad;
       fctx.beginPath();
-      near.forEach((pt, i) => (i === 0 ? fctx.moveTo(pt.x, pt.y) : fctx.lineTo(pt.x, pt.y)));
-      fctx.closePath();
+      fctx.arc(op.x, op.y, nearR, 0, Math.PI * 2);
       fctx.fill();
     }
     fctx.globalCompositeOperation = 'source-over';
@@ -524,9 +533,10 @@ export class TacticalRenderer {
       this._drawDeadMinion(ctx, dm);
     }
 
-    // 5. 視野迷霧 + 雙層冷灰藍牆壁
+    // 5. 視野迷霧 + 低飽和環境照明圈 + 雙層冷灰藍牆壁
     this._renderFogMask(squad);
     ctx.drawImage(this.fogCanvas, 0, 0);
+    this._drawOperativeAmbientLights(ctx, squad);
     ctx.drawImage(this.wallOverlayCanvas, 0, 0);
 
     // 6. 技能、撤離區進度環、陣亡紅色 ✕ 標記
@@ -627,6 +637,32 @@ export class TacticalRenderer {
       grad.addColorStop(0.65, op === squad.active ? 'rgba(245, 183, 49, 0.11)' : 'rgba(245, 183, 49, 0.05)');
       grad.addColorStop(1, 'rgba(245, 183, 49, 0)');
       ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawOperativeAmbientLights(ctx, squad) {
+    for (const op of squad.operatives) {
+      if (op.status === 'kia' || op.status === 'evacuated' || op.status === 'extracted') continue;
+      const isActive = op === squad.active;
+      const radius = isActive ? 74 : 52;
+      ctx.save();
+      const grad = ctx.createRadialGradient(op.x, op.y, 4, op.x, op.y, radius);
+      if (isActive) {
+        // ACTIVE 單位：柔和低飽和暗金環境照明圈（不刺眼、暗處清晰可辨）
+        grad.addColorStop(0, 'rgba(200, 160, 72, 0.22)');
+        grad.addColorStop(0.48, 'rgba(200, 160, 72, 0.08)');
+        grad.addColorStop(1, 'rgba(200, 160, 72, 0)');
+      } else {
+        // 非主控隊員：較收斂的低飽和冷暖中性微光圈
+        grad.addColorStop(0, 'rgba(184, 198, 214, 0.13)');
+        grad.addColorStop(0.55, 'rgba(148, 163, 184, 0.04)');
+        grad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(op.x, op.y, radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -1373,9 +1409,9 @@ export class TacticalRenderer {
     ctx.fillStyle = this._ensureScanlinePattern(ctx);
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
-    const vig = ctx.createRadialGradient(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_HEIGHT * 0.36, WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH * 0.62);
+    const vig = ctx.createRadialGradient(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_HEIGHT * 0.38, WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH * 0.64);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(2,5,10,0.46)');
+    vig.addColorStop(1, 'rgba(2,5,10,0.28)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
