@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-23 / `feat/ui-cooldown-polish`（移除墮天使破盾後 `[解除護盾]` 標籤、重設計幹員冷卻環形細弧與低飽和理智條、修正 `PROGRESS.md` 相對路徑）
-- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊、全站風格統一、`feat/panshi-rework`（`0ab9c15`）、`feat/smart-squad-ai`（`87d0354`、`44f8c46`）與 `feat/dev-tuning-panel`（`72b72c8`，含 `js/dev_tuning.js` 開發用即時調參抽屜面板）皆已包含於基底。本分支完成三項低飽和藍圖風格微調：(1) `js/stage_01_church.js` 墮天使護盾解除後（`!boss.invulnerable`）改為只顯示 `'墮天使'`；(2) `js/ui_renderer.js` 移除角色腳下浮動高飽和冷卻秒數／換彈中文字，改為外環 `1.5px` 低飽和環形回復細弧（換彈中為淡金虛線弧，冷卻完成即消失，避開磐石舉盾弧線），並收斂腳下極細理智條色票（`#5A8F73` → `#B88B3E` → `#B84242`）；(3) 修正 `PROGRESS.md` 中 `js/dev_tuning.js` 的誤寫雲端路徑為相對路徑。
-- 上次更動的關鍵檔案：`js/stage_01_church.js`、`js/ui_renderer.js`、`PROGRESS.md`。
+- 最後更新日期與分支：2026-12-25 / `main`（第 1 批：Repo 衛生清理與照明修正收斂）
+- 目前已完成的內容（對照四階段路線）：第 1～4 份視覺對齊、全站風格統一、`feat/panshi-rework`（`0ab9c15`）、`feat/smart-squad-ai`（`87d0354`、`44f8c46`）、`feat/dev-tuning-panel`（`72b72c8`）與 `feat/ui-cooldown-polish` 皆已包含於 `main`。本次完成：(1) 確認 `feat/boss-3d-spritesheet` 最新進度（`fc8073a`）已安全同步於遠端；(2) 移除誤傳於 `main` 根目錄的 `fallen_angel_white.fbx`（約 11.3 MB）；(3) 僅套用既有已驗收的照明與 `#hud-bottom` 透明修正（`857b84f`、`7689e7e`：`fogAlpha: 0.50`、柔和羽毛狀視野裁切、`_drawOperativeAmbientLights()` 置於 `fogCanvas` 之後、暗角減輕至 `0.28`、`#hud-bottom` 背景改為 `transparent`），未混入 `tools/fallen_angel_3d/` 測試截圖與 GLB 大檔；(4) 以 Playwright 真實 Chromium 驗收 `http://localhost:8080/` 無 Console／Page error、教堂打光正常非全黑（`avgLuma: 25.38`、`nonBlackPct: 87.7%`）。
+- 上次更動的關鍵檔案：`fallen_angel_white.fbx`（移除）、`js/stage_01_church.js`、`js/ui_renderer.js`、`styles.css`、`PROGRESS.md`。
 - 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留一隊直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
-- 下一步單一任務：使用調參面板實測 Stage 01 整體節奏、Boss 技能冷卻與小隊 AI 手感後，將定案數值寫回 `js/config.js` / `js/stage_01_church.js`。
+- 下一步單一任務：使用調參面板實測 Stage 01 整體節奏、Boss 技能冷卻與小隊 AI 手感後，將定案數值寫回 `js/config.js` / `js/stage_01_church.js`；或繼續於 `feat/boss-3d-spritesheet` 分支推進墮天使 3D 預覽與烘焙。
