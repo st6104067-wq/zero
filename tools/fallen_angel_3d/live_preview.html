@@ -450,7 +450,7 @@
         <div class="metrics">
           本體：<b>#171a21</b> (曜石炭黑) · 羽層：<b>#3f4956 → #161920</b><br/>
           點綴：<b>#6e1f27</b> (克制暗紅漸層) · 粗糙度：<b>0.83</b><br/>
-          光環／細邊光：<b>#9c7a38</b> (低飽和舊暗金) · 沿用 Stage 01 照明
+          獨立光環：<b>#b08d42</b> (程式金屬圓環 · 延遲跟隨)
         </div>
       </div>
 
@@ -792,10 +792,38 @@
         }
       }
 
+      let haloCenter = null;
+      let haloRadius = 0;
       if (haloRoots.size > 0) {
+        let sx = 0, sy = 0, sz = 0, hn = 0;
+        let minHx = Infinity, maxHx = -Infinity;
+        const collapseX = cx;
+        const collapseY = boxMin.y + boxSize.y * 0.72;
+        const collapseZ = boxMin.z + boxSize.z * 0.50;
         for (let i = 0; i < count; i++) {
-          haloArr[i] = haloRoots.has(find(vid[i])) ? 1.0 : 0.0;
+          if (haloRoots.has(find(vid[i]))) {
+            haloArr[i] = 1.0;
+            const px = arr[i * 3];
+            const py = arr[i * 3 + 1];
+            const pz = arr[i * 3 + 2];
+            sx += px; sy += py; sz += pz; hn++;
+            if (px < minHx) minHx = px;
+            if (px > maxHx) maxHx = px;
+            // Collapse original AI halo component vertices to a single interior point
+            // so zero-area triangles are hidden across all material & wireframe modes
+            // without altering triangle count or bounding-box shader coordinates.
+            arr[i * 3] = collapseX;
+            arr[i * 3 + 1] = collapseY;
+            arr[i * 3 + 2] = collapseZ;
+          } else {
+            haloArr[i] = 0.0;
+          }
         }
+        if (hn > 0) {
+          haloCenter = new THREE.Vector3(sx / hn, sy / hn, sz / hn);
+          haloRadius = (maxHx - minHx) * 0.5;
+        }
+        posAttr.needsUpdate = true;
       } else {
         // Fallback smooth crown blend if a GLB merges halo into body mesh
         for (let i = 0; i < count; i++) {
@@ -806,6 +834,7 @@
       }
 
       geom.setAttribute('aHaloMask', new THREE.BufferAttribute(haloArr, 1));
+      return { hasDetachedHalo: haloRoots.size > 0, haloCenter, haloRadius };
     }
 
     function createSoftStatueMaterial() {
@@ -845,6 +874,7 @@ uniform float uRimPower;
           '#include <color_fragment>',
           `
           #include <color_fragment>
+          if (vHaloMask > 0.5) discard;
           vec3 sLocalN = normalize(vStatueLocalNorm);
           float sNy = clamp((vStatueLocalPos.y - uBoxMin.y) / max(uBoxSize.y, 1e-5), 0.0, 1.0);
           float sNx = ((vStatueLocalPos.x - (uBoxMin.x + uBoxSize.x * 0.5)) * 2.0) / max(uBoxSize.x, 1e-5);
@@ -925,6 +955,38 @@ uniform float uRimPower;
     }
 
     const statueMat = createSoftStatueMaterial();
+
+    // ---------- Procedural crisp aged dark-gold metallic halo (replaces lumpy AI mesh halo) ----------
+    const proceduralHaloMat = new THREE.MeshStandardMaterial({
+      name: 'procedural_aged_gold_halo_pbr',
+      color: new THREE.Color('#b08d42'),
+      roughness: 0.34,
+      metalness: 0.78,
+      envMapIntensity: 0.72,
+    });
+    const proceduralHaloGeom = new THREE.TorusGeometry(0.44, 0.024, 16, 64);
+    const proceduralHaloMesh = new THREE.Mesh(proceduralHaloGeom, proceduralHaloMat);
+    proceduralHaloMesh.frustumCulled = false;
+    proceduralHaloMesh.renderOrder = 3;
+
+    const proceduralHaloGroup = new THREE.Group();
+    proceduralHaloGroup.add(proceduralHaloMesh);
+    rootStage.add(proceduralHaloGroup);
+
+    // Base anchor in wrapper space (aligned behind & above hood; updated per loaded GLB)
+    const haloAnchorLocal = new THREE.Vector3(0, 2.96, -0.18);
+    const HALO_BASE_TILT_X = 0.34; // subtle crown tilt framing hood from 3/4 top-down camera
+    const haloLagState = {
+      initialized: false,
+      pos: new THREE.Vector3(0, 3.06, -0.18),
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      scale: 1,
+    };
+    const _haloHeadPos = new THREE.Vector3();
+    const _haloWrapEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+    const _haloWrapQuat = new THREE.Quaternion();
     const wireOverlayMat = new THREE.MeshBasicMaterial({
       color: 0xc8a048,
       wireframe: true,
@@ -1300,6 +1362,7 @@ uniform float uRimPower;
     };
     const currentPose = { ...ZERO_POSE };
     const targetPose = { ...ZERO_POSE };
+    const _haloLagPose = { ...ZERO_POSE };
     const POSE_KEYS = Object.keys(ZERO_POSE);
 
     // Smoothstep rig data for loaded GLB meshes
@@ -1776,9 +1839,26 @@ uniform float uRimPower;
     }
 
     /**
+     * Evaluate head-aligned world anchor for the independent procedural halo.
+     */
+    function computeHaloTargetFromPose(pose, mirrorSign, outPos) {
+      _haloWrapEuler.set(pose.torsoPitch, pose.torsoYaw * mirrorSign, pose.torsoRoll * mirrorSign, 'XYZ');
+      _haloWrapQuat.setFromEuler(_haloWrapEuler);
+      outPos.set(
+        haloAnchorLocal.x * mirrorSign * pose.globalScale,
+        haloAnchorLocal.y * pose.globalScale,
+        haloAnchorLocal.z * pose.globalScale
+      );
+      outPos.applyQuaternion(_haloWrapQuat);
+      outPos.x += pose.shakeX;
+      outPos.y += pose.torsoY;
+      outPos.z += pose.torsoZ;
+    }
+
+    /**
      * Apply current smoothed pose to the procedural smoothstep rig every frame.
      */
-    function applyPoseToRig(pose) {
+    function applyPoseToRig(pose, dt = 0.016, snapLagPose = null) {
       if (!activeRig) return;
 
       const mirrorSign = state.mirror ? -1 : 1;
@@ -2001,6 +2081,47 @@ uniform float uRimPower;
       }
 
       crimsonFill.intensity = pose.crimsonIntensity;
+
+      // 3) Independent procedural dark-gold halo: ultra-slow idle float + delayed head follow on turn/sweep
+      const srcPose = snapLagPose || pose;
+      computeHaloTargetFromPose(srcPose, mirrorSign, _haloHeadPos);
+      const targetYaw = srcPose.torsoYaw * mirrorSign;
+      const targetPitch = HALO_BASE_TILT_X + srcPose.torsoPitch * 0.82 + srcPose.haloPitch * 0.45;
+      const targetRoll = srcPose.torsoRoll * mirrorSign * 0.78 + srcPose.haloRoll * 0.55;
+      const targetScale = srcPose.globalScale * srcPose.haloScale;
+
+      if (snapLagPose || !haloLagState.initialized) {
+        haloLagState.pos.copy(_haloHeadPos);
+        haloLagState.yaw = targetYaw;
+        haloLagState.pitch = targetPitch;
+        haloLagState.roll = targetRoll;
+        haloLagState.scale = targetScale;
+        haloLagState.initialized = true;
+      } else {
+        const posBlend = 1 - Math.exp(-dt * 7.2);
+        const rotBlend = 1 - Math.exp(-dt * 4.8);
+        haloLagState.pos.lerp(_haloHeadPos, posBlend);
+        haloLagState.yaw += (targetYaw - haloLagState.yaw) * rotBlend;
+        haloLagState.pitch += (targetPitch - haloLagState.pitch) * rotBlend;
+        haloLagState.roll += (targetRoll - haloLagState.roll) * rotBlend;
+        haloLagState.scale += (targetScale - haloLagState.scale) * posBlend;
+      }
+
+      // Ultra-slow subtle floating drift
+      const floatY = Math.sin(state.animTime * 1.15) * 0.032 + pose.haloY * 0.22;
+      const floatRoll = Math.sin(state.animTime * 0.65) * 0.022;
+      proceduralHaloGroup.position.set(
+        haloLagState.pos.x,
+        haloLagState.pos.y + floatY,
+        haloLagState.pos.z
+      );
+      proceduralHaloGroup.rotation.set(
+        haloLagState.pitch,
+        haloLagState.yaw,
+        haloLagState.roll + floatRoll,
+        'YXZ'
+      );
+      proceduralHaloGroup.scale.setScalar(haloLagState.scale);
     }
 
     // ---------- Material mode switcher ----------
@@ -2119,7 +2240,22 @@ uniform float uRimPower;
           lb.getSize(lbSize);
           statueUniforms.uBoxMin.value.copy(lb.min);
           statueUniforms.uBoxSize.value.copy(lbSize);
-          attachStatueHaloAttribute(g, lb.min, lbSize);
+          const haloInfo = attachStatueHaloAttribute(g, lb.min, lbSize);
+          if (haloInfo.hasDetachedHalo && haloInfo.haloCenter) {
+            // Align procedural halo cleanly behind & slightly above the hood using the original halo centroid
+            haloAnchorLocal.set(
+              0,
+              haloInfo.haloCenter.y * scale + gltfScene.position.y + 0.04,
+              haloInfo.haloCenter.z * scale + gltfScene.position.z - 0.04
+            );
+          } else {
+            haloAnchorLocal.set(
+              0,
+              box.max.y * scale + gltfScene.position.y - 0.26,
+              -0.18
+            );
+          }
+          haloLagState.initialized = false;
 
           const rigEntry = buildSmoothJointWeights(obj, lb.min, lbSize);
           rigEntry.originalMaterial = obj.material;
@@ -2547,7 +2683,7 @@ uniform float uRimPower;
         currentPose[k] += (targetPose[k] - currentPose[k]) * blend;
       }
 
-      applyPoseToRig(currentPose);
+      applyPoseToRig(currentPose, dt, null);
       drawFloorAndUnderlays(currentPose);
       renderer.render(scene, camera);
 
@@ -2630,7 +2766,9 @@ uniform float uRimPower;
         btnPlay.classList.remove('gold-active');
         computeStatePose(state.anim, state.animTime, targetPose);
         Object.assign(currentPose, targetPose);
-        applyPoseToRig(currentPose);
+        const lagTime = Math.max(0, state.animTime - 0.085);
+        computeStatePose(state.anim, lagTime, _haloLagPose);
+        applyPoseToRig(currentPose, 0.016, _haloLagPose);
         drawFloorAndUnderlays(currentPose);
         renderer.render(scene, camera);
       },
