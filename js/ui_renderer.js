@@ -956,6 +956,21 @@ export class TacticalRenderer {
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+
+    // 存活且受傷時顯示極細無框暗紅血條（滿血隱藏、死亡由 _drawDeadMinion 繪製故不顯示）
+    if (m.hp > 0 && m.maxHp > 0 && m.hp < m.maxHp) {
+      const barW = 18;
+      const barH = 2;
+      const ratio = Math.max(0, Math.min(1, m.hp / m.maxHp));
+      const bx = m.x - barW * 0.5;
+      const by = m.y - (m.radius || 16) - 6;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+      ctx.fillRect(bx, by, barW, barH);
+      ctx.fillStyle = '#8e3338';
+      ctx.fillRect(bx, by, barW * ratio, barH);
+      ctx.restore();
+    }
   }
 
   _drawDeadMinion(ctx, dm) {

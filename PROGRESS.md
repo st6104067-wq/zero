@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-25 / `feat/stage01-cathedral-layout`（接續 `e341e4b`，完成 5 項 QA 收尾修復並以真實 Chromium 驗收通過，未 merge 至 `main`）
-- 目前已完成的內容（對照四階段路線）：本批 5 項 QA 修復全部完成並通過 Playwright 驗收：(1) `js/dev_tuning.js` 新增 `_bossHpOverridden` 防護，僅在使用者手動調整滑桿或 localStorage 有覆寫時才改寫 `ANOMALY_CONFIG.phase2MaxHp` 與 `boss.maxHp/hp`，並將 Boss HP 滑桿上限由 `2000` 提高至 `4000`；實機確認 `CHURCH-01` Phase 1／Phase 2 皆為 `2112`（Sector 00 維持 `960`），脫困戰 25s 後 Boss 仍餘 `990/2112` HP，正常走完紅圈／理智波紋／黑羽技能循環；(2) `js/character_ai.js` 於 `_panshiShieldGuardAI()` 新增繞側切線偏移，避免磐石在蓄力隊友背後被分離推力擋住，實測從 `180°`（正背後）在 `1.5s` 內繞至正面 `2.5°` 舉盾；(3) `js/config.js` 縮短換彈時間（一隊 `1.40s → 0.95s`、雷鳴 `1.25s → 0.85s`），並對齊 `js/main.js` `#cooldown-dock` 讀取實際 `op.reloadDuration`；(4) `styles.css` 將 `.monitor-bezel .tactical-toast` 移至 `top: 14px` 並微調低飽和暗金底色透明度，1280×720 截圖確認不壓刻度尺／撤離圓環且無 UI 重疊；(5) 移除 `js/stage_01_church.js` 全部 5 處失效 `spawnLabel(` 死碼呼叫（殘留 `0`）。Console／Page／404 全為 `0`。
-- 上次更動的關鍵檔案：`js/dev_tuning.js`、`js/character_ai.js`、`js/config.js`、`js/main.js`、`styles.css`、`js/stage_01_church.js`、`PROGRESS.md`。
+- 最後更新日期與分支：2026-12-25 / `feat/stage01-cathedral-layout`（接續 `9606816`，完成教堂小怪極簡受傷血條並以真實 Chromium 截圖驗收通過，未 merge 至 `main`）
+- 目前已完成的內容（對照四階段路線）：本批完成小怪血量可視化（`js/ui_renderer.js` `_drawMinion()`）：僅在小兵存活且受傷（`m.hp > 0 && m.maxHp > 0 && m.hp < m.maxHp`）時於頭頂上方 `4px` 繪製極細無框 `18×2px` 暗紅血條（軌道 `rgba(10, 12, 16, 0.72)`、填充 `#8e3338`、無數字／無邊框／無發光）；滿血與死亡屍體（`1.8s` 淡出）皆不顯示，且不影響 Boss／祭壇／角色／換彈 UI。Playwright 實測 `FULL 42/42` 繪製 `0`、`HIT1 27/42` 填充 `11.57px`、`HIT2 12/42` 填充 `5.14px`、`DEAD` 繪製 `0`，Console／Page／404 全為 `0`。
+- 上次更動的關鍵檔案：`js/ui_renderer.js`、`PROGRESS.md`。
 - 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留一隊直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
-- 下一步單一任務：人工試玩確認本批 QA 收尾手感後，再決定是否依序 merge 回 `main`。
+- 下一步單一任務：人工試玩確認本批整體表現後，再決定是否依序 merge 回 `main`。
