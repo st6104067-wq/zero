@@ -353,25 +353,44 @@ export class EnemyManager {
       m.kbVy *= 0.84;
 
       const aliveOps = squad.operatives.filter((o) => o.status === 'alive');
+      const priorityTarget = world?.getMinionPriorityTarget?.() || null;
       let targetOp = null;
       let bestD = Infinity;
-      for (const op of aliveOps) {
-        const d = dist(m.x, m.y, op.x, op.y);
-        if (d < bestD) {
-          bestD = d;
-          targetOp = op;
+      let hasPriority = false;
+      if (priorityTarget && priorityTarget.status === 'alive') {
+        targetOp = priorityTarget;
+        bestD = dist(m.x, m.y, targetOp.x, targetOp.y);
+        hasPriority = true;
+      } else {
+        for (const op of aliveOps) {
+          const d = dist(m.x, m.y, op.x, op.y);
+          if (d < bestD) {
+            bestD = d;
+            targetOp = op;
+          }
         }
       }
 
-      if (targetOp && bestD < (MINION_CONFIG.aggroRange || 330)) {
+      const aggroRange = hasPriority ? Math.max(MINION_CONFIG.aggroRange || 330, 520) : MINION_CONFIG.aggroRange || 330;
+      if (targetOp && bestD < aggroRange) {
         const hasLos = !segmentHitsWall(m.x, m.y, targetOp.x, targetOp.y);
-        m.aimAngle = Math.atan2(targetOp.y - m.y, targetOp.x - m.x);
-        if (hasLos && bestD > MINION_CONFIG.attackRange) {
-          m.x += Math.cos(m.aimAngle) * MINION_CONFIG.speed * dt;
-          m.y += Math.sin(m.aimAngle) * MINION_CONFIG.speed * dt;
-        } else if (hasLos && bestD <= MINION_CONFIG.attackRange + 8 && m.attackCd <= 0) {
-          m.attackCd = MINION_CONFIG.attackCooldown;
-          damageOp(targetOp, MINION_CONFIG.attackDamage, Math.cos(m.aimAngle) * 140, Math.sin(m.aimAngle) * 140);
+        if (hasLos) {
+          m.aimAngle = Math.atan2(targetOp.y - m.y, targetOp.x - m.x);
+          if (bestD > MINION_CONFIG.attackRange) {
+            m.x += Math.cos(m.aimAngle) * MINION_CONFIG.speed * dt;
+            m.y += Math.sin(m.aimAngle) * MINION_CONFIG.speed * dt;
+          } else if (bestD <= MINION_CONFIG.attackRange + 8 && m.attackCd <= 0) {
+            m.attackCd = MINION_CONFIG.attackCooldown;
+            damageOp(targetOp, MINION_CONFIG.attackDamage, Math.cos(m.aimAngle) * 140, Math.sin(m.aimAngle) * 140);
+          }
+        } else if (hasPriority && bestD > MINION_CONFIG.attackRange) {
+          const steer = getSteerPoint(m.x, m.y, targetOp.x, targetOp.y);
+          const sd = Math.max(1, dist(m.x, m.y, steer.x, steer.y));
+          if (sd > 4) {
+            m.aimAngle = Math.atan2(steer.y - m.y, steer.x - m.x);
+            m.x += Math.cos(m.aimAngle) * MINION_CONFIG.speed * dt;
+            m.y += Math.sin(m.aimAngle) * MINION_CONFIG.speed * dt;
+          }
         }
       }
 

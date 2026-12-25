@@ -114,6 +114,7 @@ const world = {
   getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
   hasContactedAnomaly: () => flow.hasContactedAnomaly,
   isHammerHolderAI: (op) => flow.stage?.isHammerHolderAI?.(op) || false,
+  getMinionPriorityTarget: () => flow.stage?.getMinionPriorityTarget?.(squad) || null,
 };
 
 function resolveProjectiles() {
