@@ -448,9 +448,9 @@
           <button id="mat-wire">線框疊加</button>
         </div>
         <div class="metrics">
-          基色：<b>#323c4a</b> (柔霧石青灰) · 粗糙度：<b>0.82</b><br/>
-          光環／邊緣光：<b>#b38f48</b> (霧面舊暗金平滑過渡)<br/>
-          照明：沿用既有 <b>Stage 01 3/4 頂視</b> 燈光參數
+          本體：<b>#171a21</b> (曜石炭黑) · 羽層：<b>#3f4956 → #161920</b><br/>
+          點綴：<b>#6e1f27</b> (克制暗紅漸層) · 粗糙度：<b>0.83</b><br/>
+          光環／細邊光：<b>#9c7a38</b> (低飽和舊暗金) · 沿用 Stage 01 照明
         </div>
       </div>
 
@@ -689,13 +689,20 @@
     const blueprintMat = createBlueprintMaterial();
 
     // ---------- Soft matte statue material (clean procedural shading, zero AI texture noise) ----------
+    // Deep obsidian charcoal body + restrained smooth dark-red cavity/root/hem accents
+    // + cool slate-to-charcoal outer wings + muted aged dark-gold detached halo.
     const statueUniforms = {
       uBoxMin: { value: new THREE.Vector3(-1, -0.64, -0.36) },
       uBoxSize: { value: new THREE.Vector3(2, 1.28, 0.72) },
-      uHaloColor: { value: new THREE.Color('#b38f48') },
-      uRimColor: { value: new THREE.Color('#b38f48') },
-      uRimStrength: { value: 0.24 },
-      uRimPower: { value: 3.10 },
+      uBodyColor: { value: new THREE.Color('#171a21') },
+      uWingMidColor: { value: new THREE.Color('#3f4956') },
+      uWingTipColor: { value: new THREE.Color('#161920') },
+      uCrimsonColor: { value: new THREE.Color('#6e1f27') },
+      uHoodVoidColor: { value: new THREE.Color('#06070a') },
+      uHaloColor: { value: new THREE.Color('#9c7a38') },
+      uRimColor: { value: new THREE.Color('#9c7a38') },
+      uRimStrength: { value: 0.22 },
+      uRimPower: { value: 4.00 },
     };
 
     function attachStatueHaloAttribute(geom, boxMin, boxSize) {
@@ -804,34 +811,96 @@
     function createSoftStatueMaterial() {
       const mat = new THREE.MeshStandardMaterial({
         name: 'soft_matte_statue_pbr',
-        color: new THREE.Color('#323c4a'),
-        roughness: 0.82,
-        metalness: 0.06,
-        envMapIntensity: 0.26,
+        color: new THREE.Color('#171a21'),
+        roughness: 0.83,
+        metalness: 0.05,
+        envMapIntensity: 0.22,
         side: THREE.DoubleSide,
       });
       mat.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, statueUniforms);
         shader.vertexShader =
-          `attribute float aHaloMask;\nvarying vec3 vStatueLocalPos;\nvarying float vHaloMask;\n` +
+          `attribute float aHaloMask;\nvarying vec3 vStatueLocalPos;\nvarying vec3 vStatueLocalNorm;\nvarying float vHaloMask;\n` +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
-            `#include <begin_vertex>\nvStatueLocalPos = position;\nvHaloMask = aHaloMask;\n`
+            `#include <begin_vertex>\nvStatueLocalPos = position;\nvStatueLocalNorm = normalize(normal);\nvHaloMask = aHaloMask;\n`
           );
         shader.fragmentShader =
-          `varying vec3 vStatueLocalPos;\nvarying float vHaloMask;\nuniform vec3 uBoxMin;\nuniform vec3 uBoxSize;\nuniform vec3 uHaloColor;\nuniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform float uRimPower;\n` +
-          shader.fragmentShader;
+          `varying vec3 vStatueLocalPos;
+varying vec3 vStatueLocalNorm;
+varying float vHaloMask;
+uniform vec3 uBoxMin;
+uniform vec3 uBoxSize;
+uniform vec3 uBodyColor;
+uniform vec3 uWingMidColor;
+uniform vec3 uWingTipColor;
+uniform vec3 uCrimsonColor;
+uniform vec3 uHoodVoidColor;
+uniform vec3 uHaloColor;
+uniform vec3 uRimColor;
+uniform float uRimStrength;
+uniform float uRimPower;
+` + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <color_fragment>',
           `
           #include <color_fragment>
+          vec3 sLocalN = normalize(vStatueLocalNorm);
           float sNy = clamp((vStatueLocalPos.y - uBoxMin.y) / max(uBoxSize.y, 1e-5), 0.0, 1.0);
           float sNx = ((vStatueLocalPos.x - (uBoxMin.x + uBoxSize.x * 0.5)) * 2.0) / max(uBoxSize.x, 1e-5);
+          float sNz = ((vStatueLocalPos.z - (uBoxMin.z + uBoxSize.z * 0.5)) * 2.0) / max(uBoxSize.z, 1e-5);
           float sAbsX = abs(sNx);
-          float vertGrad = mix(0.64, 1.04, smoothstep(0.05, 0.84, sNy));
-          float wingTipDark = mix(1.0, 0.76, smoothstep(0.42, 0.98, sAbsX) * (1.0 - smoothstep(0.55, 0.90, sNy)));
-          diffuseColor.rgb *= vertGrad * wingTipDark;
-          diffuseColor.rgb = mix(diffuseColor.rgb, uHaloColor, clamp(vHaloMask, 0.0, 1.0) * 0.88);
+          float haloW = clamp(vHaloMask, 0.0, 1.0);
+
+          // 1) Deep obsidian charcoal robe/body with stronger soft top-bright / bottom-dark contrast
+          float bodyVertGrad = mix(0.42, 0.98, smoothstep(0.06, 0.86, sNy));
+          float bodySculpt = mix(0.80, 1.10, smoothstep(-0.35, 0.78, sLocalN.y));
+          vec3 bodyCol = uBodyColor * bodyVertGrad * bodySculpt;
+
+          // 2) Outer wings: mid-section cool gray slate (#3f4956) -> wingtip deep charcoal (#161920)
+          float wingMask = smoothstep(0.24, 0.44, sAbsX) * (1.0 - haloW);
+          float wingOuterTip = smoothstep(0.54, 0.94, sAbsX);
+          float wingLowerTip = smoothstep(0.54, 0.10, sNy) * smoothstep(0.30, 0.66, sAbsX);
+          float wingTip = clamp(max(wingOuterTip, wingLowerTip * 0.94), 0.0, 1.0);
+          float wingVertGrad = mix(0.62, 0.90, smoothstep(0.10, 0.88, sNy));
+          vec3 wingCol = mix(uWingMidColor, uWingTipColor, wingTip) * wingVertGrad;
+
+          vec3 baseCol = mix(bodyCol, wingCol, wingMask);
+
+          // 3) Smooth restrained dark-red accents (inner wing roots + lower robe hem folds)
+          //    Darken into blood-charcoal first so strong Stage 01 lights never turn crimson pink.
+          float wingRootX = smoothstep(0.18, 0.30, sAbsX) * (1.0 - smoothstep(0.36, 0.56, sAbsX));
+          float wingRootY = smoothstep(0.24, 0.46, sNy) * (1.0 - smoothstep(0.66, 0.84, sNy));
+          float wingRootUnder = mix(0.35, 1.0, smoothstep(0.45, -0.35, sLocalN.y));
+          float wingRootCrimson = wingRootX * wingRootY * wingRootUnder * (1.0 - haloW);
+          vec3 deepBloodRoot = mix(uBodyColor * 0.55, uCrimsonColor * 0.46, 0.72);
+          baseCol = mix(baseCol, deepBloodRoot, wingRootCrimson * 0.64);
+
+          float centerRobeMask = (1.0 - smoothstep(0.16, 0.31, sAbsX)) * (1.0 - haloW);
+          float lowerHemBand = (1.0 - smoothstep(0.05, 0.34, sNy)) * centerRobeMask;
+          float hemFoldBias = mix(0.42, 1.0, smoothstep(0.36, -0.35, sLocalN.y));
+          float robeCrimson = lowerHemBand * hemFoldBias;
+          vec3 deepBloodHem = mix(uBodyColor * 0.50, uCrimsonColor * 0.48, 0.68);
+          baseCol = mix(baseCol, deepBloodHem, robeCrimson * 0.58);
+
+          // 4) Hood inner cavity: ultra-deep near-black void with subtle dark-red undertone at deepest center
+          vec2 hoodD = vec2(sNx / 0.085, (sNy - 0.780) / 0.108);
+          float hoodEllip = 1.0 - smoothstep(0.42, 1.15, length(hoodD));
+          float hoodFront = smoothstep(0.24, 0.72, sLocalN.z) * smoothstep(0.22, 0.48, sNz) * (1.0 - smoothstep(0.74, 0.87, sNz));
+          float sHoodCavity = hoodEllip * hoodFront * (1.0 - haloW);
+          float sHoodCore = (1.0 - smoothstep(0.0, 0.68, length(hoodD))) * hoodFront * (1.0 - haloW);
+          baseCol = mix(baseCol, uHoodVoidColor, sHoodCavity * 0.96);
+          baseCol = mix(baseCol, uCrimsonColor * 0.42, sHoodCore * 0.42);
+
+          // 5) Detached low-saturation aged dark-gold halo (#9c7a38)
+          diffuseColor.rgb = mix(baseCol, uHaloColor * 0.88, haloW * 0.96);
+          `
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <roughnessmap_fragment>',
+          `
+          #include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.74, clamp(vHaloMask, 0.0, 1.0));
           `
         );
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -841,14 +910,17 @@
           vec3 sRimV = normalize(vViewPosition);
           float sNdv = clamp(dot(sRimN, sRimV), 0.0, 1.0);
           float sRimFresnel = pow(1.0 - sNdv, uRimPower);
-          float sRimSoft = smoothstep(0.18, 0.92, sRimFresnel);
-          float sRimTopBias = smoothstep(-0.35, 0.85, sRimN.y) * 0.60 + 0.40;
-          gl_FragColor.rgb += uRimColor * sRimSoft * sRimTopBias * uRimStrength;
+          float sRimFine = smoothstep(0.34, 0.95, sRimFresnel);
+          float sRimTopBias = smoothstep(-0.30, 0.85, sRimN.y) * 0.58 + 0.42;
+          float sHaloRimBoost = mix(1.0, 1.75, clamp(vHaloMask, 0.0, 1.0));
+          float sCavitySuppress = 1.0 - sHoodCavity * 0.94;
+          gl_FragColor.rgb += uRimColor * sRimFine * sRimTopBias * uRimStrength * sHaloRimBoost * sCavitySuppress;
+          gl_FragColor.rgb += uCrimsonColor * sHoodCore * 0.085;
           #include <dithering_fragment>
           `
         );
       };
-      mat.customProgramCacheKey = () => 'soft_matte_statue_pbr_v2';
+      mat.customProgramCacheKey = () => 'soft_matte_statue_pbr_v4';
       return mat;
     }
 
