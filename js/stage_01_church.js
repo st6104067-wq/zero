@@ -18,6 +18,46 @@ const T = 18; // 加厚實心教堂牆體
 const CATHEDRAL_WIDTH = 1280;
 const CATHEDRAL_HEIGHT = 1480;
 
+// 墮天使 3D 烘焙精靈圖非同步預載快取（載入完成前或失敗時自動退回 2D 造型，絕不隱形或報錯）
+const BOSS_SPRITE_META_URL = './assets/boss_fallen_angel/metadata.json';
+const BOSS_SPRITE_IMG_URL = './assets/boss_fallen_angel/spritesheet.webp';
+export const bossSpriteAsset = {
+  meta: null,
+  img: null,
+  ready: false,
+  failed: false,
+  started: false,
+};
+
+export function ensureBossSpriteLoaded() {
+  if (bossSpriteAsset.started || typeof Image === 'undefined' || typeof fetch === 'undefined') {
+    return bossSpriteAsset;
+  }
+  bossSpriteAsset.started = true;
+  fetch(BOSS_SPRITE_META_URL)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((meta) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        bossSpriteAsset.meta = meta;
+        bossSpriteAsset.img = img;
+        bossSpriteAsset.ready = true;
+      };
+      img.onerror = () => {
+        bossSpriteAsset.failed = true;
+      };
+      img.src = BOSS_SPRITE_IMG_URL;
+    })
+    .catch(() => {
+      bossSpriteAsset.failed = true;
+    });
+  return bossSpriteAsset;
+}
+
 // 二階段「三座祭壇全毀、墮天使脫困後」4 招慢節奏技能與牧師收容過場集中調參常數
 export const FREED_ANGEL_CONFIG = {
   // 1) 不可躲避的理智波紋（穿牆軟倒數；餃子完全免疫）
@@ -808,6 +848,8 @@ export function createStage01Church() {
     freedFeathers: [],
     freedAoeZones: [],
     freedSkillState: null,
+    _aoeCastHoldTimer: 0,
+    _sweepHoldTimer: 0,
     cutscene: null,
     _artCache: null,
     _outcome: null,
@@ -1123,6 +1165,9 @@ export function createStage01Church() {
       this.freedFeathers = [];
       this.freedAoeZones = [];
       this.freedSkillState = null;
+      this._aoeCastHoldTimer = 0;
+      this._sweepHoldTimer = 0;
+      ensureBossSpriteLoaded();
       this.cutscene = null;
       _hammerPickupQueued = false;
       _switchKeyQueued = false;
@@ -1220,6 +1265,9 @@ export function createStage01Church() {
       this.freedFeathers = [];
       this.freedAoeZones = [];
       this.freedSkillState = null;
+      this._aoeCastHoldTimer = 0;
+      this._sweepHoldTimer = 0;
+      ensureBossSpriteLoaded();
       this.cutscene = null;
       _hammerPickupQueued = false;
       _switchKeyQueued = false;
@@ -2392,7 +2440,10 @@ export function createStage01Church() {
       const phase2Escalated = boss.maxHp > 0 && boss.hp / boss.maxHp <= FREED_ANGEL_CONFIG.phase2HpRatio;
       const cdMult = phase2Escalated ? FREED_ANGEL_CONFIG.phase2CooldownMult : 1.0;
 
-      // 若正在蓄力「巨型黑羽」或「揮翅近戰」
+      this._aoeCastHoldTimer = Math.max(0, (this._aoeCastHoldTimer || 0) - dt);
+      this._sweepHoldTimer = Math.max(0, (this._sweepHoldTimer || 0) - dt);
+
+      // 二段脫困後：更新 3D 精靈圖動作計時與地上紅圈
       if (st.active) {
         const act = st.active;
         act.timer += dt;
@@ -2439,6 +2490,7 @@ export function createStage01Church() {
               }
             }
             st.sweepCd = FREED_ANGEL_CONFIG.wingSweepCooldown * cdMult;
+            this._sweepHoldTimer = 0.26;
           }
           st.active = null;
           st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap * cdMult;
@@ -2529,6 +2581,7 @@ export function createStage01Church() {
         st.aoeCd = FREED_ANGEL_CONFIG.aoeCooldown * cdMult;
         st.lastSkill = 'aoe';
         st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap * cdMult;
+        this._aoeCastHoldTimer = 0.92;
         return;
       }
 
@@ -2947,8 +3000,46 @@ export function createStage01Church() {
         ctx.restore();
       }
 
-      // 8) 墮天使專屬造型
+      // 7.5) 二階段脫困後：地上清晰暗紅圈定點 AOE（繪製於 Boss 之下，確保正確的地面預警圖層）
+      for (const z of this.freedAoeZones) {
+        const frac = clamp(z.elapsed / Math.max(0.01, z.chargeTime), 0, 1);
+        const remain = z.chargeTime - z.elapsed;
+        const nearPop = remain <= 0.25;
+        const flashPulse = nearPop ? 0.55 + Math.sin(time * 42) * 0.45 : 0;
+        ctx.save();
+        ctx.fillStyle = `rgba(127, 29, 45, ${0.12 + flashPulse * 0.14})`;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(184, 52, 74, ${0.18 + frac * 0.26 + flashPulse * 0.16})`;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius * frac, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = nearPop ? `rgba(253, 186, 198, ${(0.8 + flashPulse * 0.2).toFixed(2)})` : 'rgba(209, 68, 90, 0.92)';
+        ctx.lineWidth = nearPop ? 2.2 : 1.8;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(251, 207, 214, ${(0.38 + flashPulse * 0.35).toFixed(2)})`;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius - 2.4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = nearPop ? 'rgba(255, 228, 230, 0.88)' : 'rgba(244, 114, 134, 0.78)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius * frac, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 8) 墮天使專屬造型（優先使用 3D 烘焙透明精靈圖，未載入或失敗時自動退回原 2D 造型）
       if (boss && !boss.captured) {
+        ensureBossSpriteLoaded();
         ctx.save();
         ctx.translate(boss.x, boss.y);
 
@@ -2966,66 +3057,151 @@ export function createStage01Church() {
           ctx.restore();
         }
 
-        const wingFlap = Math.sin(time * (this.angelAwake ? 5.4 : 2.2)) * 4;
-        ctx.save();
-        ctx.fillStyle = 'rgba(24, 10, 18, 0.94)';
-        ctx.strokeStyle = this.angelAwake ? '#B84255' : '#9F1239';
-        ctx.shadowColor = '#B84255';
-        ctx.shadowBlur = this.angelAwake ? 6 : 3;
-        ctx.lineWidth = 2.2;
-        for (const side of [-1, 1]) {
+        if (bossSpriteAsset.ready && bossSpriteAsset.img && bossSpriteAsset.meta) {
+          const meta = bossSpriteAsset.meta;
+          const activeSkill = this.freedSkillState?.active?.type || null;
+          let animState = 'idle';
+          if (!this.freedMode || boss.dormant || boss.invulnerable) {
+            animState = 'bound';
+          } else if (activeSkill === 'sweep' || this._sweepHoldTimer > 0) {
+            animState = 'sweep';
+          } else if (activeSkill === 'feather' || this._aoeCastHoldTimer > 0) {
+            animState = 'cast';
+          }
+          const stInfo = meta.states?.[animState] || meta.states?.idle || { row: 1, frames: 4, fps: 4.5 };
+          const frameIdx = Math.floor(time * (stInfo.fps || 4.5)) % Math.max(1, stInfo.frames || 1);
+          const cw = meta.cellWidth || 224;
+          const ch = meta.cellHeight || 224;
+          const sx = frameIdx * cw;
+          const sy = (stInfo.row || 0) * ch;
+          const drawSize = animState === 'bound' ? 104 : animState === 'sweep' ? 122 : 114;
+          const anchorX = meta.anchorX ?? 0.5;
+          const anchorY = meta.anchorY ?? 0.54;
+          const dx = -drawSize * anchorX;
+          const dy = -drawSize * anchorY;
+
+          // 柔和接地陰影（區隔角色與祭壇地板）
+          ctx.save();
+          ctx.fillStyle = 'rgba(2, 4, 8, 0.56)';
           ctx.beginPath();
-          ctx.moveTo(side * 9, -4);
-          ctx.quadraticCurveTo(side * 50, -26 + wingFlap, side * 72, -6 + wingFlap);
-          ctx.lineTo(side * 52, 7 + wingFlap * 0.4);
-          ctx.lineTo(side * 58, 18 + wingFlap * 0.3);
-          ctx.lineTo(side * 32, 12);
-          ctx.quadraticCurveTo(side * 20, 15, side * 9, 9);
-          ctx.closePath();
+          ctx.ellipse(0, 24, animState === 'bound' ? 28 : 34, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // 極克制的暗金／石板灰環境托底背光（讓黑曜石雕像輪廓清楚跳出暗藍圖背景，不刺眼）
+          const rimR = animState === 'cast' ? 68 : animState === 'sweep' ? 72 : 60;
+          const rimGrad = ctx.createRadialGradient(0, -4, 8, 0, -4, rimR);
+          if (animState === 'bound') {
+            rimGrad.addColorStop(0, 'rgba(176, 141, 66, 0.16)');
+            rimGrad.addColorStop(0.55, 'rgba(63, 73, 86, 0.14)');
+            rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
+          } else if (animState === 'cast') {
+            rimGrad.addColorStop(0, 'rgba(184, 66, 85, 0.22)');
+            rimGrad.addColorStop(0.45, 'rgba(176, 141, 66, 0.18)');
+            rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
+          } else {
+            rimGrad.addColorStop(0, 'rgba(148, 163, 184, 0.18)');
+            rimGrad.addColorStop(0.5, 'rgba(176, 141, 66, 0.12)');
+            rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
+          }
+          ctx.fillStyle = rimGrad;
+          ctx.beginPath();
+          ctx.arc(0, -4, rimR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 束縛態暗紅護盾虛線環
+          if (boss.invulnerable) {
+            ctx.save();
+            ctx.rotate(-time * 0.9);
+            ctx.strokeStyle = 'rgba(184, 66, 85, 0.62)';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([12, 8]);
+            ctx.beginPath();
+            ctx.arc(0, 2, boss.radius + 13, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
+          // 繪製 3D 烘焙透明精靈圖（朝左時水平翻轉）
+          const flipX = Math.cos(boss.aimAngle || Math.PI / 2) < -0.15 ? -1 : 1;
+          ctx.save();
+          if (flipX === -1) ctx.scale(-1, 1);
+          ctx.drawImage(bossSpriteAsset.img, sx, sy, cw, ch, dx, dy, drawSize, drawSize);
+
+          // 受擊回饋：克制的同輪廓微亮閃光
+          if (boss.hurtFlash > 0) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = clamp(boss.hurtFlash * 2.8, 0.16, 0.34);
+            ctx.drawImage(bossSpriteAsset.img, sx, sy, cw, ch, dx, dy, drawSize, drawSize);
+          }
+          ctx.restore();
+
+          // 墮天使血條：固定於 Boss 之上清晰可讀
+          if (!boss.invulnerable) {
+            drawEnhancedBar(ctx, 0, 38, 56, 6, boss.hp / Math.max(1, boss.maxHp), 'boss');
+          }
+        } else {
+          // Safe fallback：精靈圖未載入或失敗時使用原本 2D 造型
+          const wingFlap = Math.sin(time * (this.angelAwake ? 5.4 : 2.2)) * 4;
+          ctx.save();
+          ctx.fillStyle = 'rgba(24, 10, 18, 0.94)';
+          ctx.strokeStyle = this.angelAwake ? '#B84255' : '#9F1239';
+          ctx.shadowColor = '#B84255';
+          ctx.shadowBlur = this.angelAwake ? 6 : 3;
+          ctx.lineWidth = 2.2;
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(side * 9, -4);
+            ctx.quadraticCurveTo(side * 50, -26 + wingFlap, side * 72, -6 + wingFlap);
+            ctx.lineTo(side * 52, 7 + wingFlap * 0.4);
+            ctx.lineTo(side * 58, 18 + wingFlap * 0.3);
+            ctx.lineTo(side * 32, 12);
+            ctx.quadraticCurveTo(side * 20, 15, side * 9, 9);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          ctx.strokeStyle = '#C93B5B';
+          ctx.shadowColor = '#C93B5B';
+          ctx.shadowBlur = 5;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(0, -16, 20, 6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          if (boss.invulnerable) {
+            ctx.save();
+            ctx.rotate(-time * 0.9);
+            ctx.strokeStyle = 'rgba(184, 66, 85, 0.72)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([12, 8]);
+            ctx.beginPath();
+            ctx.arc(0, 0, boss.radius + 11, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
+          ctx.fillStyle = '#3B0714';
+          ctx.strokeStyle = '#C96A7E';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, boss.radius, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-        }
-        ctx.restore();
 
-        ctx.strokeStyle = '#C93B5B';
-        ctx.shadowColor = '#C93B5B';
-        ctx.shadowBlur = 5;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.ellipse(0, -16, 20, 6, 0, 0, Math.PI * 2);
-        ctx.stroke();
-
-        if (boss.invulnerable) {
-          ctx.save();
-          ctx.rotate(-time * 0.9);
-          ctx.strokeStyle = 'rgba(184, 66, 85, 0.72)';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([12, 8]);
+          ctx.fillStyle = '#FFE4E6';
           ctx.beginPath();
-          ctx.arc(0, 0, boss.radius + 11, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
+          ctx.arc(0, 1.5, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
 
-        ctx.fillStyle = '#3B0714';
-        ctx.strokeStyle = '#C96A7E';
-        ctx.lineWidth = 2.8;
-        ctx.beginPath();
-        ctx.arc(0, 0, boss.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#FFE4E6';
-        ctx.beginPath();
-        ctx.arc(0, 1.5, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-
-        const badgeText = boss.invulnerable ? '墮天使 [祭壇護盾]' : '墮天使';
-        // 墮天使頭頂血條：只讀取墮天使自身的 hp / maxHp（已移除 [祭壇護盾] pill label）
-        if (!boss.invulnerable) {
-          drawEnhancedBar(ctx, 0, boss.radius + 8, 56, 6, boss.hp / Math.max(1, boss.maxHp), 'boss');
+          if (!boss.invulnerable) {
+            drawEnhancedBar(ctx, 0, boss.radius + 8, 56, 6, boss.hp / Math.max(1, boss.maxHp), 'boss');
+          }
         }
         ctx.restore();
       }
@@ -3059,47 +3235,7 @@ export function createStage01Church() {
         ctx.restore();
       }
 
-      // 11) 二階段脫困後：地上清晰暗紅圈定點 AOE（外框 1.8px＋亮邊、由內向外填色、最後 0.25s 閃亮）
-      for (const z of this.freedAoeZones) {
-        const frac = clamp(z.elapsed / Math.max(0.01, z.chargeTime), 0, 1);
-        const remain = z.chargeTime - z.elapsed;
-        const nearPop = remain <= 0.25;
-        const flashPulse = nearPop ? 0.55 + Math.sin(time * 42) * 0.45 : 0;
-        ctx.save();
-        // 極淡底盤提示完整命中半徑
-        ctx.fillStyle = `rgba(127, 29, 45, ${0.12 + flashPulse * 0.14})`;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 隨進度由內往外擴散的半透明暗紅填色
-        ctx.fillStyle = `rgba(184, 52, 74, ${0.18 + frac * 0.26 + flashPulse * 0.16})`;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.radius * frac, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 清晰外圈（1.8px 暗紅）
-        ctx.strokeStyle = nearPop ? `rgba(253, 186, 198, ${(0.8 + flashPulse * 0.2).toFixed(2)})` : 'rgba(209, 68, 90, 0.92)';
-        ctx.lineWidth = nearPop ? 2.2 : 1.8;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // 外圈內側極細亮邊（提高在紅地毯與深色磚地上的分離度）
-        ctx.strokeStyle = `rgba(251, 207, 214, ${(0.38 + flashPulse * 0.35).toFixed(2)})`;
-        ctx.lineWidth = 0.85;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.radius - 2.4, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // 進度內圈邊界
-        ctx.strokeStyle = nearPop ? 'rgba(255, 228, 230, 0.88)' : 'rgba(244, 114, 134, 0.78)';
-        ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.radius * frac, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
+      // 11) 地上 AOE 紅圈已移至 step 7.5（確保位於 Boss 本體之下）
 
       // 12) 二階段脫困後：不可躲避的 1px 暗紅穿牆理智波紋
       for (const rp of this.freedSanityRipples) {
