@@ -42,9 +42,9 @@ export const FREED_ANGEL_CONFIG = {
   wingSweepDamage: 32,
   wingSweepKnockback: 440,
 
-  // 4) 地上紅圈範圍技（定點 AOE）
+  // 4) 地上紅圈範圍技（定點 AOE）— 縮短填滿時長至 0.85s（原 1.4s，約 0.61×）以提升閃招壓迫感
   aoeCooldown: 7.4,
-  aoeChargeTime: 1.4,
+  aoeChargeTime: 0.85,
   aoeRadius: 68,
   aoeDamage: 38,
   aoeMaxTargets: 2,
@@ -211,48 +211,47 @@ const GUIDING_LAMP_DEFS = [
   { id: 'lamp_ne', label: '指引燈 NE', x: 744, y: 478, radius: 18, maxHp: 22 },
 ];
 
-// 進度綁定小兵波次座標（全部拉開至房間外側角落／遠端兩翼，避開中央紅毯 x: 598..682 與祭壇周邊，且與所有木製長椅距離 >= 25px）
+// 進度綁定小兵波次座標（全部推至房間左右最外側牆邊安全區，距內牆 14px，避開中央紅毯 x: 598..682 與祭壇／長椅；無預警圓環直接刷出）
 const CHURCH_MINION_RADIUS = 11.5; // 約 0.72× 原尺寸（16px），與 0.64× 角色比例協調
-const MINION_TELEGRAPH_DURATION = 0.6; // 新刷小兵出現前地板圓環淡入預警秒數
 const ALTAR_HAMMER_HITS = 3; // 大錘敲破一座祭壇所需命中次數
 const ALTAR1_GUARD_COOLDOWN = 6.5; // 祭壇 I 未破前，固定守備補兵冷卻秒數
-const ALTAR1_GUARD_MAX_ALIVE = 6; // 中堂／祭壇 I 同場守衛上限（含預警中）
+const ALTAR1_GUARD_MAX_ALIVE = 6; // 中堂／祭壇 I 同場守衛上限
 const ALTAR1_GUARD_BATCH_SIZE = 2; // 每次守備補兵數量（左右對稱包抄）
 
-// 前廳（開場試水，直接存在，靠外側角落）
+// 前廳（開場試水，直接存在，左右最外側牆邊）
 const CHURCH_OPENING_MINION_SPAWNS = [
-  { x: 332, y: 1194 },
-  { x: 948, y: 1194 },
+  { x: 312, y: 1194 },
+  { x: 968, y: 1194 },
 ];
 
-// 中堂／祭壇 I — 第 1 波（踏進中堂時刷 4 隻，外側側廊包抄）
+// 中堂／祭壇 I — 第 1 波（踏進中堂時刷 4 隻，左右最外側牆邊）
 const CHURCH_NAVE_WAVE1_SPAWNS = [
-  { x: 172, y: 760 },
-  { x: 1108, y: 760 },
-  { x: 172, y: 650 },
-  { x: 1108, y: 650 },
+  { x: 154, y: 760 },
+  { x: 1126, y: 760 },
+  { x: 154, y: 650 },
+  { x: 1126, y: 650 },
 ];
 
-// 中堂／祭壇 I — 第 2 波與固定守備輪換點（靠遠端外牆角落與北側兩翼）
+// 中堂／祭壇 I — 第 2 波與固定守備輪換點（左右最外側牆邊）
 const CHURCH_NAVE_WAVE2_SPAWNS = [
-  { x: 184, y: 492 },
-  { x: 1096, y: 492 },
-  { x: 260, y: 560 },
-  { x: 1020, y: 560 },
+  { x: 154, y: 472 },
+  { x: 1126, y: 472 },
+  { x: 154, y: 556 },
+  { x: 1126, y: 556 },
 ];
 
-// 祈禱廳／祭壇 II — 第 1 波（踏進祈禱廳時刷 3 隻，遠離祭壇 II 與紅毯的外側側牆邊）
+// 祈禱廳／祭壇 II — 第 1 波（踏進祈禱廳時刷 3 隻，左右最外側牆邊）
 const CHURCH_PRAYER_WAVE1_SPAWNS = [
-  { x: 235, y: 366 },
-  { x: 1045, y: 366 },
-  { x: 235, y: 266 },
+  { x: 228, y: 366 },
+  { x: 1052, y: 366 },
+  { x: 228, y: 264 },
 ];
 
-// 祈禱廳／祭壇 II — 第 2 波（開始敲祭壇 II 或清完前波時補 3 隻，外側側牆邊）
+// 祈禱廳／祭壇 II — 第 2 波（開始敲祭壇 II 或清完前波時補 3 隻，左右最外側牆邊）
 const CHURCH_PRAYER_WAVE2_SPAWNS = [
-  { x: 1045, y: 266 },
-  { x: 235, y: 318 },
-  { x: 1045, y: 318 },
+  { x: 1052, y: 264 },
+  { x: 228, y: 318 },
+  { x: 1052, y: 318 },
 ];
 
 // 墮天使（Boss）血量倍率與總血量（方便後續試玩微調）
@@ -1446,46 +1445,31 @@ export function createStage01Church() {
       }
     },
 
-    _queueMinionWave(spawns, zone, wave) {
+    _queueMinionWave(spawns, zone, wave, ctx) {
+      if (!ctx?.enemyMgr?.minions) return;
       for (const sp of spawns) {
         const safe = clampOutsideWalls(sp.x, sp.y, CHURCH_MINION_RADIUS + 2);
-        this.pendingMinionSpawns.push({
+        ctx.enemyMgr.minions.push({
+          id: this._nextMinionId++,
           x: safe.x,
           y: safe.y,
-          timer: MINION_TELEGRAPH_DURATION,
-          maxTimer: MINION_TELEGRAPH_DURATION,
-          zone,
-          wave,
+          kbVx: 0,
+          kbVy: 0,
+          radius: CHURCH_MINION_RADIUS,
+          hp: 42,
+          maxHp: 42,
+          dead: false,
+          attackCd: 1.0 + Math.random() * 0.5,
+          aimAngle: Math.PI / 2,
+          hurtFlash: 0,
+          waveZone: zone,
+          waveNum: wave,
         });
       }
     },
 
     _updateMinionWaves(dt, ctx) {
-      // 1) 更新預警圓環並在倒數歸零後實體化小兵
-      for (let i = this.pendingMinionSpawns.length - 1; i >= 0; i--) {
-        const ps = this.pendingMinionSpawns[i];
-        ps.timer -= dt;
-        if (ps.timer <= 0) {
-          this.pendingMinionSpawns.splice(i, 1);
-          const safe = clampOutsideWalls(ps.x, ps.y, CHURCH_MINION_RADIUS + 2);
-          ctx.enemyMgr.minions.push({
-            id: this._nextMinionId++,
-            x: safe.x,
-            y: safe.y,
-            kbVx: 0,
-            kbVy: 0,
-            radius: CHURCH_MINION_RADIUS,
-            hp: 42,
-            maxHp: 42,
-            dead: false,
-            attackCd: 1.0 + Math.random() * 0.5,
-            aimAngle: Math.PI / 2,
-            hurtFlash: 0,
-            waveZone: ps.zone,
-            waveNum: ps.wave,
-          });
-        }
-      }
+      this.pendingMinionSpawns.length = 0;
 
       const ws = this.waveState;
       const aliveOps = ctx.squad.operatives.filter((o) => o.status === 'alive');
@@ -1502,11 +1486,11 @@ export function createStage01Church() {
         if (!ws.naveWave1 && enteredNave) {
           ws.naveWave1 = true;
           this.altar1GuardTimer = ALTAR1_GUARD_COOLDOWN;
-          this._queueMinionWave(CHURCH_NAVE_WAVE1_SPAWNS, 'nave', 1);
+          this._queueMinionWave(CHURCH_NAVE_WAVE1_SPAWNS, 'nave', 1, ctx);
         }
         if (!ws.naveWave2 && !this.lampsCleared && lampsDown >= 1 && lampsDown < this.guidingLamps.length) {
           ws.naveWave2 = true;
-          this._queueMinionWave(CHURCH_NAVE_WAVE2_SPAWNS, 'nave', 2);
+          this._queueMinionWave(CHURCH_NAVE_WAVE2_SPAWNS, 'nave', 2, ctx);
         }
         // 祭壇 I 未破前：持續定時補出守衛小兵（受同場上限 ALTAR1_GUARD_MAX_ALIVE 約束）
         if (ws.naveWave1 && altar1 && !altar1.destroyed) {
@@ -1514,8 +1498,7 @@ export function createStage01Church() {
           if (this.altar1GuardTimer <= 0) {
             this.altar1GuardTimer = ALTAR1_GUARD_COOLDOWN;
             const naveAlive = ctx.enemyMgr.minions.filter((m) => !m.dead && m.waveZone === 'nave').length;
-            const navePending = this.pendingMinionSpawns.filter((p) => p.zone === 'nave').length;
-            const slots = ALTAR1_GUARD_MAX_ALIVE - (naveAlive + navePending);
+            const slots = ALTAR1_GUARD_MAX_ALIVE - naveAlive;
             if (slots > 0) {
               const count = Math.min(ALTAR1_GUARD_BATCH_SIZE, slots);
               const batch = [];
@@ -1524,7 +1507,7 @@ export function createStage01Church() {
                 batch.push(CHURCH_NAVE_WAVE2_SPAWNS[idx]);
               }
               this.altar1GuardCursor = (this.altar1GuardCursor + count) % CHURCH_NAVE_WAVE2_SPAWNS.length;
-              this._queueMinionWave(batch, 'nave', 2);
+              this._queueMinionWave(batch, 'nave', 2, ctx);
             }
           }
         }
@@ -1539,17 +1522,16 @@ export function createStage01Church() {
         const enteredPrayer = aliveOps.some((o) => o.y <= 426 && o.y >= 244);
         if (!ws.prayerWave1 && enteredPrayer) {
           ws.prayerWave1 = true;
-          this._queueMinionWave(CHURCH_PRAYER_WAVE1_SPAWNS, 'prayer', 1);
+          this._queueMinionWave(CHURCH_PRAYER_WAVE1_SPAWNS, 'prayer', 1, ctx);
         }
         if (ws.prayerWave1 && !ws.prayerWave2) {
           const altar2Hit = altar2.hp < altar2.maxHp;
-          const wave1Pending = this.pendingMinionSpawns.some((p) => p.zone === 'prayer' && p.wave === 1);
           const wave1Alive = ctx.enemyMgr.minions.some(
             (m) => !m.dead && m.waveZone === 'prayer' && m.waveNum === 1
           );
-          if (altar2Hit || (!wave1Pending && !wave1Alive)) {
+          if (altar2Hit || !wave1Alive) {
             ws.prayerWave2 = true;
-            this._queueMinionWave(CHURCH_PRAYER_WAVE2_SPAWNS, 'prayer', 2);
+            this._queueMinionWave(CHURCH_PRAYER_WAVE2_SPAWNS, 'prayer', 2, ctx);
           }
         }
       }
@@ -2645,30 +2627,6 @@ export function createStage01Church() {
     },
 
     drawStageEntities(ctx, time, _flow, squad, enemyMgr, input) {
-      // 0.5) 新刷小兵 0.6s 地板淡入預警圓環（低調暗金／暗紅，不加文字標籤）
-      for (const ps of this.pendingMinionSpawns) {
-        const frac = clamp(1 - ps.timer / Math.max(0.01, ps.maxTimer), 0, 1);
-        const outerR = CHURCH_MINION_RADIUS + 14 * (1 - frac * 0.55);
-        const innerR = CHURCH_MINION_RADIUS * (0.25 + 0.75 * frac);
-        ctx.save();
-        ctx.translate(ps.x, ps.y);
-        ctx.fillStyle = `rgba(184, 66, 66, ${(0.08 + frac * 0.16).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(0, 0, innerR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = `rgba(200, 160, 72, ${(0.22 + frac * 0.58).toFixed(3)})`;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(0, 0, outerR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = `rgba(184, 66, 66, ${(0.3 + frac * 0.55).toFixed(3)})`;
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.arc(0, 0, innerR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       // 1) 成簇點狀燭台群（每簇 5～7 顆暖白／金橘色光點＋小半徑柔光）
       for (let i = 0; i < CANDLE_CLUSTERS.length; i++) {
         const cl = CANDLE_CLUSTERS[i];

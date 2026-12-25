@@ -237,9 +237,6 @@ export class EnemyManager {
     // 一般擊中不震動畫面
     effects.spawnPing(target.x, target.y, COLORS.ANOMALY_RED, 104);
     effects.showBanner('發現核心異常體！', '至少 1 人退回「ENTRY / 撤離」停留 1 秒（或按 F）撤離！', 2.6);
-    if (squad.active) {
-      effects.spawnSpeech(squad.active, pickRandom(RADIO_LINES.expose), { duration: 2.2, force: true });
-    }
   }
 
   // 一隊步槍擊中核心異常體：不扣血顯示「無效」，可微幅擊退並打斷 0.7s 撲擊前搖
@@ -264,7 +261,6 @@ export class EnemyManager {
       effects.addShake(9, 0.12); // 打斷撲擊蓄力微震
       effects.spawnBreachBurst(target.x, target.y, Math.atan2(ny, nx), 14, 1.3);
       effects.spawnLabel(target.x, target.y - 10, '撲擊打斷！', COLORS.AMBER, 0.95);
-      effects.spawnSpeech(squad.active, pickRandom(RADIO_LINES.interrupt), { duration: 1.5, cooldown: 2.2 });
       squad.evacuateBuffered(effects, '重傷撤離（已掩護）');
     } else {
       audio.playHit(false);

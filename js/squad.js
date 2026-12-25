@@ -243,7 +243,6 @@ export class SquadManager {
         count += 1;
         effects.spawnPing(op.x, op.y, '#94A3B8', 56);
         effects.spawnLabel(op.x, op.y, reasonText, '#CBD5E1', 1.25);
-        effects.spawnSpeech(op, pickRandom(RADIO_LINES.evac), { duration: 2.0, force: true });
       }
     }
     return count;

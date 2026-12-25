@@ -467,7 +467,6 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
       op.status = 'downed_buffer';
       op.downBufferTimer = op.downBufferDuration;
       world.effects.spawnLabel(op.x, op.y, '倒地待援！', COLORS.AMBER, 1.1);
-      world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.downBuffer), { duration: 2.2, force: true });
     } else {
       op.status = 'kia';
       op.shieldRaised = false;
@@ -478,7 +477,6 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
 
   if (isPhase1AI) {
     world.effects.spawnLabel(op.x, op.y, `-${dmg} (掩護減半)`, '#FDE68A', 0.75);
-    world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.aiHurt), { duration: 1.6, cooldown: 2.6 });
   } else if (!blocked) {
     world.effects.spawnLabel(op.x, op.y, `-${dmg}`, '#FDA4AF', 0.65);
   }
