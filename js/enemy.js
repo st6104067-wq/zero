@@ -390,13 +390,35 @@ export class EnemyManager {
       const moveSpeed = m.shieldSlowTimer > 0 ? MINION_CONFIG.speed * SHIELD_SLOW_MULT : MINION_CONFIG.speed;
       const aliveOps = squad.operatives.filter((o) => o.status === 'alive');
       const priorityTarget = world?.getMinionPriorityTarget?.() || null;
+      const MINION_INTERCEPT_RANGE = (MINION_CONFIG.attackRange || 42) + 36; // 近身攔路判定（約 78px）
+
       let targetOp = null;
       let bestD = Infinity;
       let hasPriority = false;
+
+      // 先找任何近身攔路／貼臉的存活隊員（例如舉盾卡位的磐石），不受限於是否為持錘者
+      let closeBlocker = null;
+      let closeBlockerD = Infinity;
+      for (const op of aliveOps) {
+        const d = dist(m.x, m.y, op.x, op.y);
+        if (d < closeBlockerD && !segmentHitsWall(m.x, m.y, op.x, op.y)) {
+          closeBlockerD = d;
+          closeBlocker = op;
+        }
+      }
+
       if (priorityTarget && priorityTarget.status === 'alive') {
-        targetOp = priorityTarget;
-        bestD = dist(m.x, m.y, targetOp.x, targetOp.y);
+        const dPriority = dist(m.x, m.y, priorityTarget.x, priorityTarget.y);
         hasPriority = true;
+        // 近身出手優先打距離最近且攔路的隊員；否則大方向維持朝持大錘者推進
+        if (closeBlocker && closeBlocker !== priorityTarget && closeBlockerD <= MINION_INTERCEPT_RANGE && closeBlockerD < dPriority) {
+          targetOp = closeBlocker;
+          bestD = closeBlockerD;
+        } else {
+          targetOp = priorityTarget;
+          bestD = dPriority;
+        }
+        m.moveTargetId = priorityTarget.id;
       } else {
         for (const op of aliveOps) {
           const d = dist(m.x, m.y, op.x, op.y);
@@ -405,7 +427,9 @@ export class EnemyManager {
             targetOp = op;
           }
         }
+        m.moveTargetId = targetOp?.id || null;
       }
+      m.currentTargetId = targetOp?.id || null;
 
       const aggroRange = hasPriority ? Math.max(MINION_CONFIG.aggroRange || 330, 520) : MINION_CONFIG.aggroRange || 330;
       if (targetOp && bestD < aggroRange) {

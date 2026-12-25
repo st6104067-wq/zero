@@ -367,6 +367,22 @@ if (typeof window !== 'undefined' && !window.__churchKeyListenerBound) {
 
 const HAMMER_CHARGE_DURATION = 2.0; // AI／手動大錘蓄力時間（1.8～2.2s）
 const HAMMER_INTERRUPT_STUN = 0.6; // 被小兵打斷蓄力後的短暫硬直秒數
+// 統一大錘砸擊判定（視覺與實際判定 1:1 對齊；相對於 0.64× 幹員、0.72× 小兵與 radius:22 祭壇）
+const HAMMER_IMPACT_OFFSET = 38; // 砸擊圓心距離持錘者前方偏移 px
+const HAMMER_IMPACT_RADIUS = 48; // 砸擊實際命中圓半徑 px（直徑 96px，前緣最遠 86px）
+const HAMMER_SWING_HALF_FOV = Math.PI * 0.56; // 揮擊暗金扇形半角（約 ±101°）
+const HAMMER_SLAM_VFX_DURATION = 0.24; // 揮擊殘影與地面衝擊波環淡出秒數（0.18–0.28s）
+
+function getHammerImpact(holder) {
+  const ang = holder.aimAngle ?? -Math.PI / 2;
+  return {
+    ang,
+    x: holder.x + Math.cos(ang) * HAMMER_IMPACT_OFFSET,
+    y: holder.y + Math.sin(ang) * HAMMER_IMPACT_OFFSET,
+    radius: HAMMER_IMPACT_RADIUS,
+    halfFov: HAMMER_SWING_HALF_FOV,
+  };
+}
 
 function churchGetZone(x, y) {
   if (y >= 1237) return 'extraction';
@@ -827,6 +843,7 @@ export function createStage01Church() {
     hammerChargeTimer: 0,
     hammerInterruptStun: 0,
     hammerLastHp: null,
+    hammerSlamEffects: [],
     // 理智失控叛變子彈清單
     insaneBullets: [],
     // 進度綁定小兵波次與 0.6s 地板預警圓環狀態
@@ -850,6 +867,7 @@ export function createStage01Church() {
     freedSkillState: null,
     _aoeCastHoldTimer: 0,
     _sweepHoldTimer: 0,
+    _sweepHoldTotal: 0.26,
     cutscene: null,
     _artCache: null,
     _outcome: null,
@@ -1159,6 +1177,7 @@ export function createStage01Church() {
       this.hammerChargeTimer = 0;
       this.hammerInterruptStun = 0;
       this.hammerLastHp = null;
+      this.hammerSlamEffects = [];
       this.insaneBullets = [];
       this.freedMode = false;
       this.freedSanityRipples = [];
@@ -1167,6 +1186,7 @@ export function createStage01Church() {
       this.freedSkillState = null;
       this._aoeCastHoldTimer = 0;
       this._sweepHoldTimer = 0;
+      this._sweepHoldTotal = 0.26;
       ensureBossSpriteLoaded();
       this.cutscene = null;
       _hammerPickupQueued = false;
@@ -1259,6 +1279,7 @@ export function createStage01Church() {
       this.hammerChargeTimer = 0;
       this.hammerInterruptStun = 0;
       this.hammerLastHp = null;
+      this.hammerSlamEffects = [];
       this.insaneBullets = [];
       this.freedMode = false;
       this.freedSanityRipples = [];
@@ -1267,6 +1288,7 @@ export function createStage01Church() {
       this.freedSkillState = null;
       this._aoeCastHoldTimer = 0;
       this._sweepHoldTimer = 0;
+      this._sweepHoldTotal = 0.26;
       ensureBossSpriteLoaded();
       this.cutscene = null;
       _hammerPickupQueued = false;
@@ -1472,48 +1494,73 @@ export function createStage01Church() {
     },
 
     _performHammerSwing(holder, ctx) {
-      const ang = holder.aimAngle ?? -Math.PI / 2;
-      const reach = Math.max(holder.meleeReach || 84, 76) + 18;
-      const impactX = holder.x + Math.cos(ang) * 42;
-      const impactY = holder.y + Math.sin(ang) * 42;
+      const impact = getHammerImpact(holder);
+      const { ang, x: impactX, y: impactY, radius: impactRadius, halfFov } = impact;
+      let hitCount = 0;
 
       ctx.audio.playShieldBash();
-      ctx.effects.spawnMeleeSlash(holder.x + Math.cos(ang) * 20, holder.y + Math.sin(ang) * 20, ang, '#C8A048');
-      ctx.effects.spawnGroundCrack(impactX, impactY, 28);
-      ctx.effects.spawnDustPuffs(impactX, impactY, 8);
-      ctx.effects.spawnSquareDebris(impactX, impactY, ang, 12, 1.8, ['#C8A048', '#94A3B8', '#334155']);
-      ctx.camera?.triggerCameraShake(2.6, 0.12);
-      ctx.effects.addShake(6, 0.1);
+      ctx.effects.spawnGroundCrack(impactX, impactY, 22);
+      ctx.effects.spawnDustPuffs(impactX, impactY, 6);
+      ctx.effects.spawnSquareDebris(impactX, impactY, ang, 10, 1.6, ['#C8A048', '#94A3B8', '#334155']);
+      ctx.camera?.triggerCameraShake(2.4, 0.12);
+      ctx.effects.addShake(5.5, 0.1);
 
-      // 1) 範圍內小兵：一敲一個直接擊殺（無浮字）
+      // 1) 實際命中圓內小兵：一敲一個直接擊殺（無浮字，視覺與判定 1:1 對齊）
       if (ctx.enemyMgr?.minions) {
         for (const m of ctx.enemyMgr.minions) {
           if (m.dead) continue;
-          const dHolder = dist(holder.x, holder.y, m.x, m.y);
-          const dImpact = dist(impactX, impactY, m.x, m.y);
-          if (dHolder <= reach + m.radius || dImpact <= 66 + m.radius) {
+          if (dist(impactX, impactY, m.x, m.y) <= impactRadius + m.radius) {
             ctx.enemyMgr.damageMinion(m, Math.max(m.hp, m.maxHp, 999), ctx.effects, ctx.audio);
+            hitCount += 1;
           }
         }
       }
 
-      // 2) 範圍內失控隊友
+      // 2) 實際命中圓內失控隊友
       for (const ally of ctx.squad.operatives) {
         if (ally === holder || ally.status !== 'insane') continue;
-        if (dist(holder.x, holder.y, ally.x, ally.y) <= reach + ally.radius + 10) {
+        if (dist(impactX, impactY, ally.x, ally.y) <= impactRadius + ally.radius) {
           this._damageInsaneOperative(ally, 999, ctx);
+          hitCount += 1;
         }
       }
 
-      // 3) 範圍內未破祭壇：一錘破一座
+      // 3) 實際命中圓內未破祭壇：大錘 3 下破一座
       for (const a of this.altars) {
         if (a.destroyed) continue;
-        const dHolder = dist(holder.x, holder.y, a.x, a.y);
-        const dImpact = dist(impactX, impactY, a.x, a.y);
-        if (dHolder <= reach + a.radius || dImpact <= 68 + a.radius) {
-          this._hitAltarWithHammer(a, holder, a.x, a.y, a.maxHp, ctx);
+        if (dist(impactX, impactY, a.x, a.y) <= impactRadius + a.radius) {
+          if (this._hitAltarWithHammer(a, holder, a.x, a.y, a.maxHp, ctx)) {
+            hitCount += 1;
+          }
         }
       }
+
+      // 記錄揮擊／砸落殘影與地面衝擊波環（精準對應實際命中圈，0.24s 乾淨淡出）
+      this.hammerSlamEffects.push({
+        x: holder.x,
+        y: holder.y,
+        impactX,
+        impactY,
+        angle: ang,
+        radius: impactRadius,
+        halfFov,
+        elapsed: 0,
+        duration: HAMMER_SLAM_VFX_DURATION,
+        hitCount,
+      });
+    },
+
+    getHammerMetrics() {
+      return {
+        impactOffset: HAMMER_IMPACT_OFFSET,
+        impactRadius: HAMMER_IMPACT_RADIUS,
+        swingHalfFovRad: HAMMER_SWING_HALF_FOV,
+        swingHalfFovDeg: Math.round((HAMMER_SWING_HALF_FOV * 180) / Math.PI),
+        maxForwardEdgeReach: HAMMER_IMPACT_OFFSET + HAMMER_IMPACT_RADIUS,
+        slamVfxDuration: HAMMER_SLAM_VFX_DURATION,
+        minionRadius: CHURCH_MINION_RADIUS,
+        altarRadius: ALTAR_DEFS[0]?.radius ?? 22,
+      };
     },
 
     _queueMinionWave(spawns, zone, wave, ctx) {
@@ -1738,6 +1785,12 @@ export function createStage01Church() {
       }
       for (const l of this.guidingLamps) {
         l.hurtFlash = Math.max(0, l.hurtFlash - dt);
+      }
+      for (let i = this.hammerSlamEffects.length - 1; i >= 0; i--) {
+        this.hammerSlamEffects[i].elapsed += dt;
+        if (this.hammerSlamEffects[i].elapsed >= this.hammerSlamEffects[i].duration) {
+          this.hammerSlamEffects.splice(i, 1);
+        }
       }
 
       this._updateMinionWaves(dt, ctx);
@@ -2421,7 +2474,7 @@ export function createStage01Church() {
         ctx.audio.playRadarPing();
       }
 
-      // 優先鎖定存活輸出（leiming）；若倒地再依距離切至最近存活幹員
+      // 優先鎖定存活輸出（leiming）作為遠程／保持距離的主目標
       let nearestOp = aliveOps.find((o) => o.id === 'leiming') || aliveOps[0];
       let nearestDist = Infinity;
       if (nearestOp && nearestOp.id === 'leiming') {
@@ -2433,6 +2486,17 @@ export function createStage01Church() {
             nearestDist = d;
             nearestOp = op;
           }
+        }
+      }
+
+      // 另行偵測距離 Boss 最近的存活隊員（含衝前排的 jiaozi／舉盾卡位的 panshi），供近身揮翅觸發
+      let closestOp = aliveOps[0];
+      let closestDist = Infinity;
+      for (const op of aliveOps) {
+        const d = dist(boss.x, boss.y, op.x, op.y);
+        if (d < closestDist) {
+          closestDist = d;
+          closestOp = op;
         }
       }
 
@@ -2490,6 +2554,7 @@ export function createStage01Church() {
               }
             }
             st.sweepCd = FREED_ANGEL_CONFIG.wingSweepCooldown * cdMult;
+            this._sweepHoldTotal = 0.26;
             this._sweepHoldTimer = 0.26;
           }
           st.active = null;
@@ -2503,6 +2568,26 @@ export function createStage01Church() {
       st.aoeCd = Math.max(0, st.aoeCd - dt);
       st.gapTimer = Math.max(0, st.gapTimer - dt);
       if (st.gapTimer > 0) return;
+
+      // 技能 3（近身優先）：任何存活隊員進入近戰揮翅範圍且冷卻就緒 → 直接轉向該近身目標觸發 sweep 揮翅
+      if (
+        st.sweepCd <= 0 &&
+        closestOp &&
+        closestDist <= FREED_ANGEL_CONFIG.wingSweepRange + 14 &&
+        !segmentHitsWall(boss.x, boss.y, closestOp.x, closestOp.y)
+      ) {
+        st.lastSkill = 'sweep';
+        const sweepAng = Math.atan2(closestOp.y - boss.y, closestOp.x - boss.x);
+        boss.aimAngle = sweepAng;
+        st.active = {
+          type: 'sweep',
+          timer: 0,
+          maxTimer: FREED_ANGEL_CONFIG.wingSweepChargeTime,
+          angle: sweepAng,
+          targetId: closestOp.id,
+        };
+        return;
+      }
 
       // 技能 4：多發紅圈定點 AOE＋輕度預判封走位（2 顆；Boss <= 50% HP 升為 3 顆）
       if (st.aoeCd <= 0 && (st.lastSkill !== 'aoe' || (st.featherCd > 0 && st.sweepCd > 0))) {
@@ -2595,17 +2680,6 @@ export function createStage01Church() {
           angle: Math.atan2(nearestOp.y - boss.y, nearestOp.x - boss.x),
         };
         return;
-      }
-
-      // 技能 3：近距離防貼臉揮翅近戰
-      if (st.sweepCd <= 0 && nearestDist <= FREED_ANGEL_CONFIG.wingSweepRange + 14) {
-        st.lastSkill = 'sweep';
-        st.active = {
-          type: 'sweep',
-          timer: 0,
-          maxTimer: FREED_ANGEL_CONFIG.wingSweepChargeTime,
-          angle: Math.atan2(nearestOp.y - boss.y, nearestOp.x - boss.x),
-        };
       }
     },
 
@@ -2827,30 +2901,118 @@ export function createStage01Church() {
         if (holder) {
           if (this.hammerChargeTimer > 0.02) {
             const frac = clamp(this.hammerChargeTimer / HAMMER_CHARGE_DURATION, 0, 1);
+            const impact = getHammerImpact(holder);
+
+            ctx.save();
+            // 1) 地面即將砸擊的 1:1 實際命中圓預示（低飽和暗金細線＋微縮蓄力填充）
+            ctx.translate(impact.x, impact.y);
+            ctx.fillStyle = `rgba(200, 160, 72, ${(0.04 + frac * 0.09).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, impact.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = `rgba(200, 160, 72, ${(0.34 + frac * 0.34).toFixed(3)})`;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(0, 0, impact.radius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 內縮蓄力匯聚圈（隨蓄力由外圈精準收束至核心，預示即將砸落）
+            const innerR = impact.radius * (1 - frac * 0.82);
+            ctx.strokeStyle = `rgba(224, 195, 122, ${(0.22 + frac * 0.38).toFixed(3)})`;
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.arc(0, 0, Math.max(4, innerR), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // 2) 持錘者身側極克制的暗金進度弧線（預示方向與蓄力比例）
             ctx.save();
             ctx.translate(holder.x, holder.y);
-            ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
-            ctx.lineWidth = 3;
+            const arcR = holder.radius + 7;
+            ctx.strokeStyle = 'rgba(200, 160, 72, 0.24)';
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(0, 0, holder.radius + 9, 0, Math.PI * 2);
+            ctx.arc(0, 0, arcR, impact.ang - impact.halfFov, impact.ang + impact.halfFov);
             ctx.stroke();
-            ctx.strokeStyle = '#FACC15';
-            ctx.lineWidth = 4;
+
+            ctx.strokeStyle = '#C8A048';
+            ctx.lineWidth = 2.6;
+            const span = impact.halfFov * 2 * frac;
             ctx.beginPath();
-            ctx.arc(0, 0, holder.radius + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+            ctx.arc(0, 0, arcR, impact.ang - span * 0.5, impact.ang + span * 0.5);
             ctx.stroke();
             ctx.restore();
           } else if (this.hammerInterruptStun > 0) {
             ctx.save();
             ctx.translate(holder.x, holder.y);
-            ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
-            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = 'rgba(184, 66, 66, 0.7)';
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(0, 0, holder.radius + 9, 0, Math.PI * 2);
+            ctx.arc(0, 0, holder.radius + 7, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
         }
+      }
+
+      // 6.5) 大錘揮擊／砸落動畫：暗金扇形殘影＋精準對應命中圈的地面擴散衝擊波環（0.24s 乾淨淡出）
+      for (const ef of this.hammerSlamEffects) {
+        const t = clamp(ef.elapsed / Math.max(0.01, ef.duration), 0, 1);
+        const ease = 1 - Math.pow(1 - t, 2.5);
+        const alpha = (1 - t) * (1 - t * 0.25);
+        const sectorOuter = HAMMER_IMPACT_OFFSET + ef.radius * 0.62;
+        const sectorInner = 14;
+
+        ctx.save();
+        // A) 暗金扇形揮擊殘影（以持錘者為中心橫掃）
+        ctx.translate(ef.x, ef.y);
+        const fanGrad = ctx.createRadialGradient(0, 0, sectorInner, 0, 0, sectorOuter);
+        fanGrad.addColorStop(0, 'rgba(200, 160, 72, 0)');
+        fanGrad.addColorStop(0.55, `rgba(200, 160, 72, ${(0.18 * alpha).toFixed(3)})`);
+        fanGrad.addColorStop(1, `rgba(224, 195, 122, ${(0.34 * alpha).toFixed(3)})`);
+        ctx.fillStyle = fanGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, sectorOuter, ef.angle - ef.halfFov, ef.angle + ef.halfFov);
+        ctx.arc(0, 0, sectorInner, ef.angle + ef.halfFov, ef.angle - ef.halfFov, true);
+        ctx.closePath();
+        ctx.fill();
+
+        // 銳利前緣弧線殘影
+        ctx.strokeStyle = `rgba(224, 195, 122, ${(0.78 * alpha).toFixed(3)})`;
+        ctx.lineWidth = ef.hitCount > 0 ? 2.6 : 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, sectorOuter, ef.angle - ef.halfFov * 0.92, ef.angle + ef.halfFov * 0.92);
+        ctx.stroke();
+        ctx.restore();
+
+        // B) 地面擴散衝擊波環（精準對應實際命中圓 impactX, impactY, radius）
+        ctx.save();
+        ctx.translate(ef.impactX, ef.impactY);
+        const waveR = 10 + (ef.radius - 10) * ease;
+
+        // 靜止極淡外緣界環（標示實際判定邊界 1:1）
+        ctx.strokeStyle = `rgba(176, 141, 66, ${(0.28 * alpha).toFixed(3)})`;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, ef.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 短促內部暖暗金壓地餘波
+        ctx.fillStyle = `rgba(200, 160, 72, ${((ef.hitCount > 0 ? 0.16 : 0.10) * (1 - t)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, waveR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 擴散主衝擊波環
+        ctx.strokeStyle = `rgba(224, 195, 122, ${(0.88 * alpha).toFixed(3)})`;
+        ctx.lineWidth = (ef.hitCount > 0 ? 2.6 : 2.0) * (1 - t * 0.45);
+        ctx.beginPath();
+        ctx.arc(0, 0, waveR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // 7) 三座祭壇（祭壇 III 升級為帶金色微光與十字光芒的矩形發光祭壇）
@@ -3073,7 +3235,17 @@ export function createStage01Church() {
           const cw = meta.cellWidth || 200;
           const ch = meta.cellHeight || 200;
           const frameCount = Math.max(1, stInfo.frames || 1);
-          const localFrame = Math.floor(time * (stInfo.fps || 6.5)) % frameCount;
+          let localFrame;
+          if (animState === 'sweep') {
+            // 揮翅動畫每次觸發皆從第 0 幀完整播放至第 11 幀，避免全局時鐘取模導致跳幀
+            const sweepElapsed =
+              activeSkill === 'sweep'
+                ? this.freedSkillState?.active?.timer || 0
+                : FREED_ANGEL_CONFIG.wingSweepChargeTime + Math.max(0, (this._sweepHoldTotal || 0.26) - (this._sweepHoldTimer || 0));
+            localFrame = clamp(Math.floor(sweepElapsed * (stInfo.fps || 11.5)), 0, frameCount - 1);
+          } else {
+            localFrame = Math.floor(time * (stInfo.fps || 6.5)) % frameCount;
+          }
           let sx;
           let sy;
           if (typeof stInfo.startIndex === 'number') {
@@ -3559,9 +3731,16 @@ export function createStage01Church() {
             drawWarHammerShape(ctx, chargeFrac);
             ctx.restore();
 
-            // 蓄力中於頭頂繪製清楚的蓄力進度條
+            // 蓄力中於頭頂名牌上方繪製極克制的暗金細進度條（不遮蓋名牌或腳下血條／理智條）
             if (chargeFrac > 0.02) {
-              drawEnhancedBar(ctx, holder.x, holder.y - 31, 36, 5, chargeFrac, 'lamp');
+              const bw = 28;
+              const bh = 3;
+              const bx = holder.x - bw / 2;
+              const by = holder.y - 31;
+              ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+              ctx.fillRect(bx, by, bw, bh);
+              ctx.fillStyle = '#C8A048';
+              ctx.fillRect(bx, by, bw * chargeFrac, bh);
             }
           }
         }
