@@ -376,7 +376,7 @@
 
       <div class="hud-top-left">
         <div class="hud-title">FILE // #004 聖骸教堂 — 墮天使 60FPS 即時 3D 驗證台</div>
-        <div class="hud-sub" id="hud-model-line">MODEL: fallen_angel_v21_pbr_graded.glb · 40,000 TRIS · TEXTURED PBR</div>
+        <div class="hud-sub" id="hud-model-line">MODEL: fallen_angel_v21_pbr_graded.glb · 40,000 TRIS · SOFT MATTE STATUE</div>
       </div>
 
       <div class="hud-top-right">
@@ -441,14 +441,15 @@
           <span>MATERIAL // 藍圖鎖定材質</span>
           <small>NO SHINE</small>
         </div>
-        <div class="btn-row">
+        <div class="btn-grid">
+          <button id="mat-statue" class="gold-active">柔霧雕像</button>
+          <button id="mat-original">原始材質</button>
           <button id="mat-blueprint">暗金白模</button>
-          <button id="mat-original" class="gold-active">原始材質</button>
           <button id="mat-wire">線框疊加</button>
         </div>
         <div class="metrics">
-          基色：<b>#2c3542</b> (霧面深石青) · 粗糙度：<b>0.90</b><br/>
-          邊緣光：<b>#c8a048</b> (極細暗金 Fresnel Rim)<br/>
+          基色：<b>#323c4a</b> (柔霧石青灰) · 粗糙度：<b>0.82</b><br/>
+          光環／邊緣光：<b>#b38f48</b> (霧面舊暗金平滑過渡)<br/>
           照明：沿用既有 <b>Stage 01 3/4 頂視</b> 燈光參數
         </div>
       </div>
@@ -591,6 +592,7 @@
     const btnResetView = document.getElementById('btn-reset-view');
     const chkFloor = document.getElementById('chk-floor');
     const chkCircle = document.getElementById('chk-circle');
+    const matStatueBtn = document.getElementById('mat-statue');
     const matBlueprintBtn = document.getElementById('mat-blueprint');
     const matOriginalBtn = document.getElementById('mat-original');
     const matWireBtn = document.getElementById('mat-wire');
@@ -685,6 +687,172 @@
     }
 
     const blueprintMat = createBlueprintMaterial();
+
+    // ---------- Soft matte statue material (clean procedural shading, zero AI texture noise) ----------
+    const statueUniforms = {
+      uBoxMin: { value: new THREE.Vector3(-1, -0.64, -0.36) },
+      uBoxSize: { value: new THREE.Vector3(2, 1.28, 0.72) },
+      uHaloColor: { value: new THREE.Color('#b38f48') },
+      uRimColor: { value: new THREE.Color('#b38f48') },
+      uRimStrength: { value: 0.24 },
+      uRimPower: { value: 3.10 },
+    };
+
+    function attachStatueHaloAttribute(geom, boxMin, boxSize) {
+      const posAttr = geom.attributes.position;
+      const count = posAttr.count;
+      const arr = posAttr.array;
+      const haloArr = new Float32Array(count);
+
+      // Weld coincident vertex positions (handles UV seam duplicates cleanly)
+      const keyToId = new Map();
+      const vid = new Int32Array(count);
+      let uniqueCount = 0;
+      for (let i = 0; i < count; i++) {
+        const kx = Math.round(arr[i * 3] * 10000);
+        const ky = Math.round(arr[i * 3 + 1] * 10000);
+        const kz = Math.round(arr[i * 3 + 2] * 10000);
+        const key = `${kx}_${ky}_${kz}`;
+        let id = keyToId.get(key);
+        if (id === undefined) {
+          id = uniqueCount++;
+          keyToId.set(key, id);
+        }
+        vid[i] = id;
+      }
+
+      const parent = new Int32Array(uniqueCount);
+      for (let i = 0; i < uniqueCount; i++) parent[i] = i;
+      const find = (x) => {
+        while (parent[x] !== x) {
+          parent[x] = parent[parent[x]];
+          x = parent[x];
+        }
+        return x;
+      };
+      const union = (a, b) => {
+        const ra = find(a);
+        const rb = find(b);
+        if (ra !== rb) parent[ra] = rb;
+      };
+
+      const index = geom.index;
+      if (index) {
+        const ia = index.array;
+        for (let i = 0; i < ia.length; i += 3) {
+          const a = vid[ia[i]];
+          const b = vid[ia[i + 1]];
+          const c = vid[ia[i + 2]];
+          union(a, b);
+          union(b, c);
+        }
+      } else {
+        for (let i = 0; i < count; i += 3) {
+          const a = vid[i];
+          const b = vid[i + 1];
+          const c = vid[i + 2];
+          union(a, b);
+          union(b, c);
+        }
+      }
+
+      // Accumulate component stats to detect the detached upper halo ring
+      const stats = new Map();
+      const invX = 1 / Math.max(1e-5, boxSize.x);
+      const invY = 1 / Math.max(1e-5, boxSize.y);
+      const cx = boxMin.x + boxSize.x * 0.5;
+      for (let i = 0; i < count; i++) {
+        const r = find(vid[i]);
+        let st = stats.get(r);
+        if (!st) {
+          st = { n: 0, sumY: 0, sumAbsX: 0 };
+          stats.set(r, st);
+        }
+        const ny = (arr[i * 3 + 1] - boxMin.y) * invY;
+        const absX = Math.abs(((arr[i * 3] - cx) * 2) * invX);
+        st.n++;
+        st.sumY += ny;
+        st.sumAbsX += absX;
+      }
+
+      const haloRoots = new Set();
+      for (const [r, st] of stats.entries()) {
+        const meanY = st.sumY / st.n;
+        const meanAbsX = st.sumAbsX / st.n;
+        // Upper crown detached ring (excludes main body component and tiny stray specks)
+        if (st.n >= 50 && st.n < count * 0.25 && meanY > 0.72 && meanAbsX < 0.28) {
+          haloRoots.add(r);
+        }
+      }
+
+      if (haloRoots.size > 0) {
+        for (let i = 0; i < count; i++) {
+          haloArr[i] = haloRoots.has(find(vid[i])) ? 1.0 : 0.0;
+        }
+      } else {
+        // Fallback smooth crown blend if a GLB merges halo into body mesh
+        for (let i = 0; i < count; i++) {
+          const ny = (arr[i * 3 + 1] - boxMin.y) * invY;
+          const absX = Math.abs(((arr[i * 3] - cx) * 2) * invX);
+          haloArr[i] = smoothstep(0.86, 0.96, ny) * (1.0 - smoothstep(0.16, 0.29, absX));
+        }
+      }
+
+      geom.setAttribute('aHaloMask', new THREE.BufferAttribute(haloArr, 1));
+    }
+
+    function createSoftStatueMaterial() {
+      const mat = new THREE.MeshStandardMaterial({
+        name: 'soft_matte_statue_pbr',
+        color: new THREE.Color('#323c4a'),
+        roughness: 0.82,
+        metalness: 0.06,
+        envMapIntensity: 0.26,
+        side: THREE.DoubleSide,
+      });
+      mat.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, statueUniforms);
+        shader.vertexShader =
+          `attribute float aHaloMask;\nvarying vec3 vStatueLocalPos;\nvarying float vHaloMask;\n` +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>\nvStatueLocalPos = position;\nvHaloMask = aHaloMask;\n`
+          );
+        shader.fragmentShader =
+          `varying vec3 vStatueLocalPos;\nvarying float vHaloMask;\nuniform vec3 uBoxMin;\nuniform vec3 uBoxSize;\nuniform vec3 uHaloColor;\nuniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform float uRimPower;\n` +
+          shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `
+          #include <color_fragment>
+          float sNy = clamp((vStatueLocalPos.y - uBoxMin.y) / max(uBoxSize.y, 1e-5), 0.0, 1.0);
+          float sNx = ((vStatueLocalPos.x - (uBoxMin.x + uBoxSize.x * 0.5)) * 2.0) / max(uBoxSize.x, 1e-5);
+          float sAbsX = abs(sNx);
+          float vertGrad = mix(0.64, 1.04, smoothstep(0.05, 0.84, sNy));
+          float wingTipDark = mix(1.0, 0.76, smoothstep(0.42, 0.98, sAbsX) * (1.0 - smoothstep(0.55, 0.90, sNy)));
+          diffuseColor.rgb *= vertGrad * wingTipDark;
+          diffuseColor.rgb = mix(diffuseColor.rgb, uHaloColor, clamp(vHaloMask, 0.0, 1.0) * 0.88);
+          `
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `
+          vec3 sRimN = normalize(vNormal);
+          vec3 sRimV = normalize(vViewPosition);
+          float sNdv = clamp(dot(sRimN, sRimV), 0.0, 1.0);
+          float sRimFresnel = pow(1.0 - sNdv, uRimPower);
+          float sRimSoft = smoothstep(0.18, 0.92, sRimFresnel);
+          float sRimTopBias = smoothstep(-0.35, 0.85, sRimN.y) * 0.60 + 0.40;
+          gl_FragColor.rgb += uRimColor * sRimSoft * sRimTopBias * uRimStrength;
+          #include <dithering_fragment>
+          `
+        );
+      };
+      mat.customProgramCacheKey = () => 'soft_matte_statue_pbr_v2';
+      return mat;
+    }
+
+    const statueMat = createSoftStatueMaterial();
     const wireOverlayMat = new THREE.MeshBasicMaterial({
       color: 0xc8a048,
       wireframe: true,
@@ -1024,7 +1192,7 @@
       orbitPitch: 0.0,
       showFloor: true,
       showCircle: true,
-      matMode: 'original', // 'blueprint' | 'original' | 'wire'
+      matMode: 'statue', // 'statue' | 'blueprint' | 'original' | 'wire'
       modelName: 'fallen_angel_v21_pbr_graded.glb',
       verts: 0,
       tris: 0,
@@ -1766,13 +1934,16 @@
     // ---------- Material mode switcher ----------
     function applyMaterialMode(mode) {
       state.matMode = mode;
+      matStatueBtn.classList.toggle('gold-active', mode === 'statue');
       matBlueprintBtn.classList.toggle('gold-active', mode === 'blueprint');
       matOriginalBtn.classList.toggle('gold-active', mode === 'original');
       matWireBtn.classList.toggle('gold-active', mode === 'wire');
 
       if (!activeRig) return;
       for (const entry of activeRig.entries) {
-        if (mode === 'original' && state.hasTextures) {
+        if (mode === 'statue') {
+          entry.mesh.material = statueMat;
+        } else if (mode === 'original' && state.hasTextures) {
           entry.mesh.material = entry.originalMaterial;
         } else {
           entry.mesh.material = blueprintMat;
@@ -1781,6 +1952,15 @@
       for (const wm of activeRig.wireOverlays) {
         wm.visible = mode === 'wire';
       }
+      const modeTag =
+        mode === 'statue'
+          ? 'SOFT MATTE STATUE'
+          : mode === 'original' && state.hasTextures
+            ? 'TEXTURED PBR'
+            : mode === 'wire'
+              ? 'WIREFRAME OVERLAY'
+              : 'BLUEPRINT CLAY PBR';
+      hudModelLine.textContent = `MODEL: ${state.modelName} · ${state.tris.toLocaleString()} TRIS · ${modeTag}`;
     }
 
     // ---------- Load GLB ----------
@@ -1860,11 +2040,14 @@
             m.needsUpdate = true;
           }
 
-          // Compute mesh local bbox for smoothstep weights
+          // Compute mesh local bbox for smoothstep weights & soft matte statue gradients
           g.computeBoundingBox();
           const lb = g.boundingBox;
           const lbSize = new THREE.Vector3();
           lb.getSize(lbSize);
+          statueUniforms.uBoxMin.value.copy(lb.min);
+          statueUniforms.uBoxSize.value.copy(lbSize);
+          attachStatueHaloAttribute(g, lb.min, lbSize);
 
           const rigEntry = buildSmoothJointWeights(obj, lb.min, lbSize);
           rigEntry.originalMaterial = obj.material;
@@ -1913,11 +2096,14 @@
           Number(sizeVec.z.toFixed(3)),
         ];
 
-        // Default to original material if textured v21 GLB is loaded; otherwise lock blueprint clay
-        applyMaterialMode(hasTex ? 'original' : (state.matMode === 'wire' ? 'wire' : 'blueprint'));
+        // Keep soft matte statue as default; if user switched to original without textures, fall back to blueprint clay
+        const nextMode =
+          state.matMode === 'original' && !hasTex
+            ? 'blueprint'
+            : (state.matMode || 'statue');
+        applyMaterialMode(nextMode);
 
         trisChip.innerHTML = `TRIS <b>${state.tris.toLocaleString()}</b>`;
-        hudModelLine.textContent = `MODEL: ${displayName} · ${state.tris.toLocaleString()} TRIS · ${hasTex ? 'TEXTURED PBR' : 'QEM · BLUEPRINT CLAY PBR'}`;
         modelMetricsEl.innerHTML =
           `檔案：<span class="accent">${displayName}</span><br/>` +
           `頂點：<b>${state.verts.toLocaleString()}</b> · 三角面：<b>${state.tris.toLocaleString()}</b><br/>` +
@@ -2207,6 +2393,7 @@
     });
     chkFloor.addEventListener('change', () => { state.showFloor = chkFloor.checked; });
     chkCircle.addEventListener('change', () => { state.showCircle = chkCircle.checked; });
+    matStatueBtn.addEventListener('click', () => applyMaterialMode('statue'));
     matBlueprintBtn.addEventListener('click', () => applyMaterialMode('blueprint'));
     matOriginalBtn.addEventListener('click', () => applyMaterialMode('original'));
     matWireBtn.addEventListener('click', () => applyMaterialMode('wire'));
