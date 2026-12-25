@@ -211,45 +211,49 @@ const GUIDING_LAMP_DEFS = [
   { id: 'lamp_ne', label: '指引燈 NE', x: 744, y: 478, radius: 18, maxHp: 22 },
 ];
 
-// 進度綁定小兵波次座標（全部與木製長椅保持 >= 26px 間距且不壓牆、不壓石柱）
+// 進度綁定小兵波次座標（全部分布於左右兩側翼，避開中央紅毯 x: 598..682，且與木製長椅保持 >= 42px 間距、不壓牆不壓石柱）
 const CHURCH_MINION_RADIUS = 11.5; // 約 0.72× 原尺寸（16px），與 0.64× 角色比例協調
 const MINION_TELEGRAPH_DURATION = 0.6; // 新刷小兵出現前地板圓環淡入預警秒數
 
-// 前廳（開場試水，直接存在）
+// 前廳（開場試水，直接存在，左右兩側翼）
 const CHURCH_OPENING_MINION_SPAWNS = [
   { x: 456, y: 1192 },
   { x: 824, y: 1192 },
 ];
 
-// 中堂／祭壇 I — 第 1 波（踏進中堂時刷 4 隻，分散在兩側開闊區，距長椅 >= 92px）
+// 中堂／祭壇 I — 第 1 波（踏進中堂時刷 4 隻，分散於兩側翼開闊區，距紅毯 >= 126px、距長椅 >= 48px）
 const CHURCH_NAVE_WAVE1_SPAWNS = [
-  { x: 516, y: 760 },
-  { x: 764, y: 760 },
-  { x: 516, y: 650 },
-  { x: 764, y: 650 },
+  { x: 472, y: 760 },
+  { x: 808, y: 760 },
+  { x: 472, y: 650 },
+  { x: 808, y: 650 },
 ];
 
-// 中堂／祭壇 I — 第 2 波（開始破指引燈時補 4 隻，距長椅 >= 62px）
+// 中堂／祭壇 I — 第 2 波（開始破指引燈時補 4 隻，靠兩側牆與北側開闊區，距紅毯 >= 198px、距長椅 >= 42px）
 const CHURCH_NAVE_WAVE2_SPAWNS = [
-  { x: 350, y: 540 },
-  { x: 930, y: 540 },
-  { x: 520, y: 590 },
-  { x: 760, y: 590 },
+  { x: 260, y: 520 },
+  { x: 1020, y: 520 },
+  { x: 400, y: 560 },
+  { x: 880, y: 560 },
 ];
 
-// 祈禱廳／祭壇 II — 第 1 波（踏進祈禱廳時刷 3 隻，距長椅 >= 138px）
+// 祈禱廳／祭壇 II — 第 1 波（踏進祈禱廳時刷 3 隻，左右側柱旁包抄，距紅毯 >= 72px、距長椅 >= 120px）
 const CHURCH_PRAYER_WAVE1_SPAWNS = [
-  { x: 534, y: 376 },
-  { x: 746, y: 376 },
-  { x: 640, y: 398 },
+  { x: 516, y: 376 },
+  { x: 764, y: 376 },
+  { x: 526, y: 340 },
 ];
 
-// 祈禱廳／祭壇 II — 第 2 波（開始敲祭壇 II 或清完前波時補 3 隻，距長椅 >= 138px）
+// 祈禱廳／祭壇 II — 第 2 波（開始敲祭壇 II 或清完前波時補 3 隻，左右側柱旁包抄，距紅毯 >= 72px、距長椅 >= 120px）
 const CHURCH_PRAYER_WAVE2_SPAWNS = [
-  { x: 534, y: 294 },
-  { x: 746, y: 294 },
-  { x: 640, y: 272 },
+  { x: 516, y: 274 },
+  { x: 764, y: 274 },
+  { x: 754, y: 340 },
 ];
+
+// 墮天使（Boss）血量倍率與總血量（方便後續試玩微調）
+export const ANGEL_MAX_HP_MULT = 2.2;
+export const ANGEL_MAX_HP = Math.round(ANOMALY_CONFIG.phase2MaxHp * ANGEL_MAX_HP_MULT); // 960 * 2.2 = 2112
 
 const ALTAR_DEFS = [
   { id: 'altar_1', roman: 'I', label: '祭壇 I', labelPos: 'above', zone: 'nave', x: 640, y: 516, radius: 22, maxHp: 130 },
@@ -1050,8 +1054,8 @@ export function createStage01Church() {
           patrolAngle: 0,
           aimAngle: Math.PI / 2,
           radius: 22,
-          hp: ANOMALY_CONFIG.phase2MaxHp,
-          maxHp: ANOMALY_CONFIG.phase2MaxHp,
+          hp: ANGEL_MAX_HP,
+          maxHp: ANGEL_MAX_HP,
           state: 'patrol',
           stateTimer: 0,
           attackCd: 1.8,
