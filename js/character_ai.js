@@ -349,7 +349,8 @@ function _reconRetreatAI(op, dt, world) {
   const nearMinion = _findNearestVisibleMinion(op, world, 330);
   const turnRate = AI_TUNING.aimTurnRate.recon;
 
-  if (!boss) {
+  const shouldExtract = Boolean(boss || world.hasContactedAnomaly?.());
+  if (!shouldExtract) {
     if (nearMinion) {
       _turnToward(op, Math.atan2(nearMinion.y - op.y, nearMinion.x - op.x), turnRate, dt);
       if (_canAiFireRifle(op, dt, op.attackCooldown, 0.92)) {
@@ -401,10 +402,10 @@ function _reconRetreatAI(op, dt, world) {
   }
 
   const dExit = dist(op.x, op.y, EXTRACTION_POINT.x, EXTRACTION_POINT.y);
-  const dBoss = Math.max(1, dist(op.x, op.y, boss.x, boss.y));
-  const hasLosBoss = !segmentHitsWall(op.x, op.y, boss.x, boss.y);
+  const dBoss = boss ? Math.max(1, dist(op.x, op.y, boss.x, boss.y)) : Infinity;
+  const hasLosBoss = boss ? !segmentHitsWall(op.x, op.y, boss.x, boss.y) : false;
 
-  if (hasLosBoss) {
+  if (boss && hasLosBoss) {
     _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
     const mult = boss.state === 'telegraph' ? 1.1 : 0.85;
     if (_canAiFireRifle(op, dt, op.attackCooldown, mult)) {
@@ -424,7 +425,7 @@ function _reconRetreatAI(op, dt, world) {
   const st = _steerToward(op, EXTRACTION_POINT.x, EXTRACTION_POINT.y);
   let mx = st.x;
   let my = st.y;
-  if (dBoss < 210 || op.evadeTimer > 0) {
+  if (boss && (dBoss < 210 || op.evadeTimer > 0)) {
     mx = mx * 0.72 + ((op.x - boss.x) / dBoss) * 0.65;
     my = my * 0.72 + ((op.y - boss.y) / dBoss) * 0.65;
   }

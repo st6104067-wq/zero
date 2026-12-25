@@ -211,23 +211,23 @@ const GUIDING_LAMP_DEFS = [
   { id: 'lamp_ne', label: '指引燈 NE', x: 744, y: 478, radius: 18, maxHp: 22 },
 ];
 
-// 配合擴建後的縱向空間提高小怪刷怪數量與密度（12 隻）
+// 配合擴建後的縱向空間提高小怪刷怪數量與密度（12 隻，全部與木製長椅保持 >= 20px 間距且不壓牆）
 const CHURCH_MINION_SPAWNS = [
-  // 前廳（2）
-  { x: 410, y: 1112 },
-  { x: 870, y: 1112 },
-  // 中堂前／中／北段（6）
-  { x: 256, y: 760 },
-  { x: 1024, y: 760 },
-  { x: 256, y: 634 },
-  { x: 1024, y: 634 },
-  { x: 418, y: 560 },
-  { x: 862, y: 560 },
-  // 祈禱廳（4）
-  { x: 328, y: 356 },
-  { x: 952, y: 356 },
-  { x: 328, y: 290 },
-  { x: 952, y: 290 },
+  // 前廳南側開闊走道（2，距第 2 排長椅 >= 26px）
+  { x: 456, y: 1192 },
+  { x: 824, y: 1192 },
+  // 中堂左右開闊側翼與北段祭壇前（6，距長椅 >= 60px）
+  { x: 516, y: 760 },
+  { x: 764, y: 760 },
+  { x: 516, y: 650 },
+  { x: 764, y: 650 },
+  { x: 390, y: 540 },
+  { x: 890, y: 540 },
+  // 祈禱廳中央開闊區（4，避開兩側長椅與八角石柱，距長椅 >= 130px）
+  { x: 534, y: 376 },
+  { x: 746, y: 376 },
+  { x: 534, y: 294 },
+  { x: 746, y: 294 },
 ];
 
 const ALTAR_DEFS = [
@@ -255,7 +255,7 @@ export const TEAM1_GAZE_DRAIN = {
   recon_2: 16.8, // 夜梟：標準（淨流失 ~14.8/s，約 6.8s）
   recon_3: 18.8, // 灰狼：最快（淨流失 ~16.8/s，約 6.0s）
 };
-const GAZE_DIRECT_COS = Math.cos((40 * Math.PI) / 180); // 直視夾角約 40°
+const GAZE_DIRECT_COS = Math.cos((70 * Math.PI) / 180); // 放寬直視判定至 ±70°，大致朝 Boss 方向即扣理智
 const TEAM1_SLOW_SPEED = 128; // 放慢一隊預設推進節奏
 
 // 模組層級單例按鍵偵測（用於撿起掉落破城大錘、以及辨識玩家是否主動切換至持槌者）
@@ -597,8 +597,7 @@ function drawDroppedHammer(ctx, x, y, time) {
   ctx.rotate(-0.55);
   drawWarHammerShape(ctx, 0);
   ctx.restore();
-
-  drawPillLabel(ctx, '破城大錘 [按 E 撿起]', x, y - 30, '#FACC15', '#FEF08A', 9);
+  // 已移除掉落大錘 pill label，保留金色光環與錘體圖示
 }
 
 // 建立《聖骸教堂》靜態離屏快取畫布：
@@ -812,6 +811,7 @@ export function createStage01Church() {
         layout: {
           worldWidth: CATHEDRAL_WIDTH,
           worldHeight: CATHEDRAL_HEIGHT,
+          playBounds: { minX: 140, maxX: 1140, minY: 34, maxY: 1444 },
           walls: CHURCH_WALLS,
           rooms: CHURCH_ROOMS,
           doorways: CHURCH_DOORWAYS,
@@ -1776,12 +1776,12 @@ export function createStage01Church() {
           const toY = (boss.y - op.y) / Math.max(1, d);
           const dot = Math.cos(op.aimAngle) * toX + Math.sin(op.aimAngle) * toY;
 
-          // 唯有直視墮天使（約 40° 內且無遮擋）時理智才會明顯流失；側身／背對／有遮擋時幾乎不掉
+          // 唯有朝向墮天使（±70° 內且無「牆體」遮擋；祭壇 I/II/III 不得遮擋注視）時理智持續流失
           const baseGazeDrain = TEAM1_GAZE_DRAIN[op.id] || 11.2;
           if (!blocked && dot >= GAZE_DIRECT_COS) {
             op.sanity = Math.max(0, (op.sanity ?? 100) - dt * baseGazeDrain);
             if (op === ctx.squad.active) activeGazeDanger = 1.0;
-            if (this.lampsCleared && !this.reconIntelGaze && op.y < 540) {
+            if (this.lampsCleared && !this.reconIntelGaze && op.y < 600) {
               this.reconIntelGaze = true;
               this.reconContacted = true;
               ctx.effects.showBanner('視線異常：直視將加速理智流失', '背離目標視線可減緩消耗', 2.8);
@@ -2458,17 +2458,7 @@ export function createStage01Church() {
         ctx.lineTo(710, 235);
         ctx.stroke();
         ctx.setLineDash([]);
-        if (isNearOrHovered(640, 235, squad, input, 125, 68)) {
-          drawPillLabel(
-            ctx,
-            barrierOpen ? '結界已開放' : '僅母體可入（餃子）',
-            640,
-            235,
-            barrierOpen ? '#4ADE80' : '#B84242',
-            barrierOpen ? '#86EFAC' : '#FCA5A5',
-            8.5
-          );
-        }
+        // 已移除結界 pill label，改以動態虛線光色傳達開放／封鎖狀態
         ctx.restore();
       }
 
@@ -2730,10 +2720,7 @@ export function createStage01Church() {
         ctx.shadowBlur = 0;
 
         const badgeText = boss.invulnerable ? '墮天使 [祭壇護盾]' : '墮天使';
-        const badgeColor = boss.invulnerable ? '#B84255' : '#D4A848';
-        const badgeTextCol = boss.invulnerable ? '#FECDD3' : '#FEF08A';
-        drawPillLabel(ctx, badgeText, 0, -boss.radius - 13, badgeColor, badgeTextCol, 9);
-        // 墮天使頭頂血條：只讀取墮天使自身的 hp / maxHp
+        // 墮天使頭頂血條：只讀取墮天使自身的 hp / maxHp（已移除 [祭壇護盾] pill label）
         if (!boss.invulnerable) {
           drawEnhancedBar(ctx, 0, boss.radius + 8, 56, 6, boss.hp / Math.max(1, boss.maxHp), 'boss');
         }
@@ -2753,7 +2740,7 @@ export function createStage01Church() {
         ctx.arc(0, 0, op.radius + 6, 0, Math.PI * 2);
         ctx.stroke();
         ctx.shadowBlur = 0;
-        drawPillLabel(ctx, '[失控]', 0, -op.radius - 19, '#B84242', '#FECACA', 8);
+        // 已移除 [失控] pill label，保留紅框標記
         ctx.restore();
       }
 
@@ -2983,7 +2970,7 @@ export function createStage01Church() {
         ctx.lineTo(4.5, -1.5);
         ctx.stroke();
 
-        drawPillLabel(ctx, '牧師', 0, -24, '#D4A848', '#F5E6C4', 8.5);
+        // 僅保留神父「阿門。」一個 pill label
         if (p.spoke) {
           drawPillLabel(ctx, '「阿門。」', 0, -45, '#E8D8B5', '#FFFFFF', 10.5);
         }

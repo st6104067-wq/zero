@@ -1926,6 +1926,109 @@ body {
   display: none;
 }
 
+/* 統一冷卻框群組：技能 (E) + 滑步 (SPACE) + 換彈/彈藥 (R)，低飽和暗金藍圖風格 */
+.cooldown-dock {
+  position: fixed;
+  right: 24px;
+  bottom: 66px;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 22;
+}
+
+.cooldown-dock.hidden {
+  display: none !important;
+}
+
+.cd-slot {
+  position: relative;
+  width: 60px;
+  height: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 3px;
+  background: rgba(6, 9, 14, 0.74);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-top: 2px solid rgba(200, 160, 72, 0.32);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  font-family: "Consolas", "Microsoft JhengHei", monospace;
+}
+
+.cd-slot.ready {
+  border-color: rgba(200, 160, 72, 0.48);
+  border-top-color: #C8A048;
+}
+
+.cd-slot.is-active {
+  border-color: rgba(200, 160, 72, 0.78);
+  border-top-color: #E2B857;
+}
+
+.cd-slot.is-low {
+  border-color: rgba(184, 66, 66, 0.56);
+  border-top-color: #B84242;
+}
+
+.cd-slot.is-disabled {
+  opacity: 0.45;
+  border-color: rgba(100, 116, 139, 0.2);
+  border-top-color: rgba(100, 116, 139, 0.24);
+}
+
+.cd-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(4, 6, 10, 0.76);
+  border-top: 1px solid rgba(200, 160, 72, 0.42);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.cd-key {
+  position: relative;
+  z-index: 2;
+  align-self: flex-start;
+  font-size: 7.5px;
+  line-height: 1;
+  color: #C8A048;
+  letter-spacing: 0.4px;
+}
+
+.cd-state {
+  position: relative;
+  z-index: 2;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: #E2E8F0;
+}
+
+.cd-slot.is-low .cd-state {
+  color: #E57A7A;
+}
+
+.cd-slot.is-active .cd-state {
+  color: #E2B857;
+}
+
+.cd-label {
+  position: relative;
+  z-index: 2;
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: 0.6px;
+  color: #8B97A8;
+}
+
 /* 右下角極小水平一排 LED 燈號 */
 .hud-float-layer .sidebar-meters {
   position: fixed;

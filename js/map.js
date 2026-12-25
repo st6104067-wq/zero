@@ -300,12 +300,14 @@ export function setActiveMap(spec = null) {
   DOORWAYS = (spec.doorways || _defaultDoorways).slice();
   ACTIVE_WORLD_WIDTH = spec.worldWidth || WORLD_WIDTH;
   ACTIVE_WORLD_HEIGHT = spec.worldHeight || WORLD_HEIGHT;
-  ACTIVE_PLAY_BOUNDS = {
-    minX: 46,
-    maxX: ACTIVE_WORLD_WIDTH - 46,
-    minY: 46,
-    maxY: ACTIVE_WORLD_HEIGHT - 46,
-  };
+  ACTIVE_PLAY_BOUNDS = spec.playBounds
+    ? { ...spec.playBounds }
+    : {
+        minX: 46,
+        maxX: ACTIVE_WORLD_WIDTH - 46,
+        minY: 46,
+        maxY: ACTIVE_WORLD_HEIGHT - 46,
+      };
   if (spec.extractionZone) {
     Object.assign(EXTRACTION_POINT, spec.extractionZone);
   }
