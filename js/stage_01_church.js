@@ -770,6 +770,7 @@ export function createStage01Church() {
           enableAO: true,
           focusedLights: true,
           fogAlpha: 0.50,
+          operativeScale: 0.64,
           wallStyle: 'solid',
           wallCore: '#070B12',
           wallTopFace: '#0D131E',
@@ -919,6 +920,8 @@ export function createStage01Church() {
             ];
 
       ctx.squad.operatives.forEach((op, i) => {
+        if (op._baseRadius == null) op._baseRadius = op.radius;
+        op.radius = +(op._baseRadius * 0.64).toFixed(2);
         const off = offsets[i] || { dx: 0, dy: 0 };
         op.x = CHURCH_EXTRACTION.x + off.dx;
         op.y = CHURCH_EXTRACTION.y + off.dy;
@@ -1907,20 +1910,38 @@ export function createStage01Church() {
           }
         }
 
-        // 拉開密室內角色與墮天使的最小碰撞距離，避免貼圖與名牌重疊
-        for (const op of ctx.squad.operatives) {
-          if (op.status !== 'alive' && op.status !== 'insane') continue;
-          const dx = op.x - boss.x;
-          const dy = op.y - boss.y;
-          const d = Math.hypot(dx, dy);
-          const minSep = boss.radius + op.radius + 26;
-          if (d < minSep) {
-            const nx = d > 0.01 ? dx / d : 0;
-            const ny = d > 0.01 ? dy / d : 1;
-            op.x = boss.x + nx * minSep;
-            op.y = boss.y + ny * minSep;
-            resolveCircleWalls(op, op.radius);
+        // 堕天使為浮空 Boss：保留受擊判定（Hurtbox），移除對隊員的實體阻擋與推開碰撞，避免閃招／繞背卡住或推穿外牆
+      }
+
+      // 安全邊界防護：確保所有存活／失控幹員不會落入教堂外框黑區
+      for (const op of ctx.squad.operatives) {
+        if (op.status !== 'alive' && op.status !== 'insane' && op.status !== 'downed_buffer') continue;
+        const pad = op.radius + 1;
+        const inRoom = CHURCH_ROOMS.some(
+          (rm) => op.x >= rm.x + pad && op.x <= rm.x + rm.w - pad && op.y >= rm.y + pad && op.y <= rm.y + rm.h - pad
+        );
+        const inDoor = CHURCH_DOORWAYS.some(
+          (dr) => Math.abs(op.x - dr.x) <= dr.w * 0.5 + pad && Math.abs(op.y - dr.y) <= dr.h * 0.5 + pad + 4
+        );
+        if (!inRoom && !inDoor) {
+          let bestX = op.x;
+          let bestY = op.y;
+          let bestD = Infinity;
+          for (const rm of CHURCH_ROOMS) {
+            const cx = clamp(op.x, rm.x + pad, rm.x + rm.w - pad);
+            const cy = clamp(op.y, rm.y + pad, rm.y + rm.h - pad);
+            const d = Math.hypot(op.x - cx, op.y - cy);
+            if (d < bestD) {
+              bestD = d;
+              bestX = cx;
+              bestY = cy;
+            }
           }
+          op.x = bestX;
+          op.y = bestY;
+          op.vx *= 0.2;
+          op.vy *= 0.2;
+          resolveCircleWalls(op, op.radius);
         }
       }
 
@@ -2322,17 +2343,12 @@ export function createStage01Church() {
     // ============================================================
     // 關卡專屬程式化美術渲染（《聖骸教堂》風格）
     // ============================================================
-    drawStageEntities(ctx, time, _flow, squad, enemyMgr, input) {
-      // 0) 疊加離屏快取美術：暖暗棕紅中央矩形地磚、牆體 45° 斜線紋理、壁龕與對稱石棺
+    drawStageFloor(ctx) {
+      // 0) 離屏快取地板與牆外剖面：暖暗棕紅中央矩形地磚、紅地毯暗金滾邊、牆體 45° 斜線紋理、壁龕與對稱石棺
+      //    獨立於地板層，確保小兵與幹員永遠繪製於紅毯與走道地板之上
       ctx.drawImage(this._ensureArtCache(), 0, 0);
 
-      // 1) 成簇點狀燭台群（每簇 5～7 顆暖白／金橘色光點＋小半徑柔光）
-      for (let i = 0; i < CANDLE_CLUSTERS.length; i++) {
-        const cl = CANDLE_CLUSTERS[i];
-        drawCandleCluster(ctx, cl.x, cl.y, cl.count, time, true, i);
-      }
-
-      // 2) 雙層細線同心圓法陣（圍繞祭壇密室核心）
+      // 雙層細線同心圓法陣（地板層，圍繞祭壇密室核心）
       ctx.save();
       ctx.translate(640, 120);
       ctx.strokeStyle = 'rgba(212, 168, 72, 0.34)';
@@ -2361,6 +2377,14 @@ export function createStage01Church() {
         ctx.stroke();
       }
       ctx.restore();
+    },
+
+    drawStageEntities(ctx, time, _flow, squad, enemyMgr, input) {
+      // 1) 成簇點狀燭台群（每簇 5～7 顆暖白／金橘色光點＋小半徑柔光）
+      for (let i = 0; i < CANDLE_CLUSTERS.length; i++) {
+        const cl = CANDLE_CLUSTERS[i];
+        drawCandleCluster(ctx, cl.x, cl.y, cl.count, time, true, i);
+      }
 
       // 3) 5 條環狀金屬節點鎖鏈（連接墮天使與地面法陣／祭壇 III）
       const boss = enemyMgr.boss;

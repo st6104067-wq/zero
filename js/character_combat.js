@@ -53,14 +53,20 @@ export function updateOperativeMotion(op, desiredX, desiredY, dt, speedMultiplie
   op.moveVx = (op.moveVx || 0) + (targetVx - (op.moveVx || 0)) * blend;
   op.moveVy = (op.moveVy || 0) + (targetVy - (op.moveVy || 0)) * blend;
 
+  const kbSpeed = Math.hypot(op.vx || 0, op.vy || 0);
+  if (kbSpeed > 380) {
+    const k = 380 / kbSpeed;
+    op.vx *= k;
+    op.vy *= k;
+  }
   const stepX = (op.moveVx + op.vx) * dt;
   const stepY = (op.moveVy + op.vy) * dt;
   op.vx *= Math.pow(0.08, dt);
   op.vy *= Math.pow(0.08, dt);
 
   moveCircleAlongWalls(op, stepX, stepY, op.radius);
-  op.x = clamp(op.x, PLAY_BOUNDS.minX + op.radius * 0.4, PLAY_BOUNDS.maxX - op.radius * 0.4);
-  op.y = clamp(op.y, PLAY_BOUNDS.minY + op.radius * 0.4, PLAY_BOUNDS.maxY - op.radius * 0.4);
+  op.x = clamp(op.x, PLAY_BOUNDS.minX + op.radius, PLAY_BOUNDS.maxX - op.radius);
+  op.y = clamp(op.y, PLAY_BOUNDS.minY + op.radius, PLAY_BOUNDS.maxY - op.radius);
 }
 
 export function triggerDash(op, dirX, dirY, world) {
@@ -436,6 +442,12 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
   op.hurtTimer = 0.34;
   op.vx += knockX * (blocked ? 0.35 : 0.8);
   op.vy += knockY * (blocked ? 0.35 : 0.8);
+  const newKb = Math.hypot(op.vx, op.vy);
+  if (newKb > 380) {
+    const k = 380 / newKb;
+    op.vx *= k;
+    op.vy *= k;
+  }
 
   if (op.isCapturing) {
     op.isCapturing = false;

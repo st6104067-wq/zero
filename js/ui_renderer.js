@@ -519,6 +519,8 @@ export class TacticalRenderer {
 
     // 1. 關卡場景層
     ctx.drawImage(this.mapCanvas, 0, 0);
+    // 1.5 關卡地板附加層（地磚／紅地毯／法陣，確保永遠位於小兵與幹員之下）
+    stage?.drawStageFloor?.(ctx, time, flow, squad, enemyMgr, input);
 
     // 2. 地表裂痕與焦黑殘骸（近戰重擊／破壞回饋）
     this._drawGroundCracks(ctx, effects.groundCracks);
@@ -672,25 +674,27 @@ export class TacticalRenderer {
     ctx.save();
     ctx.translate(op.x, op.y);
 
+    const opScale = this.sceneSpec?.theme?.operativeScale ?? 1.0;
     const isBuffer = op.status === 'downed_buffer';
     const isKia = op.status === 'kia';
     const color = isKia ? '#EF4444' : isBuffer ? '#F5B731' : op.color;
-    const r = isActive && op.status === 'alive' ? 13.5 : 12;
+    const r = (isActive && op.status === 'alive' ? 13.5 : 12) * opScale;
 
     if (isKia) {
+      const xHalf = 9 * opScale;
       // 陣亡原地保留紅色 ✕ 標記
       ctx.strokeStyle = '#B84242';
       ctx.shadowColor = '#B84242';
       ctx.shadowBlur = 3;
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = Math.max(2.0, 3.2 * opScale);
       ctx.beginPath();
-      ctx.moveTo(-9, -9);
-      ctx.lineTo(9, 9);
-      ctx.moveTo(9, -9);
-      ctx.lineTo(-9, 9);
+      ctx.moveTo(-xHalf, -xHalf);
+      ctx.lineTo(xHalf, xHalf);
+      ctx.moveTo(xHalf, -xHalf);
+      ctx.lineTo(-xHalf, xHalf);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      this._drawCallsignBadge(ctx, `${op.name} KIA`, -24, '#B84242', '#FCA5A5');
+      this._drawCallsignBadge(ctx, `${op.name} KIA`, -r - 12, '#B84242', '#FCA5A5');
       ctx.restore();
       return;
     }
@@ -702,10 +706,10 @@ export class TacticalRenderer {
       ctx.strokeStyle = color;
       ctx.globalAlpha = 0.52;
       ctx.lineWidth = 1.2;
-      ctx.setLineDash([5, 5]);
+      ctx.setLineDash([5 * opScale, 5 * opScale]);
       ctx.rotate(time * 0.7);
       ctx.beginPath();
-      ctx.arc(0, 0, 19.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, 19.5 * opScale, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -719,36 +723,36 @@ export class TacticalRenderer {
       if (raised) {
         // 舉盾狀態：清晰低飽和藍圖重盾弧板
         ctx.strokeStyle = 'rgba(138, 184, 217, 0.32)';
-        ctx.lineWidth = 8.5;
+        ctx.lineWidth = 8.5 * opScale;
         ctx.beginPath();
-        ctx.arc(0, 0, 20.5, -0.96, 0.96);
+        ctx.arc(0, 0, 20.5 * opScale, -0.96, 0.96);
         ctx.stroke();
 
         ctx.strokeStyle = '#8AB8D9';
-        ctx.lineWidth = 3.8;
+        ctx.lineWidth = Math.max(2.4, 3.8 * opScale);
         ctx.beginPath();
-        ctx.arc(0, 0, 20.5, -0.96, 0.96);
+        ctx.arc(0, 0, 20.5 * opScale, -0.96, 0.96);
         ctx.stroke();
 
         ctx.strokeStyle = '#E2E8F0';
         ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(0, 0, 22.2, -0.92, 0.92);
+        ctx.arc(0, 0, 22.2 * opScale, -0.92, 0.92);
         ctx.stroke();
 
         // 暗金藍圖中軸鉚釘標記
         ctx.strokeStyle = '#C8A864';
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(16.5, 0);
-        ctx.lineTo(24.0, 0);
+        ctx.moveTo(16.5 * opScale, 0);
+        ctx.lineTo(24.0 * opScale, 0);
         ctx.stroke();
       } else {
         // 收盾狀態：貼身極淡收合細弧
         ctx.strokeStyle = 'rgba(123, 166, 199, 0.36)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(0, 0, 16.2, -0.58, 0.58);
+        ctx.arc(0, 0, 16.2 * opScale, -0.58, 0.58);
         ctx.stroke();
       }
       ctx.restore();
@@ -782,10 +786,10 @@ export class TacticalRenderer {
     ctx.save();
     ctx.rotate(op.aimAngle);
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(r + 1.5, 0);
-    ctx.lineTo(r + 10, 0);
+    ctx.moveTo(r + 1.5 * opScale, 0);
+    ctx.lineTo(r + 10 * opScale, 0);
     ctx.stroke();
     ctx.restore();
 
@@ -795,7 +799,7 @@ export class TacticalRenderer {
     ctx.shadowColor = color;
     ctx.shadowBlur = isActive ? 4 : 0;
     ctx.strokeStyle = color;
-    ctx.lineWidth = isActive ? 2.4 : 2.0;
+    ctx.lineWidth = (isActive ? 2.2 : 1.8) * Math.max(0.75, opScale);
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
@@ -804,7 +808,7 @@ export class TacticalRenderer {
 
     if (isBuffer) {
       ctx.fillStyle = '#FDE047';
-      ctx.font = '800 8.5px "Consolas", monospace';
+      ctx.font = `800 ${Math.max(6.5, 8.5 * opScale).toFixed(1)}px "Consolas", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(op.downBufferTimer.toFixed(0), 0, 0.5);
@@ -813,10 +817,10 @@ export class TacticalRenderer {
       ctx.rotate(op.aimAngle);
       ctx.fillStyle = op.hurtTimer > 0 ? '#FFFFFF' : color;
       ctx.beginPath();
-      ctx.moveTo(7.2, 0);
-      ctx.lineTo(-4.6, -4.6);
-      ctx.lineTo(-2.2, 0);
-      ctx.lineTo(-4.6, 4.6);
+      ctx.moveTo(7.2 * opScale, 0);
+      ctx.lineTo(-4.6 * opScale, -4.6 * opScale);
+      ctx.lineTo(-2.2 * opScale, 0);
+      ctx.lineTo(-4.6 * opScale, 4.6 * opScale);
       ctx.closePath();
       ctx.fill();
       ctx.restore();

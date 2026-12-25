@@ -126,15 +126,23 @@ export function resolveCircleWalls(entity, radius) {
   resolveCircleWallsWithHit(entity, radius);
 }
 
-// 分軸滑動＋門框導角推離，確保貼牆與過門滑順不卡死
+// 分段步進＋分軸滑動，確保高速擊退與滑步絕不穿過薄牆或彈出地圖外
 export function moveCircleAlongWalls(entity, dx, dy, radius) {
-  if (Math.abs(dx) > 0.0001) {
-    entity.x += dx;
-    resolveCircleWallsWithHit(entity, radius);
-  }
-  if (Math.abs(dy) > 0.0001) {
-    entity.y += dy;
-    resolveCircleWallsWithHit(entity, radius);
+  const distMove = Math.hypot(dx, dy);
+  if (distMove < 0.0001) return;
+  const maxStep = Math.max(4, Math.min(radius * 0.5, 6));
+  const steps = Math.max(1, Math.ceil(distMove / maxStep));
+  const stepX = dx / steps;
+  const stepY = dy / steps;
+  for (let i = 0; i < steps; i++) {
+    if (Math.abs(stepX) > 0.0001) {
+      entity.x += stepX;
+      resolveCircleWallsWithHit(entity, radius);
+    }
+    if (Math.abs(stepY) > 0.0001) {
+      entity.y += stepY;
+      resolveCircleWallsWithHit(entity, radius);
+    }
   }
 }
 
