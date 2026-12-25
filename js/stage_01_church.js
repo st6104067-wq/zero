@@ -74,9 +74,10 @@ export const FREED_ANGEL_CONFIG = {
   featherRadius: 10,
   featherDamage: 64,
 
-  // 3) 揮翅近戰（防貼臉）
+  // 3) 揮翅近戰（防貼臉；12 幀 11.5fps：F0-F4 蓄勢，F5 0.45s 最高潮出傷，F6-F11 貫穿收尾）
   wingSweepCooldown: 4.8,
   wingSweepChargeTime: 0.78,
+  wingSweepHitTime: 0.45,
   wingSweepRange: 116,
   wingSweepHalfFov: 1.05,
   wingSweepDamage: 32,
@@ -2518,6 +2519,30 @@ export function createStage01Church() {
           const diff = Math.atan2(Math.sin(targetAng - act.angle), Math.cos(targetAng - act.angle));
           act.angle += diff * Math.min(1, dt * 3.2);
         }
+        // 揮翅出傷時機：精準對齊 12 幀 F5 暗紅揮翅弧線高潮幀（0.45s），起手 F0-F4 絕不提前扣血
+        if (act.type === 'sweep' && !act.hitTriggered && act.timer >= FREED_ANGEL_CONFIG.wingSweepHitTime) {
+          act.hitTriggered = true;
+          ctx.audio.playShieldBash();
+          ctx.effects.spawnMeleeSlash(boss.x, boss.y, act.angle, '#B84255');
+          ctx.effects.addShake(7, 0.16);
+          for (const op of aliveOps) {
+            const d = dist(boss.x, boss.y, op.x, op.y);
+            if (d <= FREED_ANGEL_CONFIG.wingSweepRange + op.radius) {
+              const angToOp = Math.atan2(op.y - boss.y, op.x - boss.x);
+              const diff = Math.abs(Math.atan2(Math.sin(angToOp - act.angle), Math.cos(angToOp - act.angle)));
+              if (diff <= FREED_ANGEL_CONFIG.wingSweepHalfFov) {
+                ctx.squad.damageOperative(
+                  op,
+                  FREED_ANGEL_CONFIG.wingSweepDamage,
+                  ctx.world,
+                  Math.cos(angToOp) * FREED_ANGEL_CONFIG.wingSweepKnockback,
+                  Math.sin(angToOp) * FREED_ANGEL_CONFIG.wingSweepKnockback
+                );
+                ctx.effects.triggerRedFlash(0.12);
+              }
+            }
+          }
+        }
         if (act.timer >= act.maxTimer) {
           if (act.type === 'feather') {
             const ang = act.angle;
@@ -2533,26 +2558,6 @@ export function createStage01Church() {
             ctx.effects.addShake(5, 0.14);
             st.featherCd = FREED_ANGEL_CONFIG.featherCooldown * cdMult;
           } else if (act.type === 'sweep') {
-            ctx.audio.playShieldBash();
-            ctx.effects.spawnMeleeSlash(boss.x, boss.y, act.angle, '#B84255');
-            ctx.effects.addShake(7, 0.16);
-            for (const op of aliveOps) {
-              const d = dist(boss.x, boss.y, op.x, op.y);
-              if (d <= FREED_ANGEL_CONFIG.wingSweepRange + op.radius) {
-                const angToOp = Math.atan2(op.y - boss.y, op.x - boss.x);
-                const diff = Math.abs(Math.atan2(Math.sin(angToOp - act.angle), Math.cos(angToOp - act.angle)));
-                if (diff <= FREED_ANGEL_CONFIG.wingSweepHalfFov) {
-                  ctx.squad.damageOperative(
-                    op,
-                    FREED_ANGEL_CONFIG.wingSweepDamage,
-                    ctx.world,
-                    Math.cos(angToOp) * FREED_ANGEL_CONFIG.wingSweepKnockback,
-                    Math.sin(angToOp) * FREED_ANGEL_CONFIG.wingSweepKnockback
-                  );
-                  ctx.effects.triggerRedFlash(0.12);
-                }
-              }
-            }
             st.sweepCd = FREED_ANGEL_CONFIG.wingSweepCooldown * cdMult;
             this._sweepHoldTotal = 0.26;
             this._sweepHoldTimer = 0.26;
@@ -2583,6 +2588,7 @@ export function createStage01Church() {
           type: 'sweep',
           timer: 0,
           maxTimer: FREED_ANGEL_CONFIG.wingSweepChargeTime,
+          hitTriggered: false,
           angle: sweepAng,
           targetId: closestOp.id,
         };
@@ -3256,30 +3262,30 @@ export function createStage01Church() {
             sx = localFrame * cw;
             sy = (stInfo.row || 0) * ch;
           }
-          const drawSize = animState === 'bound' ? 166 : animState === 'sweep' ? 208 : 186;
+          const drawSize = animState === 'bound' ? 274 : animState === 'sweep' ? 342 : 306;
           const anchorX = meta.anchorX ?? 0.5;
           const anchorY = meta.anchorY ?? 0.44;
           const hoverY =
             animState === 'bound'
-              ? Math.sin(time * 1.45) * 1.4
+              ? Math.sin(time * 1.45) * 2.0
               : animState === 'sweep'
-                ? Math.sin(time * 3.1) * 1.8
+                ? Math.sin(time * 3.1) * 2.6
                 : animState === 'cast'
-                  ? Math.sin(time * 3.6) * 3.6
-                  : Math.sin(time * 2.2) * 3.4;
+                  ? Math.sin(time * 3.6) * 5.2
+                  : Math.sin(time * 2.2) * 4.8;
           const dx = -drawSize * anchorX;
           const dy = -drawSize * anchorY + hoverY;
 
-          // 柔和接地陰影（徑向漸層淡出，隨放大體型與懸浮高度微幅縮放，區隔角色與祭壇地板）
-          const shadowScale = 1 - hoverY * 0.012;
-          const shadowRx = (animState === 'bound' ? 48 : animState === 'sweep' ? 66 : 60) * shadowScale;
-          const shadowRy = (animState === 'bound' ? 18 : 22) * shadowScale;
+          // 柔和接地陰影（等比放大至 ~1.65×，徑向漸層淡出，區隔巨型黑曜石雕像與祭壇地板）
+          const shadowScale = 1 - hoverY * 0.008;
+          const shadowRx = (animState === 'bound' ? 78 : animState === 'sweep' ? 108 : 96) * shadowScale;
+          const shadowRy = (animState === 'bound' ? 26 : animState === 'sweep' ? 36 : 34) * shadowScale;
           ctx.save();
-          ctx.translate(0, 48);
+          ctx.translate(0, 74);
           ctx.scale(1, shadowRy / shadowRx);
           const shadowGrad = ctx.createRadialGradient(0, 0, shadowRx * 0.12, 0, 0, shadowRx);
-          shadowGrad.addColorStop(0, 'rgba(2, 4, 8, 0.58)');
-          shadowGrad.addColorStop(0.55, 'rgba(2, 4, 8, 0.30)');
+          shadowGrad.addColorStop(0, 'rgba(2, 4, 8, 0.54)');
+          shadowGrad.addColorStop(0.55, 'rgba(2, 4, 8, 0.26)');
           shadowGrad.addColorStop(1, 'rgba(2, 4, 8, 0)');
           ctx.fillStyle = shadowGrad;
           ctx.beginPath();
@@ -3287,25 +3293,25 @@ export function createStage01Church() {
           ctx.fill();
           ctx.restore();
 
-          // 極克制的暗金／石板灰環境托底背光（等比放大，讓黑曜石翅膀與光環輪廓跳出暗藍圖背景）
-          const rimR = animState === 'cast' ? 108 : animState === 'sweep' ? 118 : animState === 'bound' ? 92 : 100;
-          const rimGrad = ctx.createRadialGradient(0, -6 + hoverY * 0.4, 14, 0, -6 + hoverY * 0.4, rimR);
+          // 極克制的暗金／石板灰環境托底背光（等比放大至 ~1.65×，讓黑曜石翅膀與光環清楚跳出暗教堂背景）
+          const rimR = animState === 'cast' ? 176 : animState === 'sweep' ? 190 : animState === 'bound' ? 148 : 164;
+          const rimGrad = ctx.createRadialGradient(0, -10 + hoverY * 0.4, 22, 0, -10 + hoverY * 0.4, rimR);
           if (animState === 'bound') {
-            rimGrad.addColorStop(0, 'rgba(176, 141, 66, 0.17)');
-            rimGrad.addColorStop(0.55, 'rgba(63, 73, 86, 0.14)');
+            rimGrad.addColorStop(0, 'rgba(176, 141, 66, 0.18)');
+            rimGrad.addColorStop(0.55, 'rgba(63, 73, 86, 0.15)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           } else if (animState === 'cast') {
             rimGrad.addColorStop(0, 'rgba(184, 66, 85, 0.22)');
-            rimGrad.addColorStop(0.45, 'rgba(176, 141, 66, 0.18)');
+            rimGrad.addColorStop(0.45, 'rgba(176, 141, 66, 0.19)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           } else {
-            rimGrad.addColorStop(0, 'rgba(148, 163, 184, 0.19)');
-            rimGrad.addColorStop(0.5, 'rgba(176, 141, 66, 0.13)');
+            rimGrad.addColorStop(0, 'rgba(148, 163, 184, 0.20)');
+            rimGrad.addColorStop(0.5, 'rgba(176, 141, 66, 0.14)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           }
           ctx.fillStyle = rimGrad;
           ctx.beginPath();
-          ctx.arc(0, -6 + hoverY * 0.4, rimR, 0, Math.PI * 2);
+          ctx.arc(0, -10 + hoverY * 0.4, rimR, 0, Math.PI * 2);
           ctx.fill();
 
           // 束縛態暗紅護盾虛線環
@@ -3316,14 +3322,16 @@ export function createStage01Church() {
             ctx.lineWidth = 1.8;
             ctx.setLineDash([12, 8]);
             ctx.beginPath();
-            ctx.arc(0, 4, boss.radius + 26, 0, Math.PI * 2);
+            ctx.arc(0, 6, boss.radius + 42, 0, Math.PI * 2);
             ctx.stroke();
             ctx.setLineDash([]);
             ctx.restore();
           }
 
-          // 繪製 3D 烘焙透明精靈圖（朝左時水平翻轉）
-          const flipX = Math.cos(boss.aimAngle || Math.PI / 2) < -0.15 ? -1 : 1;
+          // 繪製 3D 烘焙透明精靈圖
+          // 注意：sweep 原始精靈圖由右蓄勢並向左貫穿揮擊（F6 弧線在左側），因此目標在右側時水平翻轉使揮擊方向與目標 100% 吻合
+          const aimCos = Math.cos(boss.aimAngle || Math.PI / 2);
+          const flipX = animState === 'sweep' ? (aimCos >= 0 ? -1 : 1) : (aimCos < -0.15 ? -1 : 1);
           ctx.save();
           if (flipX === -1) ctx.scale(-1, 1);
           ctx.drawImage(bossSpriteAsset.img, sx, sy, cw, ch, dx, dy, drawSize, drawSize);
@@ -3335,12 +3343,7 @@ export function createStage01Church() {
             ctx.drawImage(bossSpriteAsset.img, sx, sy, cw, ch, dx, dy, drawSize, drawSize);
           }
           ctx.restore();
-
-          // 墮天使頭頂血條：依狀態往上偏移，確保完全不壓住暗金光環與頭部
-          if (!boss.invulnerable) {
-            const hpBarY = (animState === 'sweep' ? -80 : animState === 'cast' ? -74 : animState === 'bound' ? -46 : -64) + hoverY;
-            drawEnhancedBar(ctx, 0, hpBarY, 68, 6.5, boss.hp / Math.max(1, boss.maxHp), 'boss');
-          }
+          // 舊版頭頂浮動小血條已移除，改由畫面頂端中央極簡暗金橫條（#stage-boss-hud）顯示
         } else {
           // Safe fallback：精靈圖未載入或失敗時使用原本 2D 造型
           const wingFlap = Math.sin(time * (this.angelAwake ? 5.4 : 2.2)) * 4;
@@ -3398,10 +3401,7 @@ export function createStage01Church() {
           ctx.arc(0, 1.5, 4, 0, Math.PI * 2);
           ctx.fill();
           ctx.shadowBlur = 0;
-
-          if (!boss.invulnerable) {
-            drawEnhancedBar(ctx, 0, boss.radius + 8, 56, 6, boss.hp / Math.max(1, boss.maxHp), 'boss');
-          }
+          // 舊版頭頂浮動小血條已移除，統一由頂端中央極簡暗金橫條顯示
         }
         ctx.restore();
       }
@@ -3623,6 +3623,18 @@ export function createStage01Church() {
 
     isBossCharging() {
       return Boolean(this.freedMode && this.freedSkillState?.active);
+    },
+
+    getTopBossHudState(enemyMgr) {
+      if (this._phase !== 2 || !this.freedMode || this.cutscene) return null;
+      const boss = enemyMgr?.boss;
+      if (!boss || boss.dead || boss.captured || boss.hp <= 0) return null;
+      return {
+        name: '墮天使',
+        sub: 'FALLEN ANGEL',
+        hp: boss.hp,
+        maxHp: boss.maxHp,
+      };
     },
 
     getHazardZones() {

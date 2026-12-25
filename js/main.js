@@ -33,6 +33,10 @@ const bossBarWrap = document.getElementById('boss-bar-wrap');
 const bossStatusText = document.getElementById('boss-status-text');
 const bossBerserkTimer = document.getElementById('boss-berserk-timer');
 const bossBarFill = document.getElementById('boss-bar-fill');
+const stageBossHud = document.getElementById('stage-boss-hud');
+const stageBossName = document.getElementById('stage-boss-name');
+const stageBossHpText = document.getElementById('stage-boss-hp-text');
+const stageBossFill = document.getElementById('stage-boss-fill');
 const squadCardsEl = document.getElementById('squad-cards');
 const btnMute = document.getElementById('btn-mute');
 const btnRestart = document.getElementById('btn-restart');
@@ -457,6 +461,23 @@ function updateHUD() {
         phaseHintEl.textContent = '第二階段：1 雷鳴 / 2 磐石 / 3 餃子';
         phaseHintEl.className = 'phase-hint';
       }
+    }
+  }
+
+  // 頂端中央極簡暗金 Boss 血條（僅 Stage 01 脫困戰存活期間顯示，其餘狀態與 Sector 00 隱藏）
+  if (stageBossHud && stageBossFill && stageBossHpText) {
+    const topBoss = flow.stage?.getTopBossHudState?.(enemyMgr) || null;
+    if (topBoss && flow.state === GAME_STATES.DISPOSAL) {
+      stageBossHud.classList.remove('hidden');
+      const hpCur = Math.max(0, Math.round(topBoss.hp));
+      const hpMax = Math.max(1, Math.round(topBoss.maxHp));
+      stageBossFill.style.width = `${Math.max(0, Math.min(100, (hpCur / hpMax) * 100))}%`;
+      stageBossHpText.textContent = `${hpCur} / ${hpMax}`;
+      if (stageBossName) {
+        stageBossName.innerHTML = `${topBoss.name} <small>${topBoss.sub || 'FALLEN ANGEL'}</small>`;
+      }
+    } else {
+      stageBossHud.classList.add('hidden');
     }
   }
 
