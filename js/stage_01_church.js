@@ -1596,6 +1596,14 @@ export function createStage01Church() {
       return this.altars.some((a) => !a.destroyed);
     },
 
+    isOperativeCharging(op) {
+      if (!op || op.status !== 'alive') return false;
+      if (this._phase === 2 && this.hammerHolderId === op.id && this.hammerChargeTimer > 0.02) {
+        return true;
+      }
+      return Boolean(op.isCharging || (op.chargeTimer || 0) > 0);
+    },
+
     _awakenAngel(ctx, message) {
       if (this.angelAwake) return;
       this.angelAwake = true;
@@ -1855,8 +1863,8 @@ export function createStage01Church() {
         const aiEvadeCos = Math.cos((52 * Math.PI) / 180); // 提前於 52° 警戒角介入轉身避視線
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive' || op === activeOp) continue;
-          // 持大錘 AI 推進中由大錘邏輯單獨驅動，避免雙重疊加速度
-          if (this.isHammerHolderAI(op)) {
+          // 持大錘 AI 推進中由大錘邏輯單獨驅動，避免雙重疊加速度；磐石掩護蓄力隊友時亦不覆寫
+          if (this.isHammerHolderAI(op) || (op.id === 'panshi' && op.aiIntent === 'guard_charging_ally')) {
             op._prevChurchPos = { x: op.x, y: op.y };
             continue;
           }

@@ -1,5 +1,5 @@
-- 最後更新日期與分支：2026-12-25 / `feat/stage01-cathedral-layout`（接續 `ac86de7`，完成本批 3 項打磨調整並驗收通過，未 merge 至 `main`）
-- 目前已完成的內容（對照四階段路線）：本批完成並以 Playwright 真實 Chromium 驗收 3 項打磨調整：(1) **加快墮天使攻擊紅圈填滿速度**：`js/stage_01_church.js` 將 `FREED_ANGEL_CONFIG.aoeChargeTime` 由 `1.4s` 縮短為 `0.85s`（約 `0.61×`），閃招節奏更緊湊；(2) **小兵出生點推至最外側牆邊＋移除地板預警圓環特效**：所有出生點推至左右最外側內牆安全區（距內牆 `14px`、最小紅毯間距 `286px`、最小長椅間距 `31.3px`），並移除 `0.6s` 預警圓環延遲與繪製，改為直接刷出（維持 `0.72×` 體型、`1.8s` 屍體淡出與祭壇 I 固定守備補兵）；(3) **刪除所有一隊角色台詞**：移除 `js/squad.js`（`evac`）、`js/enemy.js`（`expose`、`interrupt`）與 `js/character_combat.js`（`downBuffer`、`aiHurt`）之一隊對話氣泡，僅保留中性系統 HUD 提示、二隊收容提示與神父「阿門。」。實測 `team1SpeechCount = 0`、Console／Page／404 全為 `0`。
-- 上次更動的關鍵檔案：`js/stage_01_church.js`、`js/squad.js`、`js/enemy.js`、`js/character_combat.js`、`PROGRESS.md`。
+- 最後更新日期與分支：2026-12-25 / `feat/stage01-cathedral-layout`（接續 `44ba835`，完成磐石 AI 優先掩護蓄力中隊友並驗收通過，未 merge 至 `main`）
+- 目前已完成的內容（對照四階段路線）：本批完成並以 Playwright 真實 Chromium 驗收磐石（`panshi`）AI 優先保護「蓄力中的隊友」：(1) `js/stage_01_church.js` 新增 `isOperativeCharging(op)`（相容大錘蓄力 `hammerChargeTimer > 0.02` 與未來通用 `isCharging / chargeTimer > 0`），並於教堂跟隨覆寫迴圈跳過 `guard_charging_ally` 狀態以免拉走磐石；(2) `js/main.js` 於 `world` 暴露 `isOperativeCharging(op)`；(3) `js/character_ai.js` 新增 `_isAllyCharging()`、`_findThreatNearAlly()` 與 `_findChargingAllyToGuard()`，磐石 AI 最高優先切換至蓄力中隊友並移動至「蓄力者與最近威脅（優先追擊小兵，其次脫困 Boss）之間」保持 `36–54px` 保護間距、面朝威脅並舉盾攔截（若本人蓄力或持錘則安全跳過）。實測 1.2s 內距蓄力者 `190 → 104.2px`（離開非蓄力隊友 `20 → 105.8px`）、抵達後距蓄力者 `39.4px`、站位夾角 `0°`、朝向偏差 `0°`、`shieldRaised = true`，蓄力結束後恢復 `cover_ally`。Console／Page／404 全為 `0`。
+- 上次更動的關鍵檔案：`js/character_ai.js`、`js/stage_01_church.js`、`js/main.js`、`PROGRESS.md`。
 - 目前已知 Bug 或待確認問題：(1) 聖骸教堂（`js/stage_01_church.js`）依設計例外保留一隊直視掉理智機制 `TEAM1_GAZE_DRAIN` 與對應理智條 UI（不可移除），其他關卡禁止隨意新增恐懼度／理智值。
-- 下一步單一任務：人工試玩確認紅圈閃招速度、最外側直刷節奏與無一隊台詞之戰場乾淨度後，再決定是否 merge 回 `main`。
+- 下一步單一任務：人工試玩確認磐石主動舉盾掩護大錘蓄力的實戰手感後，再決定是否依序 merge 回 `main`。

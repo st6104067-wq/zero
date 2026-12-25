@@ -551,17 +551,113 @@ function _leimingRangedAI(op, dt, world) {
   return _blendWithSpacing(op, n.x, n.y, world, 0.82);
 }
 
+// 通用「蓄力中隊友」查詢（相容大錘蓄力與未來其他角色 isCharging / chargeTimer 狀態）
+function _isAllyCharging(ally, world) {
+  if (!ally || ally.status !== 'alive') return false;
+  if (world?.isOperativeCharging?.(ally)) return true;
+  return Boolean(ally.isCharging || (ally.chargeTimer || 0) > 0);
+}
+
+function _findThreatNearAlly(ally, world) {
+  const minions = world.getMinions?.() || [];
+  let nearestMinion = null;
+  let nearestMinionDist = Infinity;
+  for (const m of minions) {
+    if (!m || m.dead) continue;
+    const d = dist(ally.x, ally.y, m.x, m.y);
+    if (d < nearestMinionDist) {
+      nearestMinionDist = d;
+      nearestMinion = m;
+    }
+  }
+  const boss = world.getBoss?.();
+  const bossThreat = boss && !boss.dead && !boss.captured && !boss.dormant && !boss.invulnerable ? boss : null;
+  const bossDist = bossThreat ? dist(ally.x, ally.y, bossThreat.x, bossThreat.y) : Infinity;
+
+  // 優先防禦追擊蓄力者的小兵（若距離合理 <= 520px），其次為已脫困的 Boss
+  if (nearestMinion && nearestMinionDist <= 520) {
+    return { threat: nearestMinion, dist: nearestMinionDist };
+  }
+  if (bossThreat) {
+    return { threat: bossThreat, dist: bossDist };
+  }
+  if (nearestMinion) {
+    return { threat: nearestMinion, dist: nearestMinionDist };
+  }
+  return { threat: null, dist: Infinity };
+}
+
+function _findChargingAllyToGuard(panshi, world) {
+  const allies = world.getAliveOperatives?.() || [];
+  let best = null;
+  for (const ally of allies) {
+    if (!ally || ally === panshi || !_isAllyCharging(ally, world)) continue;
+    const { threat, dist: threatDist } = _findThreatNearAlly(ally, world);
+    const hpRatio = ally.hp / Math.max(1, ally.maxHp);
+    if (!best) {
+      best = { ally, threat, threatDist, hpRatio };
+    } else if (
+      threatDist < best.threatDist - 10 ||
+      (Math.abs(threatDist - best.threatDist) <= 10 && hpRatio < best.hpRatio)
+    ) {
+      best = { ally, threat, threatDist, hpRatio };
+    }
+  }
+  return best;
+}
+
 // 3. 磐石（純重盾前排）
+//    - 最高優先：若場上有其他存活隊友正在蓄力（如大錘蓄力），立即移動至「蓄力者與最近威脅之間」舉盾掩護
 //    - 維持隊伍與 Boss 之間的正面軸線，適中距離主動舉盾朝向 Boss（不靠近連砍）
 //    - Boss 蓄力／前搖且 E 技「破勢盾震」就緒時，帶短暫延遲嘗試靠近並施放打斷
 //    - 紅圈時緩慢評估橫移避難，但舉盾移速只有 60%，不一定每次躲掉
 function _panshiShieldGuardAI(op, dt, world) {
+  // 若磐石本人自己正由大錘 AI 接管或正在蓄力，不與大錘／蓄力邏輯衝突
+  if (world.isHammerHolderAI?.(op) || _isAllyCharging(op, world)) {
+    return { x: 0, y: 0 };
+  }
+
+  const turnRate = AI_TUNING.aimTurnRate.panshi;
+
+  // === 最高優先：掩護蓄力中的隊友（覆蓋一般巡邏／跟隨／其他非蓄力隊友） ===
+  const guardTask = _findChargingAllyToGuard(op, world);
+  if (guardTask) {
+    const { ally, threat, threatDist } = guardTask;
+    op.aiIntent = 'guard_charging_ally';
+    let guardX;
+    let guardY;
+    let faceAngle;
+
+    if (threat) {
+      const tx = (threat.x - ally.x) / Math.max(1, threatDist);
+      const ty = (threat.y - ally.y) / Math.max(1, threatDist);
+      // 與蓄力者保持 36–54px 安全保護間距（不擠開或卡住蓄力者）
+      const guardDist = Math.max(36, Math.min(54, Math.min(44, threatDist * 0.55)));
+      guardX = ally.x + tx * guardDist;
+      guardY = ally.y + ty * guardDist;
+      faceAngle = Math.atan2(threat.y - op.y, threat.x - op.x);
+    } else {
+      const ang = ally.aimAngle ?? -Math.PI / 2;
+      guardX = ally.x + Math.cos(ang) * 44;
+      guardY = ally.y + Math.sin(ang) * 44;
+      faceAngle = ang;
+    }
+
+    _turnToward(op, faceAngle, turnRate * 1.4, dt);
+    op.shieldRaised = true;
+
+    const st = _steerToward(op, guardX, guardY);
+    if (st.dist > 10) {
+      return { x: st.x, y: st.y };
+    }
+    return { x: 0, y: 0 };
+  }
+
   const boss = world.getBoss();
   const altarTarget = world.getAltarTarget?.(op);
   const jiaozi = world.getOperativeById?.('jiaozi');
   const leiming = world.getOperativeById?.('leiming');
   const activeOp = world.getActiveOperative?.();
-  const turnRate = AI_TUNING.aimTurnRate.panshi;
 
   const vip = jiaozi && jiaozi.isCapturing
     ? jiaozi
