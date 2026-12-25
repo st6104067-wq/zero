@@ -113,6 +113,7 @@ const world = {
   getHazardZones: () => flow.stage?.getHazardZones?.() || [],
   getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
   hasContactedAnomaly: () => flow.hasContactedAnomaly,
+  isHammerHolderAI: (op) => flow.stage?.isHammerHolderAI?.(op) || false,
 };
 
 function resolveProjectiles() {

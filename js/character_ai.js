@@ -664,6 +664,10 @@ function _panshiShieldGuardAI(op, dt, world) {
 //    - Boss 硬直／可破綻或威脅隊友時積極貼近重擊爆發，打完立刻拉開
 //    - 平時靈活側翼游走並保持隊友間距；看到地上紅圈適時拉開（仍略慢於玩家手動）
 function _jiaoziFlankFinisherAI(op, dt, world) {
+  // 若目前正由關卡的破城大錘 AI 接管移動與蓄力，避免重複疊加移動速度
+  if (world.isHammerHolderAI?.(op)) {
+    return { x: 0, y: 0 };
+  }
   const boss = world.getBoss();
   const panshi = world.getOperativeById?.('panshi');
   const activeOp = world.getActiveOperative?.();

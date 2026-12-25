@@ -1399,11 +1399,18 @@ export function createStage01Church() {
       }
     },
 
+    isHammerHolderAI(op) {
+      if (!op || this._phase !== 2) return false;
+      if (op.id !== this.hammerHolderId) return false;
+      return this.altars.some((a) => !a.destroyed);
+    },
+
     _awakenAngel(ctx, message) {
       if (this.angelAwake) return;
       this.angelAwake = true;
       const boss = ctx.enemyMgr.boss;
-      if (boss) {
+      const stillBound = !this.freedMode && this.altars.some((a) => !a.destroyed);
+      if (boss && !stillBound) {
         boss.dormant = false;
         boss.exposed = true;
         boss.state = 'chase';
@@ -1435,21 +1442,10 @@ export function createStage01Church() {
         }
       }
 
-      // 3) 子彈打到祭壇（若為撿起破城大錘的遠程隊友於近距離 <= 125px 攻擊，視同揮錘砸祭壇）
-      const shooter = ctx.squad.operatives.find((o) => o.id === p.ownerId);
+      // 3) 子彈打到祭壇：一律不可對祭壇造成傷害（即使射手持有大錘，必須使用大錘近戰揮擊／蓄力砸擊）
       for (const a of this.altars) {
         if (a.destroyed) continue;
         if (dist(p.x, p.y, a.x, a.y) <= a.radius + p.radius) {
-          if (
-            this._phase === 2 &&
-            shooter &&
-            shooter.id === this.hammerHolderId &&
-            shooter.id !== 'jiaozi' &&
-            dist(shooter.x, shooter.y, a.x, a.y) <= 130
-          ) {
-            this._hitAltarWithHammer(a, shooter, a.x, a.y, 28, ctx);
-            return true;
-          }
           a.hurtFlash = 0.08;
           ctx.effects.spawnBurst(p.x, p.y, 4, '#CBD5E1', 100, 2.5);
           if (Math.random() < 0.3) {
@@ -1666,6 +1662,11 @@ export function createStage01Church() {
         const aiEvadeCos = Math.cos((52 * Math.PI) / 180); // 提前於 52° 警戒角介入轉身避視線
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive' || op === activeOp) continue;
+          // 持大錘 AI 推進中由大錘邏輯單獨驅動，避免雙重疊加速度
+          if (this.isHammerHolderAI(op)) {
+            op._prevChurchPos = { x: op.x, y: op.y };
+            continue;
+          }
           const sideSign = op.index % 2 === 0 ? -1 : 1;
           const movedDist = op._prevChurchPos
             ? dist(op.x, op.y, op._prevChurchPos.x, op._prevChurchPos.y)
@@ -1877,7 +1878,23 @@ export function createStage01Church() {
         this._enterFreedMode(ctx, boss);
       }
 
-      if (this.freedMode && boss && !boss.captured && !boss.dead) {
+      const hasIntactAltarPre = this.altars.some((a) => !a.destroyed);
+      const isBound = Boolean(boss && !boss.captured && !this.freedMode && hasIntactAltarPre);
+      if (isBound) {
+        // 未脫困（束縛）期間：強制鎖死座標並完全禁用移動與所有攻擊／冷卻／蓄力
+        boss.dormant = true;
+        boss.x = ANGEL_HOME.x;
+        boss.y = ANGEL_HOME.y;
+        boss.kbVx = 0;
+        boss.kbVy = 0;
+        boss.state = 'patrol';
+        boss.stateTimer = 0;
+        boss.aimAngle = Math.PI / 2;
+        boss.attackCd = 99;
+        boss.pulseCd = 99;
+        boss.pounceTargetId = null;
+        boss.pounceHitIds?.clear?.();
+      } else if (this.freedMode && boss && !boss.captured && !boss.dead) {
         boss.attackCd = 99;
         boss.pulseCd = 99;
       }
@@ -1897,10 +1914,24 @@ export function createStage01Church() {
         this._updateFreedAngelKit(dt, ctx, boss);
       }
 
-      // === 機制 2：強制將墮天使鎖死於祭壇密室內＋略微放慢二隊移動與攻擊節奏＋拉開最小碰撞距離 ===
+      // === 機制 2：未脫困時鎖死 ANGEL_HOME；脫困後才解除密室限制並恢復攻擊 ===
       if (boss && !boss.captured) {
-        boss.invulnerable = this.altars.some((a) => !a.destroyed);
-        if (this._phase === 2 && this.angelAwake) {
+        const hasIntactAltar = this.altars.some((a) => !a.destroyed);
+        boss.invulnerable = hasIntactAltar;
+        if (!this.freedMode && hasIntactAltar) {
+          boss.dormant = true;
+          boss.x = ANGEL_HOME.x;
+          boss.y = ANGEL_HOME.y;
+          boss.kbVx = 0;
+          boss.kbVy = 0;
+          boss.state = 'patrol';
+          boss.stateTimer = 0;
+          boss.aimAngle = Math.PI / 2;
+          boss.attackCd = 99;
+          boss.pulseCd = 99;
+          boss.pounceTargetId = null;
+          boss.pounceHitIds?.clear?.();
+        } else if (this._phase === 2 && this.angelAwake) {
           const speedFactor = this.freedMode ? FREED_ANGEL_CONFIG.freedMoveSpeedMult : 0.72;
           const chargingFreeze = this.freedSkillState?.active ? 0.15 : speedFactor;
           boss.x = prevBossX + (boss.x - prevBossX) * chargingFreeze;
@@ -1909,15 +1940,8 @@ export function createStage01Church() {
             boss.attackCd = Math.min(2.4, boss.attackCd + dt * 0.35);
           }
         }
-        if (!this.angelAwake || (this._phase === 2 && this.jiaoziVesselTriggered && !this.altars[2].destroyed)) {
-          boss.x += (ANGEL_HOME.x - boss.x) * Math.min(1, dt * 4);
-          boss.y += (ANGEL_HOME.y - boss.y) * Math.min(1, dt * 4);
-          boss.state = 'patrol';
-          boss.aimAngle = Math.PI / 2;
-        }
 
         // 祭壇破壞前：強制夾住於祭壇密室內；祭壇全數破壞後：解除密室限制，僅保留不穿出地圖最外圍邊界
-        const hasIntactAltar = this.altars.some((a) => !a.destroyed);
         const activeBounds = hasIntactAltar
           ? SANCTUM_BOSS_BOUNDS
           : {
