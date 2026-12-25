@@ -49,9 +49,11 @@ export const FREED_ANGEL_CONFIG = {
   aoeDamage: 38,
   aoeMaxTargets: 2,
 
-  // 脫困技能全域間隔與追擊速度倍率
+  // 脫困技能全域間隔、追擊速度倍率與交戰距離帶（不貼臉，保有紅圈／黑羽／攔截空間）
   globalSkillGap: 1.6,
   freedMoveSpeedMult: 0.85,
+  preferredEngageRange: 175,
+  engageMinRange: 135,
 
   // 牧師收容過場動畫時間
   priestWalkDuration: 1.55,
@@ -1248,8 +1250,16 @@ export function createStage01Church() {
       const intact = this.altars.filter((a) => !a.destroyed);
       if (intact.length === 0) return null;
       if (op && op.id === this.hammerHolderId) {
-        const a12 = intact.find((a) => a.id !== 'altar_3');
-        return a12 || intact[0];
+        let best = intact[0];
+        let bestD = Infinity;
+        for (const a of intact) {
+          const d = dist(op.x, op.y, a.x, a.y);
+          if (d < bestD) {
+            bestD = d;
+            best = a;
+          }
+        }
+        return best;
       }
       return intact.find((a) => a.id !== 'altar_3') || null;
     },
@@ -1754,30 +1764,63 @@ export function createStage01Church() {
             const isAiControlled = holder !== ctx.squad.active;
 
             if (isAiControlled) {
-              // AI 持槌者僅在仍有未破祭壇時自動推進敲擊
-              const targetAltar =
-                this.altars.find((a) => !a.destroyed && a.id !== 'altar_3') ||
-                this.altars.find((a) => !a.destroyed && a.id === 'altar_3') ||
-                null;
+              // 統一所有 AI 持錘者（jiaozi / leiming / panshi）：推進至最近的未破祭壇並蓄力砸擊
+              // 若推進途中被小兵近身干擾，順手蓄力揮擊清開（1 擊擊殺）
+              const intactAltars = this.altars.filter((a) => !a.destroyed);
+              let targetAltar = null;
+              let bestAltarDist = Infinity;
+              for (const a of intactAltars) {
+                const ad = dist(holder.x, holder.y, a.x, a.y);
+                if (ad < bestAltarDist) {
+                  bestAltarDist = ad;
+                  targetAltar = a;
+                }
+              }
 
               if (targetAltar) {
-                const dAltar = dist(holder.x, holder.y, targetAltar.x, targetAltar.y);
+                const dAltar = bestAltarDist;
                 const hitRange = targetAltar.radius + holder.radius + 36;
-                if (dAltar > hitRange) {
-                  this.hammerChargeTimer = Math.max(0, this.hammerChargeTimer - dt * 1.5);
-                  const steer = getSteerPoint(holder.x, holder.y, targetAltar.x, targetAltar.y);
-                  const sd = Math.max(1, dist(holder.x, holder.y, steer.x, steer.y));
-                  if (sd > 6) {
-                    const spd = (holder.speed || 152) * 0.92;
-                    moveCircleAlongWalls(holder, ((steer.x - holder.x) / sd) * spd * dt, ((steer.y - holder.y) / sd) * spd * dt, holder.radius);
-                    holder.aimAngle = Math.atan2(steer.y - holder.y, steer.x - holder.x);
+                let closeMinion = null;
+                let closeMinionDist = Infinity;
+                const clearRange = holder.radius + 54;
+                if (ctx.enemyMgr?.minions) {
+                  for (const m of ctx.enemyMgr.minions) {
+                    if (m.dead) continue;
+                    const md = dist(holder.x, holder.y, m.x, m.y);
+                    if (md <= clearRange + m.radius && md < closeMinionDist) {
+                      closeMinionDist = md;
+                      closeMinion = m;
+                    }
                   }
-                } else {
+                }
+
+                if (dAltar <= hitRange) {
                   holder.aimAngle = Math.atan2(targetAltar.y - holder.y, targetAltar.x - holder.x);
                   this.hammerChargeTimer += dt;
                   if (this.hammerChargeTimer >= HAMMER_CHARGE_DURATION) {
                     this.hammerChargeTimer = 0;
                     this._performHammerSwing(holder, ctx);
+                  }
+                } else if (closeMinion) {
+                  holder.aimAngle = Math.atan2(closeMinion.y - holder.y, closeMinion.x - holder.x);
+                  this.hammerChargeTimer += dt;
+                  if (this.hammerChargeTimer >= HAMMER_CHARGE_DURATION) {
+                    this.hammerChargeTimer = 0;
+                    this._performHammerSwing(holder, ctx);
+                  }
+                } else {
+                  this.hammerChargeTimer = Math.max(0, this.hammerChargeTimer - dt * 1.5);
+                  const steer = getSteerPoint(holder.x, holder.y, targetAltar.x, targetAltar.y);
+                  const sd = Math.max(1, dist(holder.x, holder.y, steer.x, steer.y));
+                  if (sd > 6) {
+                    const spd = (holder.speed || 152) * 0.92;
+                    moveCircleAlongWalls(
+                      holder,
+                      ((steer.x - holder.x) / sd) * spd * dt,
+                      ((steer.y - holder.y) / sd) * spd * dt,
+                      holder.radius
+                    );
+                    holder.aimAngle = Math.atan2(steer.y - holder.y, steer.x - holder.x);
                   }
                 }
               } else {
@@ -1808,49 +1851,10 @@ export function createStage01Church() {
       _hammerPickupQueued = false;
       _switchKeyQueued = false;
 
-      // === 祭壇密室結界阻擋：原為餃子獨入；若大錘掉落或被隊友接手，解除限制防止軟鎖死 ===
-      for (const op of ctx.squad.operatives) {
-        if (op.status !== 'alive') continue;
-        const inSanctumDoor = op.x > 555 && op.x < 725 && op.y < 226;
-        if (!inSanctumDoor) continue;
-
-        const allAltarsDown = this.freedMode || (this.altars.length > 0 && this.altars.every((a) => a.destroyed));
-        const allowEnter =
-          allAltarsDown ||
-          (this._phase === 2 &&
-            (op.id === 'jiaozi' || op.id === this.hammerHolderId || Boolean(this.droppedHammer)));
-
-        if (allowEnter) {
-          if (op.id === 'jiaozi' && !this.jiaoziVesselTriggered && op.y < 222) {
-            this.jiaoziVesselTriggered = true;
-            ctx.audio.playRadarPing();
-            ctx.effects.spawnPing(op.x, op.y, '#EF4444', 110);
-            ctx.camera?.focusTarget(640, 148, 1.55, { zoom: 1.55 });
-            ctx.effects.showBanner('母體識別植入體生效', '目標進入誤認窗口，可由持錘人員推進祭壇 III', 2.8);
-            if (!this.angelAwake) {
-              this._awakenAngel(ctx, '墮天使感應到密室入侵！');
-            }
-          }
-        } else {
-          op.y = Math.max(op.y, 260);
-          if (this._sanctumWarnCd <= 0) {
-            this._sanctumWarnCd = 1.4;
-            ctx.effects.showBanner(
-              this._phase === 1 && !this.lampsCleared ? '前置目標未完成' : '母體結界阻擋',
-              this._phase === 1 && !this.lampsCleared
-                ? '請先摧毀中堂北端祭壇 I 四周 4 座指引燈'
-                : '祭壇密室僅允許持母體植入體的「餃子」（或大錘接手者）進入',
-              1.8
-            );
-          }
-        }
-      }
-
-      if (this._phase === 2 && !this.angelAwake) {
-        const nearSanctum = ctx.squad.operatives.some((o) => o.status === 'alive' && o.y < 320);
-        if (nearSanctum) {
-          this._awakenAngel(ctx, '逼近祭壇密室 — 墮天使驚醒！');
-        }
+      // === 祭壇密室封鎖線已關閉：動線暢通，但只要尚有任一祭壇未毀，墮天使仍嚴格維持束縛狀態 ===
+      const anyAltarIntact = this.altars.some((a) => !a.destroyed);
+      if (this._phase === 2 && !anyAltarIntact && !this.angelAwake) {
+        this._awakenAngel(ctx, '三座祭壇全數崩毀 — 墮天使解除束縛！');
       }
 
       // === 機制 4：僅一隊啟用理智系統；二隊（STATE_DISPOSAL）完全關閉理智計算與失控判定 ===
@@ -2231,6 +2235,9 @@ export function createStage01Church() {
         boss.exposed = true;
         boss.state = 'chase';
         boss.attackCd = 99;
+        boss.preferDpsTarget = true;
+        boss.preferredEngageRange = FREED_ANGEL_CONFIG.preferredEngageRange;
+        boss.engageMinRange = FREED_ANGEL_CONFIG.engageMinRange;
       }
     },
 
@@ -2346,14 +2353,18 @@ export function createStage01Church() {
         ctx.audio.playRadarPing();
       }
 
-      // 找最近存活幹員
-      let nearestOp = aliveOps[0];
+      // 優先鎖定存活輸出（leiming）；若倒地再依距離切至最近存活幹員
+      let nearestOp = aliveOps.find((o) => o.id === 'leiming') || aliveOps[0];
       let nearestDist = Infinity;
-      for (const op of aliveOps) {
-        const d = dist(boss.x, boss.y, op.x, op.y);
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearestOp = op;
+      if (nearestOp && nearestOp.id === 'leiming') {
+        nearestDist = dist(boss.x, boss.y, nearestOp.x, nearestOp.y);
+      } else {
+        for (const op of aliveOps) {
+          const d = dist(boss.x, boss.y, op.x, op.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestOp = op;
+          }
         }
       }
 
@@ -2417,9 +2428,10 @@ export function createStage01Church() {
       st.gapTimer = Math.max(0, st.gapTimer - dt);
       if (st.gapTimer > 0) return;
 
-      // 技能 4：腳下紅圈定點 AOE（優先於連續揮翅，確保脫困後視覺與走位壓力完整呈現）
+      // 技能 4：腳下紅圈定點 AOE（優先納入主目標輸出，確保脫困後視覺與走位壓力完整呈現）
       if (st.aoeCd <= 0 && (st.lastSkill !== 'aoe' || (st.featherCd > 0 && st.sweepCd > 0))) {
-        const picked = aliveOps.slice(0, FREED_ANGEL_CONFIG.aoeMaxTargets);
+        const ordered = [nearestOp, ...aliveOps.filter((o) => o !== nearestOp)];
+        const picked = ordered.slice(0, FREED_ANGEL_CONFIG.aoeMaxTargets);
         for (const op of picked) {
           this.freedAoeZones.push({
             x: op.x,
@@ -2666,25 +2678,7 @@ export function createStage01Church() {
         }
       }
 
-      // 5) 祭壇密室結界線與深色底標籤（僅靠近或懸停時顯示）
-      if (!this.altars[2]?.destroyed) {
-        const barrierOpen = this.jiaoziVesselTriggered || Boolean(this.droppedHammer) || (this.hammerHolderId && this.hammerHolderId !== 'jiaozi');
-        ctx.save();
-        const pulse = 0.55 + Math.sin(time * 6) * 0.25;
-        ctx.strokeStyle = barrierOpen
-          ? `rgba(74, 222, 128, ${pulse})`
-          : `rgba(184, 66, 66, ${pulse + 0.15})`;
-        ctx.lineWidth = 3.5;
-        ctx.setLineDash([10, 6]);
-        ctx.lineDashOffset = -time * 24;
-        ctx.beginPath();
-        ctx.moveTo(570, 235);
-        ctx.lineTo(710, 235);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        // 已移除結界 pill label，改以動態虛線光色傳達開放／封鎖狀態
-        ctx.restore();
-      }
+      // 5) 祭壇密室結界封鎖線已關閉（地板與門口動線保持乾淨通暢）
 
       // 6) 掉落中的破城大錘＋持槌者自動蓄力光環與硬直提示
       if (this.droppedHammer) {

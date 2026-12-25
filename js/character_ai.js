@@ -295,6 +295,17 @@ function _checkPounceDodge(op, boss, dt, world) {
 export function computeOperativeAI(op, dt, world) {
   _ensureAiState(op);
 
+  // 統一規則：只要任一 AI 隊員持有大錘（jiaozi / leiming / panshi），立即跳過其原本的槍戰／側翼／舉盾保護／閃避 AI
+  // 避免兩套 AI 搶控制權或疊加速度；交接／掉落後自動恢復各自 AI
+  if (world.isHammerHolderAI?.(op)) {
+    op.shieldRaised = false;
+    op.aiIntent = 'hammer_advance';
+    op.aiSmoothX = 0;
+    op.aiSmoothY = 0;
+    op.aiPounceReaction = 0;
+    return { x: 0, y: 0 };
+  }
+
   op.aiStrafeTimer -= dt;
   if (op.aiStrafeTimer <= 0) {
     op.aiStrafeTimer = _randRange(1.55, 2.75);
