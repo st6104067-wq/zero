@@ -15,6 +15,8 @@ import {
 } from './map.js';
 
 const T = 18; // 加厚實心教堂牆體
+const CATHEDRAL_WIDTH = 1280;
+const CATHEDRAL_HEIGHT = 1480;
 
 // 二階段「三座祭壇全毀、墮天使脫困後」4 招慢節奏技能與牧師收容過場集中調參常數
 export const FREED_ANGEL_CONFIG = {
@@ -56,104 +58,114 @@ export const FREED_ANGEL_CONFIG = {
   priestAmenDuration: 1.85,
 };
 
-// 垂直四區教堂牆體（南→北：前廳 → 中廊(含左右側室) → 祈禱廳 → 祭壇密室）
+// 垂直七區聖骸教堂藍圖牆體（南→北：撤離長走廊 → 前廳 → 窄通道 → 中堂(寬大廳＋5排長椅＋祭壇I/4導引燈) → 祈禱廳(祭壇II) → 祭壇密室(祭壇III/Boss)）
 const CHURCH_WALLS = [
-  // 1) 前廳（Vestibule / 南區）：x 280..1000, y 604..744
-  { x: 280, y: 744 - T, w: 720, h: T },
-  { x: 280, y: 604, w: T, h: 140 },
-  { x: 1000 - T, y: 604, w: T, h: 140 },
-  // 前廳↔中廊隔牆（中央門洞 x 564..716）
-  { x: 280, y: 596, w: 284, h: T },
-  { x: 716, y: 596, w: 284, h: T },
+  // 1) 撤離長走廊（Extraction Corridor）：內框 x 568..712, y 1246..1444
+  { x: 550, y: 1444, w: 180, h: T },
+  { x: 550, y: 1228, w: T, h: 234 },
+  { x: 712, y: 1228, w: T, h: 234 },
 
-  // 2) 中廊與左右側室（Nave + Side Chapels）：x 84..1196, y 416..614
-  { x: 84, y: 416, w: 196, h: T },
-  { x: 84, y: 596, w: 196, h: T },
-  { x: 84, y: 416, w: T, h: 198 },
-  { x: 280, y: 416, w: T, h: 52 },
-  { x: 280, y: 560, w: T, h: 54 },
+  // 2) 前廳（Vestibule）：內框 x 298..982, y 1024..1228
+  { x: 280, y: 1228, w: 288, h: T },
+  { x: 712, y: 1228, w: 288, h: T },
+  { x: 280, y: 1006, w: T, h: 240 },
+  { x: 982, y: 1006, w: T, h: 240 },
+  // 前廳↔窄通道隔牆（中央門洞 x 586..694）
+  { x: 280, y: 1006, w: 306, h: T },
+  { x: 694, y: 1006, w: 306, h: T },
 
-  { x: 1000, y: 416, w: 196, h: T },
-  { x: 1000, y: 596, w: 196, h: T },
-  { x: 1196 - T, y: 416, w: T, h: 198 },
-  { x: 1000 - T, y: 416, w: T, h: 52 },
-  { x: 1000 - T, y: 560, w: T, h: 54 },
+  // 3) 窄通道（Narrow Choke Corridor）：內框 x 586..694, y 862..1006
+  { x: 568, y: 844, w: T, h: 180 },
+  { x: 694, y: 844, w: T, h: 180 },
 
-  // 中廊↔祈禱廳隔牆（中央門洞 x 564..716）
-  { x: 196, y: 406, w: 368, h: T },
-  { x: 716, y: 406, w: 368, h: T },
+  // 4) 中堂（Grand Nave，左右突然拉寬）：內框 x 140..1140, y 444..844
+  // 中堂南牆（中央門洞 x 586..694）
+  { x: 122, y: 844, w: 464, h: T },
+  { x: 694, y: 844, w: 464, h: T },
+  // 中堂左右外牆
+  { x: 122, y: 426, w: T, h: 436 },
+  { x: 1140, y: 426, w: T, h: 436 },
+  // 中堂北端兩根八角石柱實體碰撞（拱衛祭壇 I）
+  { x: 459, y: 497, w: 34, h: 34 },
+  { x: 787, y: 497, w: 34, h: 34 },
+  // 中堂↔祈禱廳隔牆（中央門洞 x 564..716）
+  { x: 122, y: 426, w: 442, h: T },
+  { x: 716, y: 426, w: 442, h: T },
 
-  // 3) 祈禱廳（Prayer Hall）：x 196..1084, y 204..424
-  { x: 196, y: 204, w: T, h: 220 },
-  { x: 1084 - T, y: 204, w: T, h: 220 },
+  // 5) 祈禱廳（Prayer Hall / 後段既有區）：內框 x 214..1066, y 244..426
+  { x: 196, y: 226, w: T, h: 218 },
+  { x: 1066, y: 226, w: T, h: 218 },
   // 祈禱廳兩排八角形石柱實體碰撞
-  { x: 434, y: 266, w: 34, h: 34 },
-  { x: 434, y: 340, w: 34, h: 34 },
-  { x: 812, y: 266, w: 34, h: 34 },
-  { x: 812, y: 340, w: 34, h: 34 },
-
+  { x: 434, y: 289, w: 34, h: 34 },
+  { x: 434, y: 359, w: 34, h: 34 },
+  { x: 812, y: 289, w: 34, h: 34 },
+  { x: 812, y: 359, w: 34, h: 34 },
   // 祈禱廳↔祭壇密室隔牆（中央結界門洞 x 570..710）
-  { x: 196, y: 204, w: 374, h: T },
-  { x: 710, y: 204, w: 374, h: T },
+  { x: 196, y: 226, w: 374, h: T },
+  { x: 710, y: 226, w: 374, h: T },
 
-  // 4) 祭壇密室（Sanctum / Boss 區）：x 280..1000, y 16..222
+  // 6) 祭壇密室（Sanctum / Boss 區）：內框 x 298..982, y 34..226
   { x: 280, y: 16, w: 720, h: T },
-  { x: 280, y: 16, w: T, h: 206 },
-  { x: 1000 - T, y: 16, w: T, h: 206 },
+  { x: 280, y: 16, w: T, h: 228 },
+  { x: 982, y: 16, w: T, h: 228 },
 ];
 
 const CHURCH_ROOMS = [
-  { id: 'vestibule', label: '01 // 前廳（ENTRY）', x: 298, y: 614, w: 684, h: 112, tint: 'rgba(13, 20, 30, 0.52)' },
-  { id: 'chapel_left', label: '側室 W', x: 102, y: 434, w: 178, h: 162, tint: 'rgba(14, 17, 24, 0.62)' },
-  { id: 'nave', label: '02 // 中廊', x: 298, y: 424, w: 684, h: 172, tint: 'rgba(13, 18, 26, 0.44)' },
-  { id: 'chapel_right', label: '側室 E', x: 1000, y: 434, w: 178, h: 162, tint: 'rgba(14, 17, 24, 0.62)' },
-  { id: 'prayer', label: '03 // 祈禱廳', x: 214, y: 222, w: 852, h: 184, tint: 'rgba(14, 19, 28, 0.46)' },
-  { id: 'sanctum', label: '04 // 祭壇密室', x: 298, y: 34, w: 684, h: 170, tint: 'rgba(22, 11, 14, 0.48)' },
+  { id: 'extraction', label: '', x: 568, y: 1246, w: 144, h: 198, tint: 'rgba(11, 17, 25, 0.56)' },
+  { id: 'vestibule', label: '', x: 298, y: 1024, w: 684, h: 204, tint: 'rgba(13, 20, 30, 0.50)' },
+  { id: 'corridor_choke', label: '', x: 586, y: 862, w: 108, h: 144, tint: 'rgba(12, 16, 24, 0.54)' },
+  { id: 'nave', label: '', x: 140, y: 444, w: 1000, h: 400, tint: 'rgba(13, 18, 26, 0.42)' },
+  { id: 'prayer', label: '', x: 214, y: 244, w: 852, h: 182, tint: 'rgba(14, 19, 28, 0.46)' },
+  { id: 'sanctum', label: '', x: 298, y: 34, w: 684, h: 192, tint: 'rgba(22, 11, 14, 0.48)' },
 ];
 
 const CHURCH_DOORWAYS = [
-  { id: 'vestibule_to_nave', x: 640, y: 605, w: 152, h: T, orient: 'h', room: 'nave' },
-  { id: 'nave_to_prayer', x: 640, y: 415, w: 152, h: T, orient: 'h', room: 'prayer' },
-  { id: 'prayer_to_sanctum', x: 640, y: 213, w: 140, h: T, orient: 'h', room: 'sanctum' },
-  { id: 'nave_to_left', x: 289, y: 514, w: T, h: 92, orient: 'v', room: 'chapel_left' },
-  { id: 'nave_to_right', x: 991, y: 514, w: T, h: 92, orient: 'v', room: 'chapel_right' },
+  { id: 'extraction_to_vestibule', x: 640, y: 1237, w: 144, h: T, orient: 'h', room: 'vestibule' },
+  { id: 'vestibule_to_choke', x: 640, y: 1015, w: 108, h: T, orient: 'h', room: 'corridor_choke' },
+  { id: 'choke_to_nave', x: 640, y: 853, w: 108, h: T, orient: 'h', room: 'nave' },
+  { id: 'nave_to_prayer', x: 640, y: 435, w: 152, h: T, orient: 'h', room: 'prayer' },
+  { id: 'prayer_to_sanctum', x: 640, y: 235, w: 140, h: T, orient: 'h', room: 'sanctum' },
 ];
 
-const CHURCH_EXTRACTION = { x: 640, y: 668, radius: 40 };
+const CHURCH_EXTRACTION = { x: 640, y: 1386, radius: 40 };
 
-// 移除大面積模糊圓光圈與舊簡易法陣／鎖鏈，改由本模組 _ensureArtCache() 與 drawCandleCluster() 繪製
+// 移除大面積模糊圓光圈，中央紅毯主走道暢通貫穿全場
 const CHURCH_PROPS = [
-  { kind: 'carpet', x: 604, y: 40, w: 72, h: 682 },
+  { kind: 'carpet', x: 598, y: 40, w: 84, h: 1396 },
 
-  // 前廳：長椅
-  { kind: 'bench', x: 454, y: 634, w: 100, h: 20 },
-  { kind: 'bench', x: 726, y: 634, w: 100, h: 20 },
-  { kind: 'bench', x: 454, y: 682, w: 100, h: 20 },
-  { kind: 'bench', x: 726, y: 682, w: 100, h: 20 },
+  // 前廳：對稱入口長椅
+  { kind: 'bench', x: 380, y: 1076, w: 156, h: 20 },
+  { kind: 'bench', x: 744, y: 1076, w: 156, h: 20 },
+  { kind: 'bench', x: 380, y: 1146, w: 156, h: 20 },
+  { kind: 'bench', x: 744, y: 1146, w: 156, h: 20 },
 
-  // 中廊與側室：長椅與方向箭頭
-  { kind: 'bench', x: 366, y: 478, w: 162, h: 20 },
-  { kind: 'bench', x: 366, y: 530, w: 162, h: 20 },
-  { kind: 'bench', x: 752, y: 478, w: 162, h: 20 },
-  { kind: 'bench', x: 752, y: 530, w: 162, h: 20 },
-  { kind: 'door_arrow', x: 326, y: 514, dir: 'left' },
-  { kind: 'door_arrow', x: 954, y: 514, dir: 'right' },
-  { kind: 'bench', x: 132, y: 468, w: 112, h: 20 },
-  { kind: 'bench', x: 132, y: 534, w: 112, h: 20 },
-  { kind: 'bench', x: 1036, y: 468, w: 112, h: 20 },
-  { kind: 'bench', x: 1036, y: 534, w: 112, h: 20 },
+  // 中堂：左右對稱 5 排長椅，中央留出寬敞暢通的紅毯主走道
+  { kind: 'bench', x: 204, y: 602, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 602, w: 220, h: 20 },
+  { kind: 'bench', x: 204, y: 650, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 650, w: 220, h: 20 },
+  { kind: 'bench', x: 204, y: 698, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 698, w: 220, h: 20 },
+  { kind: 'bench', x: 204, y: 746, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 746, w: 220, h: 20 },
+  { kind: 'bench', x: 204, y: 794, w: 220, h: 20 },
+  { kind: 'bench', x: 856, y: 794, w: 220, h: 20 },
+
+  // 中堂北端：拱衛祭壇 I 的八角形石柱
+  { kind: 'pillar_oct', x: 476, y: 514, r: 22 },
+  { kind: 'pillar_oct', x: 804, y: 514, r: 22 },
 
   // 祈禱廳：兩排八角形石柱＋多排木製長椅
-  { kind: 'pillar_oct', x: 451, y: 283, r: 22 },
-  { kind: 'pillar_oct', x: 451, y: 357, r: 22 },
-  { kind: 'pillar_oct', x: 829, y: 283, r: 22 },
-  { kind: 'pillar_oct', x: 829, y: 357, r: 22 },
-  { kind: 'bench', x: 256, y: 264, w: 140, h: 20 },
-  { kind: 'bench', x: 256, y: 310, w: 140, h: 20 },
-  { kind: 'bench', x: 256, y: 356, w: 140, h: 20 },
-  { kind: 'bench', x: 884, y: 264, w: 140, h: 20 },
-  { kind: 'bench', x: 884, y: 310, w: 140, h: 20 },
-  { kind: 'bench', x: 884, y: 356, w: 140, h: 20 },
+  { kind: 'pillar_oct', x: 451, y: 306, r: 22 },
+  { kind: 'pillar_oct', x: 451, y: 376, r: 22 },
+  { kind: 'pillar_oct', x: 829, y: 306, r: 22 },
+  { kind: 'pillar_oct', x: 829, y: 376, r: 22 },
+  { kind: 'bench', x: 256, y: 284, w: 140, h: 20 },
+  { kind: 'bench', x: 256, y: 332, w: 140, h: 20 },
+  { kind: 'bench', x: 256, y: 380, w: 140, h: 20 },
+  { kind: 'bench', x: 884, y: 284, w: 140, h: 20 },
+  { kind: 'bench', x: 884, y: 332, w: 140, h: 20 },
+  { kind: 'bench', x: 884, y: 380, w: 140, h: 20 },
 ];
 
 // 清空舊式大面積模糊光圈（改為成簇小亮點燭台群）
@@ -162,59 +174,79 @@ const CHURCH_WARM_LIGHTS = [];
 // 成簇點狀燭台群（每簇 5～7 顆暖白／金橘色光點＋小半徑柔光）
 const CANDLE_CLUSTERS = [
   // 祭壇密室四隅與法陣周邊
-  { x: 350, y: 66, count: 6 },
-  { x: 930, y: 66, count: 6 },
-  { x: 350, y: 178, count: 5 },
-  { x: 930, y: 178, count: 5 },
-  { x: 522, y: 146, count: 7 },
-  { x: 758, y: 146, count: 7 },
-  { x: 552, y: 74, count: 5 },
-  { x: 728, y: 74, count: 5 },
-  // 祈禱廳角落與中廊
-  { x: 242, y: 246, count: 5 },
-  { x: 1038, y: 246, count: 5 },
-  { x: 328, y: 446, count: 5 },
-  { x: 952, y: 446, count: 5 },
+  { x: 350, y: 74, count: 6 },
+  { x: 930, y: 74, count: 6 },
+  { x: 350, y: 192, count: 5 },
+  { x: 930, y: 192, count: 5 },
+  { x: 522, y: 162, count: 7 },
+  { x: 758, y: 162, count: 7 },
+  { x: 552, y: 84, count: 5 },
+  { x: 728, y: 84, count: 5 },
+  // 祈禱廳角落
+  { x: 242, y: 266, count: 5 },
+  { x: 1038, y: 266, count: 5 },
+  // 中堂四角與走道兩側
+  { x: 176, y: 478, count: 5 },
+  { x: 1104, y: 478, count: 5 },
+  { x: 176, y: 812, count: 5 },
+  { x: 1104, y: 812, count: 5 },
+  // 窄通道兩端
+  { x: 602, y: 932, count: 5 },
+  { x: 678, y: 932, count: 5 },
   // 前廳兩側
-  { x: 332, y: 640, count: 5 },
-  { x: 948, y: 640, count: 5 },
-  // 側室燭簇
-  { x: 128, y: 458, count: 5 },
-  { x: 1152, y: 458, count: 5 },
+  { x: 332, y: 1068, count: 5 },
+  { x: 948, y: 1068, count: 5 },
+  { x: 332, y: 1190, count: 5 },
+  { x: 948, y: 1190, count: 5 },
+  // 撤離長走廊入口燈火
+  { x: 586, y: 1320, count: 5 },
+  { x: 694, y: 1320, count: 5 },
 ];
 
-// 祈禱廳 4 座可破壞的指引燈（調軟血量，1～2 槍即可破壞）
+// 中堂北端、環繞祭壇 I 的 4 座可破壞指引燈
 const GUIDING_LAMP_DEFS = [
-  { id: 'lamp_sw', label: '指引燈 SW', x: 528, y: 362, radius: 18, maxHp: 22 },
-  { id: 'lamp_se', label: '指引燈 SE', x: 752, y: 362, radius: 18, maxHp: 22 },
-  { id: 'lamp_nw', label: '指引燈 NW', x: 528, y: 290, radius: 18, maxHp: 22 },
-  { id: 'lamp_ne', label: '指引燈 NE', x: 752, y: 290, radius: 18, maxHp: 22 },
+  { id: 'lamp_sw', label: '指引燈 SW', x: 536, y: 556, radius: 18, maxHp: 22 },
+  { id: 'lamp_se', label: '指引燈 SE', x: 744, y: 556, radius: 18, maxHp: 22 },
+  { id: 'lamp_nw', label: '指引燈 NW', x: 536, y: 478, radius: 18, maxHp: 22 },
+  { id: 'lamp_ne', label: '指引燈 NE', x: 744, y: 478, radius: 18, maxHp: 22 },
 ];
 
+// 配合擴建後的縱向空間提高小怪刷怪數量與密度（12 隻）
 const CHURCH_MINION_SPAWNS = [
-  { x: 192, y: 506 },
-  { x: 1088, y: 506 },
-  { x: 328, y: 310 },
-  { x: 952, y: 310 },
+  // 前廳（2）
+  { x: 410, y: 1112 },
+  { x: 870, y: 1112 },
+  // 中堂前／中／北段（6）
+  { x: 256, y: 760 },
+  { x: 1024, y: 760 },
+  { x: 256, y: 634 },
+  { x: 1024, y: 634 },
+  { x: 418, y: 560 },
+  { x: 862, y: 560 },
+  // 祈禱廳（4）
+  { x: 328, y: 356 },
+  { x: 952, y: 356 },
+  { x: 328, y: 290 },
+  { x: 952, y: 290 },
 ];
 
 const ALTAR_DEFS = [
-  { id: 'altar_1', roman: 'I', label: '祭壇 I', labelPos: 'above', zone: 'nave', x: 640, y: 472, radius: 22, maxHp: 130 },
-  { id: 'altar_2', roman: 'II', label: '祭壇 II', labelPos: 'above', zone: 'prayer', x: 640, y: 294, radius: 22, maxHp: 150 },
-  { id: 'altar_3', roman: 'III', label: '祭壇 III', labelPos: 'below', zone: 'sanctum', x: 640, y: 152, radius: 22, maxHp: 165 },
+  { id: 'altar_1', roman: 'I', label: '祭壇 I', labelPos: 'above', zone: 'nave', x: 640, y: 516, radius: 22, maxHp: 130 },
+  { id: 'altar_2', roman: 'II', label: '祭壇 II', labelPos: 'above', zone: 'prayer', x: 640, y: 330, radius: 22, maxHp: 150 },
+  { id: 'altar_3', roman: 'III', label: '祭壇 III', labelPos: 'below', zone: 'sanctum', x: 640, y: 166, radius: 22, maxHp: 165 },
 ];
 
-const ANGEL_HOME = { x: 640, y: 88 };
+const ANGEL_HOME = { x: 640, y: 98 };
 // 墮天使嚴格鎖死於祭壇密室內的安全邊界（與四周內牆及南側門洞保持距離）
-const SANCTUM_BOSS_BOUNDS = { minX: 364, maxX: 916, minY: 66, maxY: 158 };
+const SANCTUM_BOSS_BOUNDS = { minX: 364, maxX: 916, minY: 66, maxY: 174 };
 
 // 5 條金屬節點鎖鏈錨點（從墮天使週邊拉緊固定至地面法陣與祭壇 III）
 const CHAIN_ANCHORS = [
-  { x: 486, y: 66, fromOffset: { x: -24, y: -6 } },
-  { x: 794, y: 66, fromOffset: { x: 24, y: -6 } },
-  { x: 468, y: 166, fromOffset: { x: -22, y: 10 } },
-  { x: 812, y: 166, fromOffset: { x: 22, y: 10 } },
-  { x: 640, y: 152, fromOffset: { x: 0, y: 20 } },
+  { x: 486, y: 74, fromOffset: { x: -24, y: -6 } },
+  { x: 794, y: 74, fromOffset: { x: 24, y: -6 } },
+  { x: 468, y: 180, fromOffset: { x: -22, y: 10 } },
+  { x: 812, y: 180, fromOffset: { x: 22, y: 10 } },
+  { x: 640, y: 166, fromOffset: { x: 0, y: 20 } },
 ];
 
 // 一隊三人理智直視抗性（唯有直視 40° 內且無遮擋時流失；已補償 squad.js +2.0/s 基礎恢復，約 6～8 秒歸零）
@@ -254,13 +286,11 @@ const HAMMER_CHARGE_DURATION = 2.0; // AI／手動大錘蓄力時間（1.8～2.2
 const HAMMER_INTERRUPT_STUN = 0.6; // 被小兵打斷蓄力後的短暫硬直秒數
 
 function churchGetZone(x, y) {
-  if (y >= 604) return 'vestibule';
-  if (y >= 416) {
-    if (x < 289) return 'chapel_left';
-    if (x > 991) return 'chapel_right';
-    return 'nave';
-  }
-  if (y >= 214) return 'prayer';
+  if (y >= 1237) return 'extraction';
+  if (y >= 1015) return 'vestibule';
+  if (y >= 853) return 'corridor_choke';
+  if (y >= 435) return 'nave';
+  if (y >= 235) return 'prayer';
   return 'sanctum';
 }
 
@@ -577,8 +607,8 @@ function drawDroppedHammer(ctx, x, y, time) {
 //   - 密室壁龕與對稱石棺／十字碑
 function buildChurchArtCache() {
   const c = document.createElement('canvas');
-  c.width = WORLD_WIDTH;
-  c.height = WORLD_HEIGHT;
+  c.width = CATHEDRAL_WIDTH;
+  c.height = CATHEDRAL_HEIGHT;
   const ctx = c.getContext('2d');
 
   // 0) 牆外無效區：#0c1015 配極淡 45° 斜線剖面線，並挖空室內房間與門洞讓棋盤格石磚透出
@@ -597,9 +627,9 @@ function buildChurchArtCache() {
   const extHatchPattern = ctx.createPattern(extHatchTile, 'repeat');
 
   ctx.fillStyle = '#0c1015';
-  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.fillRect(0, 0, CATHEDRAL_WIDTH, CATHEDRAL_HEIGHT);
   ctx.fillStyle = extHatchPattern;
-  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.fillRect(0, 0, CATHEDRAL_WIDTH, CATHEDRAL_HEIGHT);
 
   for (const room of CHURCH_ROOMS) {
     ctx.clearRect(room.x, room.y, room.w, room.h);
@@ -610,9 +640,9 @@ function buildChurchArtCache() {
 
   // 1) 中央主區：低飽和暖暗棕紅色矩形交錯地磚（帶微弱接縫線）
   const warmZones = [
-    { x: 298, y: 34, w: 684, h: 170 }, // 祭壇密室全區
-    { x: 492, y: 204, w: 296, h: 202 }, // 祈禱廳中央祭壇區
-    { x: 500, y: 406, w: 280, h: 190 }, // 中廊中央祭壇區
+    { x: 298, y: 34, w: 684, h: 192 }, // 祭壇密室全區
+    { x: 492, y: 244, w: 296, h: 182 }, // 祈禱廳中央區
+    { x: 472, y: 444, w: 336, h: 400 }, // 中堂中央祭壇與主走道
   ];
 
   const tileW = 36;
@@ -643,13 +673,13 @@ function buildChurchArtCache() {
     ctx.restore();
   }
 
-  // 重新壓回中央低飽和紅地毯金邊質感（不被暖棕紅磚蓋淡）
+  // 重新壓回中央低飽和紅地毯金邊質感（貫穿撤離走廊至祭壇密室）
   ctx.save();
   ctx.fillStyle = 'rgba(116, 22, 46, 0.64)';
-  ctx.fillRect(604, 40, 72, 682);
+  ctx.fillRect(598, 40, 84, 1396);
   ctx.strokeStyle = 'rgba(212, 168, 72, 0.36)';
   ctx.lineWidth = 1.4;
-  ctx.strokeRect(608, 44, 64, 674);
+  ctx.strokeRect(602, 44, 76, 1388);
   ctx.restore();
 
   // 2) 牆體 45° 斜線陰影紋理（Blueprint Hatching）＋內側銳利冷藍細邊
@@ -678,16 +708,16 @@ function buildChurchArtCache() {
   }
 
   // 3) 祭壇密室左右牆面聖骸壁龕（骨架剪影框）
-  drawOssuaryNiche(ctx, 308, 92, 'right');
-  drawOssuaryNiche(ctx, 308, 152, 'right');
-  drawOssuaryNiche(ctx, 972, 92, 'left');
-  drawOssuaryNiche(ctx, 972, 152, 'left');
+  drawOssuaryNiche(ctx, 308, 98, 'right');
+  drawOssuaryNiche(ctx, 308, 166, 'right');
+  drawOssuaryNiche(ctx, 972, 98, 'left');
+  drawOssuaryNiche(ctx, 972, 166, 'left');
 
   // 4) 兩側對稱石棺／十字碑
-  drawSarcophagus(ctx, 386, 118, 48, 26, 'h');
-  drawSarcophagus(ctx, 894, 118, 48, 26, 'h');
-  drawSarcophagus(ctx, 404, 670, 42, 24, 'v');
-  drawSarcophagus(ctx, 876, 670, 42, 24, 'v');
+  drawSarcophagus(ctx, 386, 128, 48, 26, 'h');
+  drawSarcophagus(ctx, 894, 128, 48, 26, 'h');
+  drawSarcophagus(ctx, 404, 1110, 42, 24, 'v');
+  drawSarcophagus(ctx, 876, 1110, 42, 24, 'v');
 
   return c;
 }
@@ -756,7 +786,7 @@ export function createStage01Church() {
         zoomSmoothing: 4.5,
         mouseLead: 0.14,
         maxMouseLead: 88,
-        bounds: { minX: 72, maxX: 1208, minY: 0, maxY: 760 },
+        bounds: { minX: 72, maxX: 1208, minY: 0, maxY: CATHEDRAL_HEIGHT },
       };
     },
 
@@ -780,6 +810,8 @@ export function createStage01Church() {
           warmLightColor: '#F97316',
         },
         layout: {
+          worldWidth: CATHEDRAL_WIDTH,
+          worldHeight: CATHEDRAL_HEIGHT,
           walls: CHURCH_WALLS,
           rooms: CHURCH_ROOMS,
           doorways: CHURCH_DOORWAYS,
@@ -795,10 +827,10 @@ export function createStage01Church() {
     getReconWaypoints() {
       if (!this.lampsCleared) {
         return [
-          { x: 560, y: 374 },
-          { x: 720, y: 374 },
-          { x: 560, y: 306 },
-          { x: 720, y: 306 },
+          { x: 536, y: 556 },
+          { x: 744, y: 556 },
+          { x: 536, y: 478 },
+          { x: 744, y: 478 },
         ];
       }
       return [
@@ -819,7 +851,7 @@ export function createStage01Church() {
         if (!this.lampsCleared) {
           return {
             hidden: false,
-            label: '前置目標：祈禱廳指引燈',
+            label: '前置目標：中堂指引燈',
             steps: `指引燈 ${lampsDown}/4`,
             percent: Math.round((lampsDown / 4) * 50),
           };
@@ -909,14 +941,14 @@ export function createStage01Church() {
       const offsets =
         phase === 1
           ? [
-              { dx: 0, dy: -16 },
-              { dx: -48, dy: 8 },
-              { dx: 48, dy: 8 },
+              { dx: 0, dy: -22 },
+              { dx: -36, dy: 6 },
+              { dx: 36, dy: 6 },
             ]
           : [
-              { dx: -48, dy: 8 },
-              { dx: 0, dy: -16 },
-              { dx: 48, dy: 8 },
+              { dx: -36, dy: 6 },
+              { dx: 0, dy: -22 },
+              { dx: 36, dy: 6 },
             ];
 
       ctx.squad.operatives.forEach((op, i) => {
@@ -1041,11 +1073,11 @@ export function createStage01Church() {
 
       ctx.enemyMgr.reset();
       this._setupMapAndSpawns(ctx, 1);
-      ctx.effects.spawnRipple(640, 668, { color: '#7BA6C7', maxRadius: 115, duration: 0.6, count: 2 });
+      ctx.effects.spawnRipple(640, 1386, { color: '#7BA6C7', maxRadius: 115, duration: 0.6, count: 2 });
 
       ctx.effects.showBanner(
         '前置目標：指引燈 0/4',
-        '摧毀祈禱廳 4 座指引燈以解除密室封鎖',
+        '推進至中堂北端祭壇 I，摧毀四周 4 座指引燈',
         3.2
       );
     },
@@ -1378,7 +1410,7 @@ export function createStage01Church() {
       ctx.audio.playTimeStopWarn();
       ctx.effects.addShake(10, 0.28);
       ctx.effects.triggerRedFlash(0.18);
-      ctx.effects.spawnRipple(640, 88, { color: '#B84255', maxRadius: 165, duration: 0.68, count: 3 });
+      ctx.effects.spawnRipple(640, 98, { color: '#B84255', maxRadius: 165, duration: 0.68, count: 3 });
       ctx.effects.showBanner(message, '背對視線減少理智流失，利用八角石柱掩體拉扯！', 3.0);
     },
 
@@ -1591,25 +1623,24 @@ export function createStage01Church() {
             (op.id === 'jiaozi' || op.id === this.hammerHolderId || Boolean(this.droppedHammer)));
 
         if (allowEnter) {
-          if (op.id === 'jiaozi' && !this.jiaoziVesselTriggered && op.y < 200) {
+          if (op.id === 'jiaozi' && !this.jiaoziVesselTriggered && op.y < 222) {
             this.jiaoziVesselTriggered = true;
             ctx.audio.playRadarPing();
             ctx.effects.spawnPing(op.x, op.y, '#EF4444', 110);
-            ctx.effects.spawnLabel(op.x, op.y - 28, '「我就是母體」', '#FDE047', 1.6);
-            ctx.camera?.focusTarget(640, 140, 1.55, { zoom: 1.55 });
+            ctx.camera?.focusTarget(640, 148, 1.55, { zoom: 1.55 });
             ctx.effects.showBanner('母體識別植入體生效', '目標進入誤認窗口，可由持錘人員推進祭壇 III', 2.8);
             if (!this.angelAwake) {
               this._awakenAngel(ctx, '墮天使感應到密室入侵！');
             }
           }
         } else {
-          op.y = Math.max(op.y, 236);
+          op.y = Math.max(op.y, 260);
           if (this._sanctumWarnCd <= 0) {
             this._sanctumWarnCd = 1.4;
             ctx.effects.showBanner(
               this._phase === 1 && !this.lampsCleared ? '前置目標未完成' : '母體結界阻擋',
               this._phase === 1 && !this.lampsCleared
-                ? '請先打掉祈禱廳全部 4 個指引燈'
+                ? '請先摧毀中堂北端祭壇 I 四周 4 座指引燈'
                 : '祭壇密室僅允許持母體植入體的「餃子」（或大錘接手者）進入',
               1.8
             );
@@ -1891,10 +1922,10 @@ export function createStage01Church() {
         const activeBounds = hasIntactAltar
           ? SANCTUM_BOSS_BOUNDS
           : {
-              minX: 102 + boss.radius,
-              maxX: 1178 - boss.radius,
+              minX: 140 + boss.radius,
+              maxX: 1140 - boss.radius,
               minY: 34 + boss.radius,
-              maxY: 726 - boss.radius,
+              maxY: 1444 - boss.radius,
             };
         const clampedX = clamp(boss.x, activeBounds.minX, activeBounds.maxX);
         const clampedY = clamp(boss.y, activeBounds.minY, activeBounds.maxY);
@@ -2225,27 +2256,27 @@ export function createStage01Church() {
       let priestTargetY = 354;
       let squadSlots = [];
 
-      if (boss.y < 213) {
-        // 祭壇密室 (y: 34..204)
+      if (boss.y < 235) {
+        // 祭壇密室 (y: 34..226)
         stageX = clamp(boss.x, 460, 820);
-        stageY = 96;
-        priestStartY = 190;
-        priestTargetY = 158;
+        stageY = 104;
+        priestStartY = 204;
+        priestTargetY = 172;
         squadSlots = [
-          { x: stageX - 96, y: 122 },
-          { x: stageX + 96, y: 122 },
-          { x: stageX - 118, y: 168 },
+          { x: stageX - 96, y: 132 },
+          { x: stageX + 96, y: 132 },
+          { x: stageX - 118, y: 178 },
         ];
-      } else if (boss.y < 415) {
-        // 祈禱廳 (y: 222..406，避開兩排石柱 x:434..468 / 812..846)
+      } else if (boss.y < 435) {
+        // 祈禱廳 (y: 244..426，避開兩排石柱 x:434..468 / 812..846)
         stageX = 640;
-        stageY = 286;
-        priestStartY = 392;
-        priestTargetY = 352;
+        stageY = 308;
+        priestStartY = 408;
+        priestTargetY = 368;
         squadSlots = [
-          { x: stageX - 98, y: 304 },
-          { x: stageX + 98, y: 304 },
-          { x: stageX - 114, y: 356 },
+          { x: stageX - 98, y: 326 },
+          { x: stageX + 98, y: 326 },
+          { x: stageX - 114, y: 376 },
         ];
       } else {
         // 中廊 (y: 424..596)
@@ -2350,7 +2381,7 @@ export function createStage01Church() {
 
       // 雙層細線同心圓法陣（地板層，圍繞祭壇密室核心）
       ctx.save();
-      ctx.translate(640, 120);
+      ctx.translate(640, 130);
       ctx.strokeStyle = 'rgba(212, 168, 72, 0.34)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -2423,16 +2454,16 @@ export function createStage01Church() {
         ctx.setLineDash([10, 6]);
         ctx.lineDashOffset = -time * 24;
         ctx.beginPath();
-        ctx.moveTo(570, 213);
-        ctx.lineTo(710, 213);
+        ctx.moveTo(570, 235);
+        ctx.lineTo(710, 235);
         ctx.stroke();
         ctx.setLineDash([]);
-        if (isNearOrHovered(640, 213, squad, input, 125, 68)) {
+        if (isNearOrHovered(640, 235, squad, input, 125, 68)) {
           drawPillLabel(
             ctx,
             barrierOpen ? '結界已開放' : '僅母體可入（餃子）',
             640,
-            213,
+            235,
             barrierOpen ? '#4ADE80' : '#B84242',
             barrierOpen ? '#86EFAC' : '#FCA5A5',
             8.5

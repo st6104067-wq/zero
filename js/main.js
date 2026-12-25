@@ -8,7 +8,7 @@ import {
   RADIO_LINES,
   dist,
 } from './config.js';
-import { EXTRACTION_POINT, ROOMS, resetDefaultMap } from './map.js';
+import { ACTIVE_PLAY_BOUNDS, EXTRACTION_POINT, ROOMS, resetDefaultMap } from './map.js';
 import { SoundEngine } from './audio.js';
 import { EffectsManager } from './effects.js';
 import { SquadManager } from './squad.js';
@@ -160,7 +160,7 @@ const flowContext = {
   world,
   camera,
   extractionPoint: EXTRACTION_POINT,
-  playBounds: PLAY_BOUNDS,
+  get playBounds() { return ACTIVE_PLAY_BOUNDS; },
   resolveProjectiles,
 };
 
@@ -610,7 +610,7 @@ function frame(timestamp) {
   if (flow.isSimulationRunning()) {
     if (hitstopTimer > 0) {
       hitstopTimer = Math.max(0, hitstopTimer - simDt);
-      effects.update(simDt * 0.25, PLAY_BOUNDS);
+      effects.update(simDt * 0.25, ACTIVE_PLAY_BOUNDS);
     } else {
       flow.update(simDt, flowContext);
     }
@@ -620,7 +620,7 @@ function frame(timestamp) {
     if (flow.pendingNextState) {
       flow.update(simDt, flowContext);
     }
-    effects.update(simDt * 0.5, PLAY_BOUNDS);
+    effects.update(simDt * 0.5, ACTIVE_PLAY_BOUNDS);
   }
 
   renderer.render(ctx, view, {

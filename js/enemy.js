@@ -10,7 +10,6 @@ import {
   MINION_SPAWNS,
   PHASE1_CONFIG,
   SUSPECT_SPAWNS,
-  PLAY_BOUNDS,
   COLORS,
   RADIO_LINES,
   clamp,
@@ -18,6 +17,7 @@ import {
   pickRandom,
 } from './config.js';
 import {
+  ACTIVE_PLAY_BOUNDS,
   clampOutsideWalls,
   getSteerPoint,
   resolveCircleWalls,
@@ -376,8 +376,8 @@ export class EnemyManager {
       }
 
       for (const b of effects.barriers) resolveCircleBarrier(m, m.radius, b);
-      m.x = clamp(m.x, PLAY_BOUNDS.minX + m.radius, PLAY_BOUNDS.maxX - m.radius);
-      m.y = clamp(m.y, PLAY_BOUNDS.minY + m.radius, PLAY_BOUNDS.maxY - m.radius);
+      m.x = clamp(m.x, ACTIVE_PLAY_BOUNDS.minX + m.radius, ACTIVE_PLAY_BOUNDS.maxX - m.radius);
+      m.y = clamp(m.y, ACTIVE_PLAY_BOUNDS.minY + m.radius, ACTIVE_PLAY_BOUNDS.maxY - m.radius);
       resolveCircleWalls(m, m.radius);
     }
 
@@ -588,8 +588,8 @@ export class EnemyManager {
           const prevY = t.y;
           t.x += t.pounceDx * speed * stepDt;
           t.y += t.pounceDy * speed * stepDt;
-          t.x = clamp(t.x, PLAY_BOUNDS.minX + t.radius, PLAY_BOUNDS.maxX - t.radius);
-          t.y = clamp(t.y, PLAY_BOUNDS.minY + t.radius, PLAY_BOUNDS.maxY - t.radius);
+          t.x = clamp(t.x, ACTIVE_PLAY_BOUNDS.minX + t.radius, ACTIVE_PLAY_BOUNDS.maxX - t.radius);
+          t.y = clamp(t.y, ACTIVE_PLAY_BOUNDS.minY + t.radius, ACTIVE_PLAY_BOUNDS.maxY - t.radius);
 
           const pounceHitWall = resolveCircleWallsWithHit(t, t.radius);
           let pounceHitBarrier = false;
@@ -664,8 +664,8 @@ export class EnemyManager {
         audio.playRadarPing();
       }
 
-      t.x = clamp(t.x, PLAY_BOUNDS.minX + t.radius, PLAY_BOUNDS.maxX - t.radius);
-      t.y = clamp(t.y, PLAY_BOUNDS.minY + t.radius, PLAY_BOUNDS.maxY - t.radius);
+      t.x = clamp(t.x, ACTIVE_PLAY_BOUNDS.minX + t.radius, ACTIVE_PLAY_BOUNDS.maxX - t.radius);
+      t.y = clamp(t.y, ACTIVE_PLAY_BOUNDS.minY + t.radius, ACTIVE_PLAY_BOUNDS.maxY - t.radius);
       resolveCircleWalls(t, t.radius);
     }
   }

@@ -2,7 +2,7 @@
 // 負責：重量感滑順移動、角色原型模板、常規步槍、遠程壓制、舉盾減傷／閃光盾擊、餃子重擊爆發與 Hitstop
 
 import { COLORS, DASH_CONFIG, PLAY_BOUNDS, RADIO_LINES, clamp, dist, pickRandom } from './config.js';
-import { moveCircleAlongWalls } from './map.js';
+import { ACTIVE_PLAY_BOUNDS, moveCircleAlongWalls } from './map.js';
 
 export const CHARACTER_ARCHETYPES = {
   // 一隊偵察兵（3 人共用模板）：常規步槍，對異常體無血量傷害但可微擊退並打斷前搖
@@ -65,8 +65,8 @@ export function updateOperativeMotion(op, desiredX, desiredY, dt, speedMultiplie
   op.vy *= Math.pow(0.08, dt);
 
   moveCircleAlongWalls(op, stepX, stepY, op.radius);
-  op.x = clamp(op.x, PLAY_BOUNDS.minX + op.radius, PLAY_BOUNDS.maxX - op.radius);
-  op.y = clamp(op.y, PLAY_BOUNDS.minY + op.radius, PLAY_BOUNDS.maxY - op.radius);
+  op.x = clamp(op.x, ACTIVE_PLAY_BOUNDS.minX + op.radius, ACTIVE_PLAY_BOUNDS.maxX - op.radius);
+  op.y = clamp(op.y, ACTIVE_PLAY_BOUNDS.minY + op.radius, ACTIVE_PLAY_BOUNDS.maxY - op.radius);
 }
 
 export function triggerDash(op, dirX, dirY, world) {
@@ -101,8 +101,8 @@ export function triggerDash(op, dirX, dirY, world) {
 export function updateDashStep(op, dt, world) {
   op.dashTimer = Math.max(0, op.dashTimer - dt);
   moveCircleAlongWalls(op, op.dashDx * DASH_CONFIG.speed * dt, op.dashDy * DASH_CONFIG.speed * dt, op.radius);
-  op.x = clamp(op.x, PLAY_BOUNDS.minX + op.radius * 0.4, PLAY_BOUNDS.maxX - op.radius * 0.4);
-  op.y = clamp(op.y, PLAY_BOUNDS.minY + op.radius * 0.4, PLAY_BOUNDS.maxY - op.radius * 0.4);
+  op.x = clamp(op.x, ACTIVE_PLAY_BOUNDS.minX + op.radius * 0.4, ACTIVE_PLAY_BOUNDS.maxX - op.radius * 0.4);
+  op.y = clamp(op.y, ACTIVE_PLAY_BOUNDS.minY + op.radius * 0.4, ACTIVE_PLAY_BOUNDS.maxY - op.radius * 0.4);
 
   op.afterimageTimer -= dt;
   if (op.afterimageTimer <= 0) {
@@ -187,8 +187,8 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     const sinA = Math.sin(angle);
 
     moveCircleAlongWalls(op, cosA * op.lungeDist, sinA * op.lungeDist, op.radius);
-    op.x = clamp(op.x, PLAY_BOUNDS.minX + op.radius, PLAY_BOUNDS.maxX - op.radius);
-    op.y = clamp(op.y, PLAY_BOUNDS.minY + op.radius, PLAY_BOUNDS.maxY - op.radius);
+    op.x = clamp(op.x, ACTIVE_PLAY_BOUNDS.minX + op.radius, ACTIVE_PLAY_BOUNDS.maxX - op.radius);
+    op.y = clamp(op.y, ACTIVE_PLAY_BOUNDS.minY + op.radius, ACTIVE_PLAY_BOUNDS.maxY - op.radius);
     world.effects.spawnAfterimage(op.x - cosA * 26, op.y - sinA * 26, COLORS.JIAOZI_ORANGE);
     world.effects.spawnMeleeSlash(op.x + cosA * 22, op.y + sinA * 22, angle, COLORS.JIAOZI_ORANGE);
     world.effects.spawnGroundCrack(op.x + cosA * 34, op.y + sinA * 34, 28);

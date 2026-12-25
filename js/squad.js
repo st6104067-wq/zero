@@ -3,13 +3,12 @@
 import {
   RECON_OPERATIVES,
   TEAM2_OPERATIVES,
-  PLAY_BOUNDS,
   RADIO_LINES,
   clamp,
   dist,
   pickRandom,
 } from './config.js';
-import { EXTRACTION_POINT, resolveCircleWalls } from './map.js';
+import { ACTIVE_PLAY_BOUNDS, EXTRACTION_POINT, resolveCircleWalls } from './map.js';
 import {
   applyIncomingDamage,
   executePrimaryAttack,
@@ -101,8 +100,8 @@ export class SquadManager {
 
     this.operatives = TEAM2_OPERATIVES.map((cfg, idx) => {
       const pos = {
-        x: clamp(EXTRACTION_POINT.x + spawnOffsets[idx].dx, PLAY_BOUNDS.minX + 26, PLAY_BOUNDS.maxX - 26),
-        y: clamp(EXTRACTION_POINT.y + spawnOffsets[idx].dy, PLAY_BOUNDS.minY + 26, PLAY_BOUNDS.maxY - 26),
+        x: clamp(EXTRACTION_POINT.x + spawnOffsets[idx].dx, ACTIVE_PLAY_BOUNDS.minX + 26, ACTIVE_PLAY_BOUNDS.maxX - 26),
+        y: clamp(EXTRACTION_POINT.y + spawnOffsets[idx].dy, ACTIVE_PLAY_BOUNDS.minY + 26, ACTIVE_PLAY_BOUNDS.maxY - 26),
       };
       resolveCircleWalls(pos, cfg.radius + 4);
       const op = this._createOperative(cfg, idx, pos.x, pos.y, 2);
@@ -369,10 +368,10 @@ export class SquadManager {
           const push = (minD - d) * 0.5;
           const nx = (b.x - a.x) / d;
           const ny = (b.y - a.y) / d;
-          a.x = clamp(a.x - nx * push, PLAY_BOUNDS.minX, PLAY_BOUNDS.maxX);
-          a.y = clamp(a.y - ny * push, PLAY_BOUNDS.minY, PLAY_BOUNDS.maxY);
-          b.x = clamp(b.x + nx * push, PLAY_BOUNDS.minX, PLAY_BOUNDS.maxX);
-          b.y = clamp(b.y + ny * push, PLAY_BOUNDS.minY, PLAY_BOUNDS.maxY);
+          a.x = clamp(a.x - nx * push, ACTIVE_PLAY_BOUNDS.minX, ACTIVE_PLAY_BOUNDS.maxX);
+          a.y = clamp(a.y - ny * push, ACTIVE_PLAY_BOUNDS.minY, ACTIVE_PLAY_BOUNDS.maxY);
+          b.x = clamp(b.x + nx * push, ACTIVE_PLAY_BOUNDS.minX, ACTIVE_PLAY_BOUNDS.maxX);
+          b.y = clamp(b.y + ny * push, ACTIVE_PLAY_BOUNDS.minY, ACTIVE_PLAY_BOUNDS.maxY);
           resolveCircleWalls(a, a.radius);
           resolveCircleWalls(b, b.radius);
         }

@@ -5,7 +5,7 @@
 //   2. 由各關卡模組傳入的「theme + layout 場景渲染插槽」
 
 import { WORLD_WIDTH, WORLD_HEIGHT, ANOMALY_CONFIG } from './config.js';
-import { castVisionPolygon, isVisibleToSquad } from './map.js';
+import { ACTIVE_WORLD_WIDTH, ACTIVE_WORLD_HEIGHT, castVisionPolygon, isVisibleToSquad } from './map.js';
 
 export const DEFAULT_SCENE_THEME = {
   bgDeep: '#0B0F15',
@@ -45,19 +45,22 @@ export class TacticalRenderer {
     const theme = { ...DEFAULT_SCENE_THEME, ...(spec.theme || {}) };
     const layout = spec.layout || {};
 
+    const wW = layout.worldWidth || ACTIVE_WORLD_WIDTH || WORLD_WIDTH;
+    const wH = layout.worldHeight || ACTIVE_WORLD_HEIGHT || WORLD_HEIGHT;
+
     // 1. 地板、暗灰藍棋盤格、隔間裝飾（紅地毯／長椅／石柱）與暖光光暈
     const mc = document.createElement('canvas');
-    mc.width = WORLD_WIDTH;
-    mc.height = WORLD_HEIGHT;
+    mc.width = wW;
+    mc.height = wH;
     const mctx = mc.getContext('2d');
 
     mctx.fillStyle = theme.bgDeep;
-    mctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    mctx.fillRect(0, 0, wW, wH);
 
     // 暗灰藍棋盤格地板基底
     const tile = theme.checkerSize || 40;
-    for (let y = 24; y < WORLD_HEIGHT - 24; y += tile) {
-      for (let x = 24; x < WORLD_WIDTH - 24; x += tile) {
+    for (let y = 24; y < wH - 24; y += tile) {
+      for (let x = 24; x < wW - 24; x += tile) {
         const even = ((Math.floor(x / tile) + Math.floor(y / tile)) % 2) === 0;
         mctx.fillStyle = even ? theme.checkerDark : theme.checkerLight;
         mctx.fillRect(x, y, tile, tile);
@@ -363,8 +366,8 @@ export class TacticalRenderer {
 
     // 2. 牆體渲染（支援 solid 深灰藍實心厚牆＋內側冷光邊緣高光，或預設雙層藍圖牆）
     const wc = document.createElement('canvas');
-    wc.width = WORLD_WIDTH;
-    wc.height = WORLD_HEIGHT;
+    wc.width = wW;
+    wc.height = wH;
     const wctx = wc.getContext('2d');
     if (theme.wallStyle === 'solid') {
       // 柔和地面陰影增加厚重與立體感
@@ -433,8 +436,8 @@ export class TacticalRenderer {
 
     // 3. 真實視野迷霧畫布
     const fc = document.createElement('canvas');
-    fc.width = WORLD_WIDTH;
-    fc.height = WORLD_HEIGHT;
+    fc.width = wW;
+    fc.height = wH;
     this.fogCanvas = fc;
   }
 
@@ -456,9 +459,9 @@ export class TacticalRenderer {
     const bright = this.ambientBrightness ?? 1.0;
     const fogAlpha = Math.max(0.12, Math.min(0.94, baseFogAlpha * (2 - bright)));
     fctx.globalCompositeOperation = 'source-over';
-    fctx.clearRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    fctx.clearRect(0, 0, this.fogCanvas.width, this.fogCanvas.height);
     fctx.fillStyle = `rgba(3, 6, 11, ${fogAlpha.toFixed(3)})`;
-    fctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    fctx.fillRect(0, 0, this.fogCanvas.width, this.fogCanvas.height);
 
     fctx.globalCompositeOperation = 'destination-out';
     for (const op of squad.operatives) {
