@@ -69,7 +69,7 @@ def main():
 
             info = page.evaluate("() => window.__LIVE_PREVIEW_API__.getState()")
             print("Loaded live_preview state:", info)
-            assert info["modelName"] == "fallen_angel_v21_pbr.glb", f"Unexpected default model: {info['modelName']}"
+            assert info["modelName"] == "fallen_angel_v21_pbr_graded.glb", f"Unexpected default model: {info['modelName']}"
             assert info["tris"] == 40000, f"Expected 40000 tris, got {info['tris']}"
             assert info["hasTextures"] is True, f"Expected hasTextures=True, got {info['hasTextures']}"
             assert info["matMode"] == "original", f"Expected matMode='original', got {info['matMode']}"
@@ -82,14 +82,14 @@ def main():
             assert pbr.get("hasRoughnessMap") is True and pbr.get("roughnessMapColorSpace") == "", f"Bad roughnessMap info: {pbr}"
             assert pbr.get("hasMetalnessMap") is True and pbr.get("metalnessMapColorSpace") == "", f"Bad metalnessMap info: {pbr}"
 
-            # 1) Overview (idle on sanctum dark-red tiles & red carpet, PBR original material)
+            # 1) Overview (idle on sanctum dark-red tiles & red carpet, graded PBR original material)
             page.evaluate("() => { window.__LIVE_PREVIEW_API__.setView({ zoom: 1.0, orbitYaw: 0.0, orbitPitch: 0.0, mirror: false, matMode: 'original' }); window.__LIVE_PREVIEW_API__.snapToAnimPhase('idle', 0.25); }")
             page.wait_for_timeout(160)
             page.screenshot(path=str(SCRIPT_DIR / "live_preview_overview.png"))
             print("Captured live_preview_overview.png")
 
-            # 2) PBR Close-up detail (check 2048x2048 baseColor/metallicRoughness textures, wing alignment, halo)
-            page.evaluate("() => { window.__LIVE_PREVIEW_API__.setView({ zoom: 2.15, orbitYaw: 0.24, orbitPitch: -0.14, matMode: 'original' }); window.__LIVE_PREVIEW_API__.snapToAnimPhase('idle', 0.12); }")
+            # 2) PBR Close-up detail (zoom framed so hood and halo stay completely inside viewport)
+            page.evaluate("() => { window.__LIVE_PREVIEW_API__.setView({ zoom: 1.48, orbitYaw: 0.22, orbitPitch: -0.06, matMode: 'original' }); window.__LIVE_PREVIEW_API__.snapToAnimPhase('idle', 0.12); }")
             page.wait_for_timeout(160)
             page.screenshot(path=str(SCRIPT_DIR / "live_preview_pbr_closeup.png"))
             print("Captured live_preview_pbr_closeup.png")
@@ -122,18 +122,24 @@ def main():
                 page.evaluate(f"() => window.__LIVE_PREVIEW_API__.snapToAnimPhase('{anim}', 0.5)")
                 page.wait_for_timeout(100)
 
-            # 5) Sanity check switching model dropdown to white 20k GLB and back
+            # 5) Sanity check switching model dropdown across original PBR, white 20k, and back to graded PBR
+            page.select_option("#model-select", "../../assets/fallen_angel_3d/fallen_angel_v21_pbr.glb")
+            page.wait_for_function("() => window.__LIVE_PREVIEW_API__.getState().modelName === 'fallen_angel_v21_pbr.glb'", timeout=20000)
+            orig_info = page.evaluate("() => window.__LIVE_PREVIEW_API__.getState()")
+            assert orig_info["tris"] == 40000 and orig_info["matMode"] == "original", f"Unexpected original PBR state: {orig_info}"
+            print("Switched to original PBR model OK:", orig_info["modelName"], orig_info["tris"], orig_info["matMode"])
+
             page.select_option("#model-select", "../../assets/fallen_angel_3d/fallen_angel_white_20k.glb")
             page.wait_for_function("() => window.__LIVE_PREVIEW_API__.getState().tris === 20000", timeout=20000)
             white_info = page.evaluate("() => window.__LIVE_PREVIEW_API__.getState()")
             assert white_info["matMode"] == "blueprint", f"Expected blueprint fallback for white model, got {white_info['matMode']}"
             print("Switched to white model OK:", white_info["modelName"], white_info["tris"], white_info["matMode"])
 
-            page.select_option("#model-select", "../../assets/fallen_angel_3d/fallen_angel_v21_pbr.glb")
-            page.wait_for_function("() => window.__LIVE_PREVIEW_API__.getState().tris === 40000", timeout=20000)
-            pbr_again = page.evaluate("() => window.__LIVE_PREVIEW_API__.getState()")
-            assert pbr_again["matMode"] == "original", f"Expected original material on PBR switchback, got {pbr_again['matMode']}"
-            print("Switched back to PBR model OK:", pbr_again["modelName"], pbr_again["tris"], pbr_again["matMode"])
+            page.select_option("#model-select", "../../assets/fallen_angel_3d/fallen_angel_v21_pbr_graded.glb")
+            page.wait_for_function("() => window.__LIVE_PREVIEW_API__.getState().modelName === 'fallen_angel_v21_pbr_graded.glb'", timeout=20000)
+            graded_again = page.evaluate("() => window.__LIVE_PREVIEW_API__.getState()")
+            assert graded_again["tris"] == 40000 and graded_again["matMode"] == "original", f"Expected original material on graded PBR switchback, got {graded_again}"
+            print("Switched back to graded PBR model OK:", graded_again["modelName"], graded_again["tris"], graded_again["matMode"])
 
             browser.close()
     finally:

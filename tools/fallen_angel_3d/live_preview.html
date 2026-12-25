@@ -376,7 +376,7 @@
 
       <div class="hud-top-left">
         <div class="hud-title">FILE // #004 聖骸教堂 — 墮天使 60FPS 即時 3D 驗證台</div>
-        <div class="hud-sub" id="hud-model-line">MODEL: fallen_angel_v21_pbr.glb · 40,000 TRIS · TEXTURED PBR</div>
+        <div class="hud-sub" id="hud-model-line">MODEL: fallen_angel_v21_pbr_graded.glb · 40,000 TRIS · TEXTURED PBR</div>
       </div>
 
       <div class="hud-top-right">
@@ -459,7 +459,8 @@
           <small>V21 PBR</small>
         </div>
         <select id="model-select">
-          <option value="../../assets/fallen_angel_3d/fallen_angel_v21_pbr.glb" selected>fallen_angel_v21_pbr.glb (40K PBR 貼圖)</option>
+          <option value="../../assets/fallen_angel_3d/fallen_angel_v21_pbr_graded.glb" selected>fallen_angel_v21_pbr_graded.glb (40K 藍圖調色 PBR)</option>
+          <option value="../../assets/fallen_angel_3d/fallen_angel_v21_pbr.glb">fallen_angel_v21_pbr.glb (40K 原版 PBR)</option>
           <option value="../../assets/fallen_angel_3d/fallen_angel_white_20k.glb">fallen_angel_white_20k.glb (測試白模)</option>
         </select>
         <label class="file-btn">
@@ -496,7 +497,7 @@
     import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
 
     const ASSET_BASE = '../../assets/fallen_angel_3d/';
-    const DEFAULT_MODEL_URL = `${ASSET_BASE}fallen_angel_v21_pbr.glb`;
+    const DEFAULT_MODEL_URL = `${ASSET_BASE}fallen_angel_v21_pbr_graded.glb`;
     const OPTIONAL_MODELS = [
       'fallen_angel_v21_textured_20k.glb',
       'fallen_angel_v21_textured.glb',
@@ -1024,7 +1025,7 @@
       showFloor: true,
       showCircle: true,
       matMode: 'original', // 'blueprint' | 'original' | 'wire'
-      modelName: 'fallen_angel_v21_pbr.glb',
+      modelName: 'fallen_angel_v21_pbr_graded.glb',
       verts: 0,
       tris: 0,
       hasTextures: false,
@@ -2379,7 +2380,7 @@
     // Bootstrap
     resize();
     detectOptionalModels();
-    loadModel(DEFAULT_MODEL_URL, 'fallen_angel_v21_pbr.glb').then(() => {
+    loadModel(DEFAULT_MODEL_URL, 'fallen_angel_v21_pbr_graded.glb').then(() => {
       window.__LIVE_PREVIEW_READY__ = true;
     });
     requestAnimationFrame(tick);
