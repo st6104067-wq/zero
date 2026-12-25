@@ -3068,31 +3068,58 @@ export function createStage01Church() {
           } else if (activeSkill === 'feather' || this._aoeCastHoldTimer > 0) {
             animState = 'cast';
           }
-          const stInfo = meta.states?.[animState] || meta.states?.idle || { row: 1, frames: 4, fps: 4.5 };
-          const frameIdx = Math.floor(time * (stInfo.fps || 4.5)) % Math.max(1, stInfo.frames || 1);
-          const cw = meta.cellWidth || 224;
-          const ch = meta.cellHeight || 224;
-          const sx = frameIdx * cw;
-          const sy = (stInfo.row || 0) * ch;
-          const drawSize = animState === 'bound' ? 104 : animState === 'sweep' ? 122 : 114;
+          const stInfo = meta.states?.[animState] || meta.states?.idle || { startIndex: 12, frames: 12, fps: 6.5 };
+          const cols = meta.cols || 8;
+          const cw = meta.cellWidth || 200;
+          const ch = meta.cellHeight || 200;
+          const frameCount = Math.max(1, stInfo.frames || 1);
+          const localFrame = Math.floor(time * (stInfo.fps || 6.5)) % frameCount;
+          let sx;
+          let sy;
+          if (typeof stInfo.startIndex === 'number') {
+            const atlasIdx = stInfo.startIndex + localFrame;
+            sx = (atlasIdx % cols) * cw;
+            sy = Math.floor(atlasIdx / cols) * ch;
+          } else {
+            sx = localFrame * cw;
+            sy = (stInfo.row || 0) * ch;
+          }
+          const drawSize = animState === 'bound' ? 166 : animState === 'sweep' ? 208 : 186;
           const anchorX = meta.anchorX ?? 0.5;
-          const anchorY = meta.anchorY ?? 0.54;
+          const anchorY = meta.anchorY ?? 0.44;
+          const hoverY =
+            animState === 'bound'
+              ? Math.sin(time * 1.45) * 1.4
+              : animState === 'sweep'
+                ? Math.sin(time * 3.1) * 1.8
+                : animState === 'cast'
+                  ? Math.sin(time * 3.6) * 3.6
+                  : Math.sin(time * 2.2) * 3.4;
           const dx = -drawSize * anchorX;
-          const dy = -drawSize * anchorY;
+          const dy = -drawSize * anchorY + hoverY;
 
-          // 柔和接地陰影（區隔角色與祭壇地板）
+          // 柔和接地陰影（徑向漸層淡出，隨放大體型與懸浮高度微幅縮放，區隔角色與祭壇地板）
+          const shadowScale = 1 - hoverY * 0.012;
+          const shadowRx = (animState === 'bound' ? 48 : animState === 'sweep' ? 66 : 60) * shadowScale;
+          const shadowRy = (animState === 'bound' ? 18 : 22) * shadowScale;
           ctx.save();
-          ctx.fillStyle = 'rgba(2, 4, 8, 0.56)';
+          ctx.translate(0, 48);
+          ctx.scale(1, shadowRy / shadowRx);
+          const shadowGrad = ctx.createRadialGradient(0, 0, shadowRx * 0.12, 0, 0, shadowRx);
+          shadowGrad.addColorStop(0, 'rgba(2, 4, 8, 0.58)');
+          shadowGrad.addColorStop(0.55, 'rgba(2, 4, 8, 0.30)');
+          shadowGrad.addColorStop(1, 'rgba(2, 4, 8, 0)');
+          ctx.fillStyle = shadowGrad;
           ctx.beginPath();
-          ctx.ellipse(0, 24, animState === 'bound' ? 28 : 34, 11, 0, 0, Math.PI * 2);
+          ctx.arc(0, 0, shadowRx, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
 
-          // 極克制的暗金／石板灰環境托底背光（讓黑曜石雕像輪廓清楚跳出暗藍圖背景，不刺眼）
-          const rimR = animState === 'cast' ? 68 : animState === 'sweep' ? 72 : 60;
-          const rimGrad = ctx.createRadialGradient(0, -4, 8, 0, -4, rimR);
+          // 極克制的暗金／石板灰環境托底背光（等比放大，讓黑曜石翅膀與光環輪廓跳出暗藍圖背景）
+          const rimR = animState === 'cast' ? 108 : animState === 'sweep' ? 118 : animState === 'bound' ? 92 : 100;
+          const rimGrad = ctx.createRadialGradient(0, -6 + hoverY * 0.4, 14, 0, -6 + hoverY * 0.4, rimR);
           if (animState === 'bound') {
-            rimGrad.addColorStop(0, 'rgba(176, 141, 66, 0.16)');
+            rimGrad.addColorStop(0, 'rgba(176, 141, 66, 0.17)');
             rimGrad.addColorStop(0.55, 'rgba(63, 73, 86, 0.14)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           } else if (animState === 'cast') {
@@ -3100,13 +3127,13 @@ export function createStage01Church() {
             rimGrad.addColorStop(0.45, 'rgba(176, 141, 66, 0.18)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           } else {
-            rimGrad.addColorStop(0, 'rgba(148, 163, 184, 0.18)');
-            rimGrad.addColorStop(0.5, 'rgba(176, 141, 66, 0.12)');
+            rimGrad.addColorStop(0, 'rgba(148, 163, 184, 0.19)');
+            rimGrad.addColorStop(0.5, 'rgba(176, 141, 66, 0.13)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           }
           ctx.fillStyle = rimGrad;
           ctx.beginPath();
-          ctx.arc(0, -4, rimR, 0, Math.PI * 2);
+          ctx.arc(0, -6 + hoverY * 0.4, rimR, 0, Math.PI * 2);
           ctx.fill();
 
           // 束縛態暗紅護盾虛線環
@@ -3117,7 +3144,7 @@ export function createStage01Church() {
             ctx.lineWidth = 1.8;
             ctx.setLineDash([12, 8]);
             ctx.beginPath();
-            ctx.arc(0, 2, boss.radius + 13, 0, Math.PI * 2);
+            ctx.arc(0, 4, boss.radius + 26, 0, Math.PI * 2);
             ctx.stroke();
             ctx.setLineDash([]);
             ctx.restore();
@@ -3137,9 +3164,10 @@ export function createStage01Church() {
           }
           ctx.restore();
 
-          // 墮天使血條：固定於 Boss 之上清晰可讀
+          // 墮天使頭頂血條：依狀態往上偏移，確保完全不壓住暗金光環與頭部
           if (!boss.invulnerable) {
-            drawEnhancedBar(ctx, 0, 38, 56, 6, boss.hp / Math.max(1, boss.maxHp), 'boss');
+            const hpBarY = (animState === 'sweep' ? -80 : animState === 'cast' ? -74 : animState === 'bound' ? -46 : -64) + hoverY;
+            drawEnhancedBar(ctx, 0, hpBarY, 68, 6.5, boss.hp / Math.max(1, boss.maxHp), 'boss');
           }
         } else {
           // Safe fallback：精靈圖未載入或失敗時使用原本 2D 造型

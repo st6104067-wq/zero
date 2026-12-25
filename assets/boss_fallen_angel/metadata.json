@@ -1,39 +1,40 @@
 {
   "image": "spritesheet.webp",
-  "width": 896,
-  "height": 896,
-  "cols": 4,
-  "rows": 4,
-  "cellWidth": 224,
-  "cellHeight": 224,
+  "width": 1600,
+  "height": 1200,
+  "cols": 8,
+  "rows": 6,
+  "cellWidth": 200,
+  "cellHeight": 200,
+  "totalFrames": 48,
   "anchorX": 0.5,
-  "anchorY": 0.54,
+  "anchorY": 0.44,
   "states": {
     "bound": {
-      "row": 0,
-      "frames": 4,
-      "fps": 5.5,
+      "startIndex": 0,
+      "frames": 12,
+      "fps": 4.8,
       "loop": true,
       "sourceAnim": "amen"
     },
     "idle": {
-      "row": 1,
-      "frames": 4,
-      "fps": 4.5,
+      "startIndex": 12,
+      "frames": 12,
+      "fps": 6.5,
       "loop": true,
       "sourceAnim": "idle"
     },
     "cast": {
-      "row": 2,
-      "frames": 4,
-      "fps": 6.0,
+      "startIndex": 24,
+      "frames": 12,
+      "fps": 9.5,
       "loop": true,
       "sourceAnim": "ripple"
     },
     "sweep": {
-      "row": 3,
-      "frames": 4,
-      "fps": 7.0,
+      "startIndex": 36,
+      "frames": 12,
+      "fps": 11.5,
       "loop": true,
       "sourceAnim": "sweep"
     }
