@@ -27,12 +27,12 @@ export const FREED_ANGEL_CONFIG = {
   sanityRippleDrain: 14,
 
   // 2) 單根巨型蓄力黑羽（遠程高傷，可側閃或由磐石舉盾格擋）
-  featherCooldown: 6.2,
-  featherChargeTime: 1.35,
-  featherSpeed: 640,
+  featherCooldown: 4.6,
+  featherChargeTime: 1.25,
+  featherSpeed: 740,
   featherLength: 74,
   featherRadius: 10,
-  featherDamage: 48,
+  featherDamage: 64,
 
   // 3) 揮翅近戰（防貼臉）
   wingSweepCooldown: 4.8,
@@ -42,15 +42,23 @@ export const FREED_ANGEL_CONFIG = {
   wingSweepDamage: 32,
   wingSweepKnockback: 440,
 
-  // 4) 地上紅圈範圍技（定點 AOE）— 縮短填滿時長至 0.85s（原 1.4s，約 0.61×）以提升閃招壓迫感
-  aoeCooldown: 7.4,
-  aoeChargeTime: 0.85,
+  // 4) 地上紅圈範圍技（多發＋輕度預判封走位）
+  aoeCooldown: 5.4,
+  aoeChargeTime: 0.82,
   aoeRadius: 68,
-  aoeDamage: 38,
-  aoeMaxTargets: 2,
+  aoeDamage: 52,
+  aoeCount: 2,
+  aoeCountPhase2: 3, // Boss < 50% HP 時升至 3 顆
+  aoeLeadTime: 0.72,
+  aoeMaxLeadDist: 132,
+  aoeFlankOffset: 94,
+
+  // 二段升溫（Boss <= 50% HP = 1056 / 2112）
+  phase2HpRatio: 0.5,
+  phase2CooldownMult: 0.8,
 
   // 脫困技能全域間隔、追擊速度倍率與交戰距離帶（不貼臉，保有紅圈／黑羽／攔截空間）
-  globalSkillGap: 1.6,
+  globalSkillGap: 1.25,
   freedMoveSpeedMult: 0.85,
   preferredEngageRange: 175,
   engageMinRange: 135,
@@ -279,11 +287,16 @@ const CHAIN_ANCHORS = [
   { x: 640, y: 166, fromOffset: { x: 0, y: 20 } },
 ];
 
-// 一隊三人理智直視抗性（唯有直視 40° 內且無遮擋時流失；已補償 squad.js +2.0/s 基礎恢復，約 6～8 秒歸零）
+// 一隊三人理智直視抗性（唯有直視 70° 內流失；約 6～8 秒歸零）
 export const TEAM1_GAZE_DRAIN = {
   recon_1: 15.2, // 鷹眼：最慢（淨流失 ~13.2/s，約 7.6s）
   recon_2: 16.8, // 夜梟：標準（淨流失 ~14.8/s，約 6.8s）
   recon_3: 18.8, // 灰狼：最快（淨流失 ~16.8/s，約 6.0s）
+};
+// 二隊脫困戰直視墮天使理智淨流失（已設 lockSanityRegen，連續直視約 10–14s 見底；餃子完全免疫）
+export const TEAM2_GAZE_DRAIN = {
+  leiming: 8.6, // 雷鳴：~11.6s 歸零
+  panshi: 7.8, // 磐石：~12.8s 歸零
 };
 const GAZE_DIRECT_COS = Math.cos((70 * Math.PI) / 180); // 放寬直視判定至 ±70°，大致朝 Boss 方向即扣理智
 const TEAM1_SLOW_SPEED = 128; // 放慢一隊預設推進節奏
@@ -1946,22 +1959,37 @@ export function createStage01Church() {
             if (op.isInsane) op.isInsane = false;
           }
         } else {
+          const gazeTarget = boss && !boss.captured ? boss : ANGEL_HOME;
           for (const op of ctx.squad.operatives) {
             if (op.id === 'jiaozi' || op.sanityImmune) {
               op.sanity = 100;
             } else {
               op.lockSanityRegen = true;
-              if (op.status === 'alive' && (op.sanity ?? 100) < 20) {
-                op._shakenLabelCd = Math.max(0, (op._shakenLabelCd || 0) - dt);
-                if (op._shakenLabelCd <= 0) {
-                  op._shakenLabelCd = 2.2;
+              if (op.status === 'alive') {
+                const d = Math.max(1, dist(op.x, op.y, gazeTarget.x, gazeTarget.y));
+                const toX = (gazeTarget.x - op.x) / d;
+                const toY = (gazeTarget.y - op.y) / d;
+                const dot = Math.cos(op.aimAngle) * toX + Math.sin(op.aimAngle) * toY;
+                const t2Drain = TEAM2_GAZE_DRAIN[op.id] || 8.0;
+                if (dot >= GAZE_DIRECT_COS) {
+                  op.sanity = Math.max(0, (op.sanity ?? 100) - dt * t2Drain);
+                  if (op === ctx.squad.active) activeGazeDanger = 1.0;
+                } else {
+                  // 轉向避開視線：緩慢穩定理智
+                  op.sanity = Math.min(100, (op.sanity ?? 100) + dt * 1.5);
+                }
+                if ((op.sanity ?? 100) < 20) {
+                  op._shakenLabelCd = Math.max(0, (op._shakenLabelCd || 0) - dt);
+                  if (op._shakenLabelCd <= 0) {
+                    op._shakenLabelCd = 2.2;
+                  }
                 }
               }
             }
             if (op.isInsane) op.isInsane = false;
           }
         }
-        this.gazeAlertLevel = 0;
+        this.gazeAlertLevel = activeGazeDanger;
       } else if (!boss || !boss.captured) {
         // 一隊開局即生效：面朝 boss（未 spawn 時朝 ANGEL_HOME）±70° 內直接扣理智，不受距離、祭壇或內部隔間牆阻擋
         const gazeTarget = boss && !boss.captured ? boss : ANGEL_HOME;
@@ -2360,6 +2388,10 @@ export function createStage01Church() {
         }
       }
 
+      // 二段升溫判定：Boss <= 50% HP（<= 1056 / 2112）
+      const phase2Escalated = boss.maxHp > 0 && boss.hp / boss.maxHp <= FREED_ANGEL_CONFIG.phase2HpRatio;
+      const cdMult = phase2Escalated ? FREED_ANGEL_CONFIG.phase2CooldownMult : 1.0;
+
       // 若正在蓄力「巨型黑羽」或「揮翅近戰」
       if (st.active) {
         const act = st.active;
@@ -2384,7 +2416,7 @@ export function createStage01Church() {
             });
             ctx.audio.playShoot(true);
             ctx.effects.addShake(5, 0.14);
-            st.featherCd = FREED_ANGEL_CONFIG.featherCooldown;
+            st.featherCd = FREED_ANGEL_CONFIG.featherCooldown * cdMult;
           } else if (act.type === 'sweep') {
             ctx.audio.playShieldBash();
             ctx.effects.spawnMeleeSlash(boss.x, boss.y, act.angle, '#B84255');
@@ -2406,10 +2438,10 @@ export function createStage01Church() {
                 }
               }
             }
-            st.sweepCd = FREED_ANGEL_CONFIG.wingSweepCooldown;
+            st.sweepCd = FREED_ANGEL_CONFIG.wingSweepCooldown * cdMult;
           }
           st.active = null;
-          st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap;
+          st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap * cdMult;
         }
         return;
       }
@@ -2420,22 +2452,83 @@ export function createStage01Church() {
       st.gapTimer = Math.max(0, st.gapTimer - dt);
       if (st.gapTimer > 0) return;
 
-      // 技能 4：腳下紅圈定點 AOE（優先納入主目標輸出，確保脫困後視覺與走位壓力完整呈現）
+      // 技能 4：多發紅圈定點 AOE＋輕度預判封走位（2 顆；Boss <= 50% HP 升為 3 顆）
       if (st.aoeCd <= 0 && (st.lastSkill !== 'aoe' || (st.featherCd > 0 && st.sweepCd > 0))) {
-        const ordered = [nearestOp, ...aliveOps.filter((o) => o !== nearestOp)];
-        const picked = ordered.slice(0, FREED_ANGEL_CONFIG.aoeMaxTargets);
-        for (const op of picked) {
+        const aoeTotal = phase2Escalated ? FREED_ANGEL_CONFIG.aoeCountPhase2 : FREED_ANGEL_CONFIG.aoeCount;
+        const vx = (nearestOp.moveVx || 0) + (nearestOp.vx || 0);
+        const vy = (nearestOp.moveVy || 0) + (nearestOp.vy || 0);
+        const spd = Math.hypot(vx, vy);
+
+        let leadX = 0;
+        let leadY = 0;
+        let ux = 0;
+        let uy = 1;
+        if (spd >= 20) {
+          ux = vx / spd;
+          uy = vy / spd;
+          const rawLead = Math.min(FREED_ANGEL_CONFIG.aoeMaxLeadDist, spd * FREED_ANGEL_CONFIG.aoeLeadTime);
+          leadX = ux * rawLead;
+          leadY = uy * rawLead;
+        } else {
+          const angFromBoss = Math.atan2(nearestOp.y - boss.y, nearestOp.x - boss.x);
+          ux = Math.cos(angFromBoss);
+          uy = Math.sin(angFromBoss);
+        }
+
+        const perpX = -uy;
+        const perpY = ux;
+        const flank = FREED_ANGEL_CONFIG.aoeFlankOffset;
+        const clampCenter = (cx, cy) => {
+          const pt = {
+            x: clamp(cx, 170, 1110),
+            y: clamp(cy, 66, 1412),
+          };
+          resolveCircleWalls(pt, 22);
+          if (pointInWall(pt.x, pt.y, 12)) {
+            clampOutsideWalls(pt, 22);
+          }
+          return pt;
+        };
+
+        const centers = [
+          // 第 1 顆：目標前方輕度預判
+          { ...clampCenter(nearestOp.x + leadX, nearestOp.y + leadY), isLead: true, leadDx: leadX, leadDy: leadY },
+        ];
+        if (aoeTotal >= 2) {
+          // 第 2 顆：側前方／退路錯落布設，保留可滑步脫離的縫隙
+          centers.push({
+            ...clampCenter(nearestOp.x + leadX * 0.45 + perpX * flank, nearestOp.y + leadY * 0.45 + perpY * flank),
+            isLead: false,
+            leadDx: 0,
+            leadDy: 0,
+          });
+        }
+        if (aoeTotal >= 3) {
+          // 第 3 顆（二段升溫 <= 50% HP）：反向側翼封走位，保留後方或滑步空隙
+          centers.push({
+            ...clampCenter(nearestOp.x - ux * 28 - perpX * flank, nearestOp.y - uy * 28 - perpY * flank),
+            isLead: false,
+            leadDx: 0,
+            leadDy: 0,
+          });
+        }
+
+        for (const c of centers) {
           this.freedAoeZones.push({
-            x: op.x,
-            y: op.y,
+            x: c.x,
+            y: c.y,
             radius: FREED_ANGEL_CONFIG.aoeRadius,
             elapsed: 0,
             chargeTime: FREED_ANGEL_CONFIG.aoeChargeTime,
+            isLead: c.isLead,
+            leadDx: c.leadDx,
+            leadDy: c.leadDy,
+            phase2: phase2Escalated,
           });
         }
-        st.aoeCd = FREED_ANGEL_CONFIG.aoeCooldown;
+        st.aoeCd = FREED_ANGEL_CONFIG.aoeCooldown * cdMult;
         st.lastSkill = 'aoe';
-        st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap;
+        st.gapTimer = FREED_ANGEL_CONFIG.globalSkillGap * cdMult;
         return;
       }
 
@@ -3266,8 +3359,12 @@ export function createStage01Church() {
             ctx.fillStyle = hpRatio <= 0.35 ? '#963c40' : '#5a8a63';
             ctx.fillRect(bx, hpY, bw * hpRatio, hpH);
           }
-          // 副條：僅在一隊存活且非免疫時繪製理智條（緊貼血條正下方 1px，高 2px）
-          if (this._phase === 1 && op.status === 'alive' && !op.sanityImmune) {
+          // 副條：僅在聖骸教堂一隊存活或二隊脫困戰期間且非免疫時繪製理智條（緊貼血條正下方 1px，高 2px）
+          const showSanity =
+            op.status === 'alive' &&
+            !op.sanityImmune &&
+            (this._phase === 1 || (this._phase === 2 && this.freedMode));
+          if (showSanity) {
             const sanY = hpY + hpH + 1;
             const sanH = 2;
             const sanVal = clamp(op.sanity ?? 100, 0, 100);
