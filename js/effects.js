@@ -34,8 +34,8 @@ export class EffectsManager {
     this.bubbleCooldowns = new WeakMap();
   }
 
-  spawnTracer(x1, y1, x2, y2, color = '#FEF08A') {
-    this.tracerLines.push({ x1, y1, x2, y2, color, life: 0.13, maxLife: 0.13 });
+  spawnTracer(x1, y1, x2, y2, color = '#FEF08A', width = 1.6) {
+    this.tracerLines.push({ x1, y1, x2, y2, color, width, life: 0.13, maxLife: 0.13 });
   }
 
   spawnHitSparks(x, y, dirAngle = 0, count = 5, color = '#FEF08A') {

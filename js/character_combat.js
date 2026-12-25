@@ -139,17 +139,22 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     const lowSanitySpread = !op.sanityImmune && san < 35 ? 0.12 : 0;
     const spread = (Math.random() - 0.5) * ((overdrive ? 0.08 : 0.04) + lowSanitySpread);
     const finalAngle = angle + spread;
-    const muzzleX = op.x + Math.cos(finalAngle) * 26;
-    const muzzleY = op.y + Math.sin(finalAngle) * 26;
+    const isPistol = op.archetype === 'recon';
+    const muzzleOffset = isPistol ? 22 : 26;
+    const tracerLen = isPistol ? 105 : 145;
+    const tracerWidth = isPistol ? 1.15 : 1.6;
+    const muzzleX = op.x + Math.cos(finalAngle) * muzzleOffset;
+    const muzzleY = op.y + Math.sin(finalAngle) * muzzleOffset;
 
-    // 亮黃細彈道線＋槍口閃光
+    // 亮黃細彈道線＋槍口閃光（手槍略微細短以區分步槍）
     world.effects.spawnMuzzleFlash(muzzleX, muzzleY, finalAngle);
     world.effects.spawnTracer(
       muzzleX,
       muzzleY,
-      muzzleX + Math.cos(finalAngle) * 145,
-      muzzleY + Math.sin(finalAngle) * 145,
-      '#FEF08A'
+      muzzleX + Math.cos(finalAngle) * tracerLen,
+      muzzleY + Math.sin(finalAngle) * tracerLen,
+      '#FEF08A',
+      tracerWidth
     );
 
     world.effects.spawnProjectile({

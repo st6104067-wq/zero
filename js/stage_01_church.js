@@ -843,6 +843,7 @@ export function createStage01Church() {
           focusedLights: true,
           fogAlpha: 0.50,
           operativeScale: 0.64,
+          customOpBars: true,
           wallStyle: 'solid',
           wallCore: '#070B12',
           wallTopFace: '#0D131E',
@@ -3253,10 +3254,30 @@ export function createStage01Church() {
 
         for (const op of squad.operatives) {
           if (op.status !== 'alive' && op.status !== 'insane') continue;
-          const barY = op.y + 15.0;
-          drawEnhancedBar(ctx, op.x, barY, 30, 5.5, op.hp / Math.max(1, op.maxHp), 'hp');
-          if (this._phase === 1 && op.status === 'alive') {
-            drawEnhancedBar(ctx, op.x, barY + 6.5, 30, 2.8, (op.sanity ?? 100) / 100, 'sanity');
+          // 唯一一組極簡「一粗一細」低飽和角色狀態條（無厚灰框，寬 22px）
+          const bw = 22;
+          const bx = op.x - bw / 2;
+          const hpY = op.y + 13.5;
+          const hpH = 3.5;
+          const hpRatio = clamp(op.hp / Math.max(1, op.maxHp), 0, 1);
+          ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+          ctx.fillRect(bx, hpY, bw, hpH);
+          if (hpRatio > 0) {
+            ctx.fillStyle = hpRatio <= 0.35 ? '#963c40' : '#5a8a63';
+            ctx.fillRect(bx, hpY, bw * hpRatio, hpH);
+          }
+          // 副條：僅在一隊存活且非免疫時繪製理智條（緊貼血條正下方 1px，高 2px）
+          if (this._phase === 1 && op.status === 'alive' && !op.sanityImmune) {
+            const sanY = hpY + hpH + 1;
+            const sanH = 2;
+            const sanVal = clamp(op.sanity ?? 100, 0, 100);
+            const sanRatio = sanVal / 100;
+            ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+            ctx.fillRect(bx, sanY, bw, sanH);
+            if (sanRatio > 0) {
+              ctx.fillStyle = sanVal <= 25 ? '#963c40' : sanVal <= 50 ? '#a38443' : '#5d7e96';
+              ctx.fillRect(bx, sanY, bw * sanRatio, sanH);
+            }
           }
         }
 

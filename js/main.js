@@ -490,8 +490,9 @@ function updateHUD() {
         uiCard.ammoPill.textContent = '換彈中';
         uiCard.ammoPill.className = 'op-ammo-pill reloading';
       } else {
+        const lowAmmo = op.ammo / Math.max(1, op.maxAmmo) <= 0.25;
         uiCard.ammoPill.textContent = `${op.ammo}/${op.maxAmmo}`;
-        uiCard.ammoPill.className = op.ammo <= 8 ? 'op-ammo-pill low' : 'op-ammo-pill';
+        uiCard.ammoPill.className = lowAmmo ? 'op-ammo-pill low' : 'op-ammo-pill';
       }
     }
 
@@ -583,16 +584,17 @@ function updateHUD() {
         // R 彈藥 / RELOADING
         if (op.maxAmmo && op.maxAmmo > 0) {
           const reloading = op.reloadTimer > 0;
-          const relDur = op.reloadDuration || 0.95;
+          const relDur = op.reloadDuration || 0.78;
           const relPct = reloading ? Math.min(100, (op.reloadTimer / relDur) * 100) : 0;
+          const lowAmmo = !reloading && op.ammo / op.maxAmmo <= 0.25;
           setSlot(cdSlotReload, {
             state: reloading ? `${op.reloadTimer.toFixed(1)}s` : `${op.ammo}/${op.maxAmmo}`,
             label: reloading ? 'RELOAD' : 'AMMO',
             maskPct: relPct,
-            ready: !reloading && op.ammo > 8,
+            ready: !reloading && !lowAmmo,
             active: reloading,
             disabled: op.status !== 'alive',
-            low: !reloading && op.ammo <= 8,
+            low: lowAmmo,
           });
         } else {
           setSlot(cdSlotReload, {

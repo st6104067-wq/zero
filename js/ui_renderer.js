@@ -697,7 +697,7 @@ export class TacticalRenderer {
       ctx.lineTo(-xHalf, xHalf);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      this._drawCallsignBadge(ctx, `${op.name} KIA`, -r - 12, '#B84242', '#FCA5A5');
+      this._drawOperativeNameplate(ctx, `${op.name} KIA`, -r - 9, 'rgba(196, 118, 122, 0.72)');
       ctx.restore();
       return;
     }
@@ -829,29 +829,50 @@ export class TacticalRenderer {
       ctx.restore();
     }
 
-    // 圓環旁緊貼 HUD：簡潔代號＋極細理智條（彈藥固定顯示於底部隊員卡，場上僅於非預設狀態顯示提示）
+    // 弱化無框小字名牌（操控角亮度正常；AI 隊友調淡避免擁擠搶焦點）
     const tagText = isBuffer ? `待援 ${op.downBufferTimer.toFixed(1)}s` : op.name;
-    this._drawCallsignBadge(ctx, tagText, -r - 11, color, isActive ? '#FFFFFF' : '#E2E8F0');
+    const tagColor = isBuffer
+      ? 'rgba(224, 184, 102, 0.92)'
+      : isActive
+      ? 'rgba(226, 232, 240, 0.92)'
+      : 'rgba(203, 213, 225, 0.42)';
+    this._drawOperativeNameplate(ctx, tagText, -r - 9.5, tagColor);
 
-    // 極細理智條（低飽和藍圖色票：灰綠→暗琥珀→暗紅）
-    const sanity = Math.max(0, Math.min(100, op.sanity ?? 100));
-    const sanColor = sanity > 65 ? '#5A8F73' : sanity > 35 ? '#B88B3E' : '#B84242';
-    const sw = 24;
-    ctx.fillStyle = 'rgba(11, 15, 21, 0.85)';
-    ctx.fillRect(-sw / 2, r + 3.5, sw, 2.0);
-    ctx.fillStyle = sanColor;
-    ctx.fillRect(-sw / 2, r + 3.5, sw * (sanity / 100), 2.0);
+    // 換彈中：角色頭頂極簡暗金細進度條（寬 24px、高 2px，不與名牌或腳下血條重疊；無彈藥近戰角色不會出現）
+    if (op.maxAmmo > 0 && op.reloadTimer > 0 && op.status === 'alive') {
+      const dur = Math.max(0.01, op.reloadDuration || 0.78);
+      const reloadFrac = Math.max(0, Math.min(1, 1 - op.reloadTimer / dur));
+      const rw = 24;
+      const rh = 2;
+      const ry = -r - 18.5;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+      ctx.fillRect(-rw / 2, ry - rh / 2, rw, rh);
+      if (reloadFrac > 0) {
+        ctx.fillStyle = '#c8a048';
+        ctx.fillRect(-rw / 2, ry - rh / 2, rw * reloadFrac, rh);
+      }
+      ctx.restore();
+    }
 
-    // 極簡低飽和藍圖風冷卻／換彈環形細弧（避開磐石舉盾弧線，完成即自然消失）
+    // 非自訂血條關卡（例如 Sector 00）：腳下僅繪製 1 條極簡血條（不畫理智條）
+    if (!this.sceneSpec?.theme?.customOpBars) {
+      const hpRatio = Math.max(0, Math.min(1, op.hp / Math.max(1, op.maxHp || 1)));
+      const bw = 24;
+      const bh = 3.5;
+      const by = r + 5.5;
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+      ctx.fillRect(-bw / 2, by, bw, bh);
+      if (hpRatio > 0) {
+        ctx.fillStyle = hpRatio <= 0.35 ? '#963c40' : '#5a8a63';
+        ctx.fillRect(-bw / 2, by, bw * hpRatio, bh);
+      }
+    }
+
+    // 極簡低飽和藍圖風技能冷卻環形細弧（換彈改為頭頂進度條；避開磐石舉盾弧線）
     let cdProgress = null;
     let cdColor = 'rgba(200, 160, 72, 0.72)';
-    let cdDashed = false;
-    if (op.maxAmmo && op.reloadTimer > 0) {
-      const dur = Math.max(0.01, op.reloadDuration || 1.4);
-      cdProgress = Math.max(0, Math.min(1, 1 - op.reloadTimer / dur));
-      cdColor = 'rgba(200, 168, 100, 0.72)';
-      cdDashed = true;
-    } else if (op.id === 'jiaozi' && op.attackCd > 0.05) {
+    if (op.id === 'jiaozi' && op.attackCd > 0.05) {
       const dur = Math.max(0.01, op.attackCooldown || 4.0);
       cdProgress = Math.max(0, Math.min(1, 1 - op.attackCd / dur));
       cdColor = 'rgba(184, 74, 74, 0.78)';
@@ -877,11 +898,9 @@ export class TacticalRenderer {
 
       ctx.strokeStyle = cdColor;
       ctx.lineWidth = 1.5;
-      if (cdDashed) ctx.setLineDash([2.5, 2.5]);
       ctx.beginPath();
       ctx.arc(0, 0, cdR, startAngle, endAngle);
       ctx.stroke();
-      if (cdDashed) ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -912,9 +931,22 @@ export class TacticalRenderer {
       ctx.lineTo(-8, 8);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      this._drawCallsignBadge(ctx, `${m.name} KIA`, -22, '#B84242', '#FCA5A5');
+      this._drawOperativeNameplate(ctx, `${m.name} KIA`, -18, 'rgba(196, 118, 122, 0.72)');
       ctx.restore();
     }
+  }
+
+  _drawOperativeNameplate(ctx, text, yOffset, textColor) {
+    ctx.save();
+    ctx.font = '600 8px "Microsoft JhengHei", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 2;
+    ctx.shadowOffsetY = 1;
+    ctx.fillStyle = textColor;
+    ctx.fillText(text, 0, yOffset);
+    ctx.restore();
   }
 
   _drawCallsignBadge(ctx, text, yOffset, borderColor, textColor) {
@@ -1155,7 +1187,7 @@ export class TacticalRenderer {
       grad.addColorStop(0.55, 'rgba(250, 204, 21, 0.65)');
       grad.addColorStop(1, tr.color || '#FEF9C3');
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = tr.width || 1.6;
       ctx.beginPath();
       ctx.moveTo(tr.x1, tr.y1);
       ctx.lineTo(tr.x2, tr.y2);
