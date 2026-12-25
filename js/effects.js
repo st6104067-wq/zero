@@ -117,9 +117,12 @@ export class EffectsManager {
     }
   }
 
-  addShake(intensity = 4, duration = 0.1) {
-    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
-    this.shakeTime = Math.max(this.shakeTime, duration);
+  addShake(intensity = 2, duration = 0.08) {
+    // 整體震動大幅收斂：僅保留關鍵重擊／打斷蓄力的克制微震
+    const scaled = Math.min(3.0, Math.max(0, intensity * 0.25));
+    if (scaled < 0.35) return;
+    this.shakeIntensity = Math.max(this.shakeIntensity, scaled);
+    this.shakeTime = Math.max(this.shakeTime, Math.min(0.14, duration));
   }
 
   getShakeOffset() {
@@ -201,27 +204,9 @@ export class EffectsManager {
     if (this.deadMinions.length > 20) this.deadMinions.shift();
   }
 
-  spawnLabel(x, y, text, color = '#E2E8F0', duration = 0.72) {
-    if (this.floatingLabels.length > 16) this.floatingLabels.shift();
-    let spawnY = y - 22;
-    let stack = 0;
-    for (let i = this.floatingLabels.length - 1; i >= 0; i--) {
-      const lb = this.floatingLabels[i];
-      if (Math.abs(lb.x - x) < 46 && Math.abs(lb.y - spawnY) < 16) {
-        stack += 1;
-        spawnY -= 14;
-        if (stack >= 3) break;
-      }
-    }
-    this.floatingLabels.push({
-      x: x + (Math.random() - 0.5) * 44,
-      y: spawnY,
-      text,
-      color,
-      life: duration,
-      maxLife: duration,
-      vy: -36,
-    });
+  spawnLabel(_x, _y, _text, _color = '#E2E8F0', _duration = 0.72) {
+    // 已停用戰場畫布浮動跳字，狀態改由血條、充能環、光環與圖示傳達
+    return;
   }
 
   // 方形碎片爆破粒子（閃光盾擊／撞牆眩暈／重擊）

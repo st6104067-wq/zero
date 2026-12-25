@@ -217,11 +217,11 @@ const CHAIN_ANCHORS = [
   { x: 640, y: 152, fromOffset: { x: 0, y: 20 } },
 ];
 
-// 一隊三人理智直視抗性（唯有直視 40° 內且無遮擋時流失；已補償 squad.js +2.0/s 基礎恢復，約 10～12 秒歸零）
+// 一隊三人理智直視抗性（唯有直視 40° 內且無遮擋時流失；已補償 squad.js +2.0/s 基礎恢復，約 6～8 秒歸零）
 export const TEAM1_GAZE_DRAIN = {
-  recon_1: 10.2, // 鷹眼：最慢（淨流失 ~8.2/s，約 12.2s）
-  recon_2: 11.2, // 夜梟：標準（淨流失 ~9.2/s，約 10.9s）
-  recon_3: 12.6, // 灰狼：最快（淨流失 ~10.6/s，約 9.4s）
+  recon_1: 15.2, // 鷹眼：最慢（淨流失 ~13.2/s，約 7.6s）
+  recon_2: 16.8, // 夜梟：標準（淨流失 ~14.8/s，約 6.8s）
+  recon_3: 18.8, // 灰狼：最快（淨流失 ~16.8/s，約 6.0s）
 };
 const GAZE_DIRECT_COS = Math.cos((40 * Math.PI) / 180); // 直視夾角約 40°
 const TEAM1_SLOW_SPEED = 128; // 放慢一隊預設推進節奏
@@ -1044,9 +1044,9 @@ export function createStage01Church() {
       ctx.effects.spawnRipple(640, 668, { color: '#7BA6C7', maxRadius: 115, duration: 0.6, count: 2 });
 
       ctx.effects.showBanner(
-        '異界行動 #02 // 前置目標：指引燈 0/4',
-        '一隊由前廳推進至祈禱廳，先開槍打掉全部 4 個指引燈以解鎖情報與密室',
-        3.4
+        '前置目標：指引燈 0/4',
+        '摧毀祈禱廳 4 座指引燈以解除密室封鎖',
+        3.2
       );
     },
 
@@ -1148,9 +1148,9 @@ export function createStage01Church() {
       this._setupMapAndSpawns(ctx, 2);
 
       ctx.effects.showBanner(
-        '異界行動 #02 // 二隊收容戰',
-        '左鍵近戰砸毀祭壇 I・II，再由持大錘隊員進入密室摧毀祭壇 III',
-        3.4
+        '第二階段 // 收容作業',
+        '破壞祭壇 I・II，並由持錘單位進入密室破壞祭壇 III',
+        3.2
       );
     },
 
@@ -1176,7 +1176,7 @@ export function createStage01Church() {
           ctx.effects.spawnPing(a.x, a.y, '#F43F5E', 88);
           ctx.effects.spawnSquareDebris(a.x, a.y, 0, 18, Math.PI * 2, ['#F43F5E', '#FDE047', '#FFFFFF']);
           ctx.effects.spawnLabel(a.x, a.y - 46, '充能 +30%', '#FF4D6D', 1.35);
-          ctx.effects.addShake(8, 0.2);
+          // 炸藥充能不震動畫面
           ctx.audio.playTimeStopWarn();
 
           if (!this.reconIntelExplosive && this.lampsCleared) {
@@ -1202,7 +1202,7 @@ export function createStage01Church() {
         ctx.effects.spawnScorchMark(lamp.x, lamp.y, 22);
         ctx.effects.spawnDustPuffs(lamp.x, lamp.y, 8);
         ctx.effects.spawnSquareDebris(lamp.x, lamp.y, 0, 14, Math.PI * 2, ['#1E293B', '#334155', '#0F172A', '#FDBA74']);
-        ctx.camera?.triggerCameraShake(5, 0.14);
+        ctx.camera?.triggerCameraShake(2.0, 0.1);
 
         const remaining = this.guidingLamps.filter((l) => !l.destroyed).length;
         if (remaining > 0) {
@@ -1273,7 +1273,7 @@ export function createStage01Church() {
         '#FEF08A',
         0.85
       );
-      ctx.effects.addShake(7, 0.14);
+      // 一般敲擊不震動畫面
 
       if (a.id === 'altar_2' && !this.angelAwake) {
         this._awakenAngel(ctx, '祭壇 II 受擊 — 墮天使已驚醒！');
@@ -1282,8 +1282,8 @@ export function createStage01Church() {
       if (a.hp <= 0) {
         a.destroyed = true;
         ctx.audio.playInterrupt();
-        ctx.effects.addShake(12, 0.28);
-        ctx.camera?.triggerCameraShake(14, 0.34);
+        ctx.effects.addShake(11, 0.14);
+        ctx.camera?.triggerCameraShake(3.0, 0.18);
         ctx.effects.triggerRedFlash(0.14);
         ctx.effects.spawnRipple(a.x, a.y, { color: '#F8FAFC', maxRadius: 130, duration: 0.45, count: 2, lineWidth: 1.3 });
         ctx.effects.spawnScorchMark(a.x, a.y, 32);
@@ -1597,7 +1597,7 @@ export function createStage01Church() {
             ctx.effects.spawnPing(op.x, op.y, '#EF4444', 110);
             ctx.effects.spawnLabel(op.x, op.y - 28, '「我就是母體」', '#FDE047', 1.6);
             ctx.camera?.focusTarget(640, 140, 1.55, { zoom: 1.55 });
-            ctx.effects.showBanner('母體識別植入體生效 — 「我就是母體」', '墮天使誤認母體，立即砸毀祭壇 III！', 3.0);
+            ctx.effects.showBanner('母體識別植入體生效', '目標進入誤認窗口，可由持錘人員推進祭壇 III', 2.8);
             if (!this.angelAwake) {
               this._awakenAngel(ctx, '墮天使感應到密室入侵！');
             }
@@ -1753,7 +1753,7 @@ export function createStage01Church() {
             if (this.lampsCleared && !this.reconIntelGaze && op.y < 540) {
               this.reconIntelGaze = true;
               this.reconContacted = true;
-              ctx.effects.showBanner('情報 02：直視理智暴跌！', '背對或側身避開直視，理智歸零將會失控叛變', 3.0);
+              ctx.effects.showBanner('視線異常：直視將加速理智流失', '背離目標視線可減緩消耗', 2.8);
             }
           } else {
             // 側身、背對或有掩體遮擋：幾乎不掉並緩慢回穩
@@ -2408,9 +2408,6 @@ export function createStage01Church() {
         drawCandleCluster(ctx, l.x, l.y, 6, time, !l.destroyed, 20 + i);
         if (!l.destroyed) {
           drawEnhancedBar(ctx, l.x, l.y + 18, 34, 5.5, l.hp / l.maxHp, 'lamp');
-          if (isNearOrHovered(l.x, l.y, squad, input, 115, 50)) {
-            drawPillLabel(ctx, '指引燈', l.x, l.y - 24, '#C8963E', '#FDE68A', 8.5);
-          }
         }
       }
 
@@ -2466,9 +2463,15 @@ export function createStage01Church() {
             ctx.arc(0, 0, holder.radius + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
             ctx.stroke();
             ctx.restore();
-            drawPillLabel(ctx, `蓄力 ${Math.round(frac * 100)}%`, holder.x, holder.y - holder.radius - 26, '#FACC15', '#FEF08A', 8.5);
           } else if (this.hammerInterruptStun > 0) {
-            drawPillLabel(ctx, '硬直中', holder.x, holder.y - holder.radius - 26, '#EF4444', '#FECACA', 8.5);
+            ctx.save();
+            ctx.translate(holder.x, holder.y);
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, holder.radius + 9, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
           }
         }
       }
@@ -2558,16 +2561,13 @@ export function createStage01Church() {
           ctx.stroke();
 
           drawEnhancedBar(ctx, 0, 20, 50, 6, a.hp / a.maxHp, 'hp');
-          if (showAltarLabel || a.chargePct > 0) {
-            drawPillLabel(
-              ctx,
-              a.chargePct > 0 ? `祭壇 III [充能 ${a.chargePct}%]` : '祭壇 III',
-              0,
-              37,
-              a.chargePct > 0 ? '#C96D3B' : '#D4A848',
-              '#FEF08A',
-              8.5
-            );
+          if (a.chargePct > 0) {
+            const cFrac = clamp(a.chargePct / 100, 0, 1);
+            ctx.strokeStyle = '#C96D3B';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, a.radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cFrac);
+            ctx.stroke();
           }
           ctx.restore();
           continue;
@@ -2612,18 +2612,13 @@ export function createStage01Church() {
 
         drawEnhancedBar(ctx, 0, a.radius + 5, 48, 6, a.hp / a.maxHp, 'hp');
 
-        if (showAltarLabel || a.chargePct > 0) {
-          const labelText = a.chargePct > 0 ? `${a.label} [充能 ${a.chargePct}%]` : a.label;
-          const labelY = a.labelPos === 'below' ? a.radius + 20 : -a.radius - 13;
-          drawPillLabel(
-            ctx,
-            labelText,
-            0,
-            labelY,
-            a.chargePct > 0 ? '#C96D3B' : '#B84255',
-            a.chargePct > 0 ? '#FED7AA' : '#FDE68A',
-            8.5
-          );
+        if (a.chargePct > 0) {
+          const cFrac = clamp(a.chargePct / 100, 0, 1);
+          ctx.strokeStyle = '#C96D3B';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, a.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cFrac);
+          ctx.stroke();
         }
         ctx.restore();
       }

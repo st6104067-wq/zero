@@ -8,7 +8,7 @@ import { FREED_ANGEL_CONFIG, TEAM1_GAZE_DRAIN } from './stage_01_church.js';
 const STORAGE_KEY = 'zero_dev_tuning_v1';
 
 const BASE_GAZE_DRAIN = { ...TEAM1_GAZE_DRAIN };
-const BASE_GAZE_REF = BASE_GAZE_DRAIN.recon_2 || 11.2;
+const BASE_GAZE_REF = BASE_GAZE_DRAIN.recon_2 || 16.8;
 
 const BASE_RECON_SPEEDS = RECON_OPERATIVES.map((o) => o.speed);
 const BASE_TEAM2_SPEEDS = TEAM2_OPERATIVES.map((o) => o.speed);
@@ -40,7 +40,7 @@ const GROUPS = [
   {
     title: 'CHURCH-01 // 教堂理智',
     controls: [
-      { key: 'team1GazeDrain', label: '理智扣減速率', min: 0, max: 24, step: 0.2, fmt: (v) => `${v.toFixed(1)}/s` },
+      { key: 'team1GazeDrain', label: '理智扣減速率', min: 0, max: 32, step: 0.2, fmt: (v) => `${v.toFixed(1)}/s` },
     ],
   },
   {

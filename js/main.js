@@ -445,7 +445,7 @@ function updateHUD() {
         bossStatusText.textContent = '核心異常體 // 壓至 25% 以下可活捉';
         bossStatusText.className = 'boss-status-text';
         bossBerserkTimer.textContent = `狂暴倒數 ${Math.max(0, ANOMALY_CONFIG.berserkTimeLimit - enemyMgr.phase2Elapsed).toFixed(1)}s`;
-        phaseHintEl.textContent = '第二階段：1 雷鳴 / 2 磐石重盾 / 3 餃子爆發破除';
+        phaseHintEl.textContent = '第二階段：1 雷鳴 / 2 磐石 / 3 餃子';
         phaseHintEl.className = 'phase-hint';
       }
     }

@@ -234,7 +234,7 @@ export class EnemyManager {
     this.supportTimer = PHASE1_CONFIG.supportDuration;
     this.inVisionLock = true;
     audio.playTimeStopWarn();
-    effects.addShake(6, 0.16);
+    // 一般擊中不震動畫面
     effects.spawnPing(target.x, target.y, COLORS.ANOMALY_RED, 104);
     effects.showBanner('發現核心異常體！', '至少 1 人退回「ENTRY / 撤離」停留 1 秒（或按 F）撤離！', 2.6);
     if (squad.active) {
@@ -261,7 +261,7 @@ export class EnemyManager {
       target.stunTimer = ANOMALY_CONFIG.interruptStun;
       this.interruptCount += 1;
       audio.playInterrupt();
-      effects.addShake(7, 0.14);
+      effects.addShake(9, 0.12); // 打斷撲擊蓄力微震
       effects.spawnBreachBurst(target.x, target.y, Math.atan2(ny, nx), 14, 1.3);
       effects.spawnLabel(target.x, target.y - 10, '撲擊打斷！', COLORS.AMBER, 0.95);
       effects.spawnSpeech(squad.active, pickRandom(RADIO_LINES.interrupt), { duration: 1.5, cooldown: 2.2 });
@@ -642,7 +642,7 @@ export class EnemyManager {
         t.pulseCd = this.berserk ? ANOMALY_CONFIG.pulseBerserkCooldown || 1.4 : ANOMALY_CONFIG.pulseCooldown || 2.4;
         effects.spawnPing(t.x, t.y, COLORS.ANOMALY_RED, ANOMALY_CONFIG.pulseRange || 108);
         effects.spawnSquareDebris(t.x, t.y, 0, 14, Math.PI * 2, ['#F43F5E', '#FCA5A5']);
-        effects.addShake(7, 0.16);
+        // 一般撞擊不震動畫面
         audio.playTimeStopWarn();
         for (const op of aliveOps) {
           const od = dist(t.x, t.y, op.x, op.y);

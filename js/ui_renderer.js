@@ -71,7 +71,7 @@ export class TacticalRenderer {
       mctx.fillStyle = 'rgba(203, 213, 225, 0.17)';
       mctx.font = '700 11px "Consolas", "Microsoft JhengHei", monospace';
       mctx.textAlign = 'left';
-      mctx.fillText(room.label || '', room.x + 14, room.y + 20);
+      // 房間大標字已停用以降低畫布噪音
     }
 
     // 可替換裝飾物插槽（紅地毯 / 長椅 / 石柱 / 通風口 / 桌 / 木箱）

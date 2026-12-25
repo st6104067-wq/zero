@@ -238,7 +238,7 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
           world.effects.spawnLabel(boss.x, boss.y - 22, `爆發破除 ${finalDamage}！`, '#FDE047', 1.1);
           world.effects.spawnSquareDebris(boss.x, boss.y, angle, 22, 1.8, ['#FFFFFF', COLORS.JIAOZI_ORANGE, '#FDE047']);
           world.triggerHitstop(op.hitstopDuration);
-          world.effects.addShake(11, 0.2);
+          world.effects.addShake(11, 0.14);
           world.audio.playInterrupt();
         }
       }
@@ -249,7 +249,7 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     }
 
     if (hitAny && !triggeredBurst) {
-      world.effects.addShake(7, 0.14);
+      // 普通近戰不再震動畫面
       world.effects.spawnSquareDebris(op.x + cosA * 38, op.y + sinA * 38, angle, 12, 1.3, ['#FFFFFF', COLORS.JIAOZI_ORANGE]);
     }
     return true;
@@ -269,7 +269,7 @@ export function triggerTestExplosive(op, aimX, aimY, world) {
   const radius = 84;
 
   world.audio.playInterrupt();
-  world.effects.addShake(9, 0.22);
+  // 試爆不震動畫面
   world.effects.spawnPing(tx, ty, '#F97316', radius);
   world.effects.spawnDustPuffs(tx, ty, 12);
   world.effects.spawnSquareDebris(tx, ty, 0, 20, Math.PI * 2, ['#F97316', '#FDE047', '#FFFFFF']);
@@ -313,7 +313,7 @@ export function executeSkill(op, aimX, aimY, world) {
     op.pulseAngle = angle;
     op.pulseRange = op.pulseRange ?? 140;
     world.audio.playInterrupt();
-    world.effects.addShake(7, 0.16);
+    // 普通技能不再震動畫面
     world.effects.spawnRipple(op.x + Math.cos(angle) * 20, op.y + Math.sin(angle) * 20, {
       color: '#CBD5E1',
       maxRadius: op.pulseRange,
@@ -360,7 +360,8 @@ export function executeSkill(op, aimX, aimY, world) {
               boss.pounceTargetId = null;
             }
             boss.stunTimer = Math.max(boss.stunTimer, op.pulseStunDuration ?? 1.2);
-            world.effects.addShake(9, 0.18);
+            // 打斷 Boss 蓄力／眩暈保留克制微震
+            world.effects.addShake(10, 0.12);
             world.effects.spawnSquareDebris(boss.x, boss.y, Math.atan2(ny, nx), 16, 2.2, ['#E2E8F0', '#C8A864', '#9E2A3B']);
           } else {
             // 非蓄力目標：僅給小幅擊退拉開空間
@@ -456,7 +457,7 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
     world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.captureInterrupt), { duration: 2.0, force: true });
   }
 
-  world.effects.addShake(isPhase1AI ? 4 : blocked ? 3.5 : 6.5, 0.13);
+  // 一般受擊不再震動畫面
   world.effects.spawnBurst(op.x, op.y, 6, blocked ? '#94A3B8' : COLORS.ANOMALY_RED, 140, 3.8);
   world.audio.playHit(!blocked);
 

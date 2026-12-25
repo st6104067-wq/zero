@@ -1750,23 +1750,24 @@ body {
   color: #f1e6cc;
 }
 
-/* 頂部中央極扁透明條：單行精簡目標＋細長進度／Boss 血條（不遮擋密室 Boss） */
-.hud-float-layer .sidebar-status {
+/* 右上角極簡目標條（置於 AUDIO/RESET 下方空白區，絕不遮擋祭壇 II 與中央戰鬥視線） */
+.hud-float-layer #hud-top.sidebar-status {
   position: fixed;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(460px, 50vw);
+  top: 48px !important;
+  right: 16px;
+  left: auto;
+  transform: none;
+  width: min(272px, 24vw);
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 3px 10px 4px;
-  background: rgba(4, 6, 10, 0.24);
-  border: none;
-  border-top: 1px solid rgba(200, 160, 72, 0.28);
-  backdrop-filter: blur(2px);
+  gap: 3px;
+  padding: 5px 10px 6px;
+  background: rgba(6, 9, 14, 0.62);
+  border: 1px solid rgba(200, 160, 72, 0.22);
+  border-top: 2px solid rgba(200, 160, 72, 0.48);
+  backdrop-filter: blur(3px);
   pointer-events: none;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .hud-float-layer .sidebar-status.hidden {
