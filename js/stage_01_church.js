@@ -1275,7 +1275,6 @@ export function createStage01Church() {
           this.threatBoost = Math.min(100, this.threatBoost + 30);
           ctx.effects.spawnPing(a.x, a.y, '#F43F5E', 88);
           ctx.effects.spawnSquareDebris(a.x, a.y, 0, 18, Math.PI * 2, ['#F43F5E', '#FDE047', '#FFFFFF']);
-          ctx.effects.spawnLabel(a.x, a.y - 46, '充能 +30%', '#FF4D6D', 1.35);
           // 炸藥充能不震動畫面
           ctx.audio.playTimeStopWarn();
 
@@ -1595,7 +1594,6 @@ export function createStage01Church() {
       if (op.hp <= 0) {
         op.status = 'kia';
         op.isInsane = false;
-        ctx.effects.spawnLabel(op.x, op.y - 20, `${op.name} 已擊斃`, '#FCA5A5', 1.2);
         ctx.effects.showBanner(`[失控] ${op.name} 已被處決`, '繼續完成偵察目標或撤回前廳撤離區', 2.4);
       }
     },
@@ -1657,9 +1655,6 @@ export function createStage01Church() {
         if (dist(p.x, p.y, a.x, a.y) <= a.radius + p.radius) {
           a.hurtFlash = 0.08;
           ctx.effects.spawnBurst(p.x, p.y, 4, '#CBD5E1', 100, 2.5);
-          if (Math.random() < 0.3) {
-            ctx.effects.spawnLabel(a.x, a.y - 44, '需大錘破壞', '#94A3B8', 0.65);
-          }
           return true;
         }
       }
@@ -1959,7 +1954,6 @@ export function createStage01Church() {
                 op._shakenLabelCd = Math.max(0, (op._shakenLabelCd || 0) - dt);
                 if (op._shakenLabelCd <= 0) {
                   op._shakenLabelCd = 2.2;
-                  ctx.effects.spawnLabel(op.x, op.y - 24, '[動搖]', '#FDA4AF', 0.9);
                 }
               }
             }
@@ -2257,13 +2251,10 @@ export function createStage01Church() {
           if (dist(rp.x, rp.y, op.x, op.y) <= rp.radius) {
             rp.hitIds.add(op.id);
             if (op.id === 'jiaozi' || op.sanityImmune) {
-              ctx.effects.spawnLabel(op.x, op.y - 20, '免疫', '#94A3B8', 0.7);
+              // 餃子具母體植入體，完全免疫理智波紋
             } else {
               op.sanity = Math.max(0, (op.sanity ?? 100) - FREED_ANGEL_CONFIG.sanityRippleDrain);
               ctx.effects.triggerRedFlash(0.08);
-              if (op.sanity < 20) {
-                ctx.effects.spawnLabel(op.x, op.y - 24, '[動搖]', '#FDA4AF', 0.9);
-              }
             }
           }
         }

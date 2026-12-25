@@ -1645,13 +1645,13 @@ body {
 }
 
 .monitor-bezel .tactical-toast {
-  top: auto;
-  bottom: 26px;
+  top: 14px;
+  bottom: auto;
   left: 50%;
   transform: translateX(-50%);
   border-radius: 0;
-  background: rgba(7, 9, 13, 0.84);
-  border-color: rgba(200, 160, 72, 0.42);
+  background: rgba(7, 9, 13, 0.62);
+  border-color: rgba(200, 160, 72, 0.34);
   font-size: 10.5px;
   padding: 3px 10px;
 }

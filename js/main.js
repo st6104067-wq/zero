@@ -583,7 +583,7 @@ function updateHUD() {
         // R 彈藥 / RELOADING
         if (op.maxAmmo && op.maxAmmo > 0) {
           const reloading = op.reloadTimer > 0;
-          const relDur = op.reloadDuration || 1.4;
+          const relDur = op.reloadDuration || 0.95;
           const relPct = reloading ? Math.min(100, (op.reloadTimer / relDur) * 100) : 0;
           setSlot(cdSlotReload, {
             state: reloading ? `${op.reloadTimer.toFixed(1)}s` : `${op.ammo}/${op.maxAmmo}`,

@@ -657,7 +657,50 @@ function _panshiShieldGuardAI(op, dt, world) {
     _turnToward(op, faceAngle, turnRate * 1.4, dt);
     op.shieldRaised = true;
 
-    const st = _steerToward(op, guardX, guardY);
+    // 若磐石 → guardPos 直線穿過蓄力隊友碰撞半徑，先沿外圓切線繞側邊一拍，再切進正面保護位
+    let steerX = guardX;
+    let steerY = guardY;
+    const segX = guardX - op.x;
+    const segY = guardY - op.y;
+    const segLenSq = segX * segX + segY * segY;
+    if (segLenSq > 1) {
+      const tProj = Math.max(0, Math.min(1, ((ally.x - op.x) * segX + (ally.y - op.y) * segY) / segLenSq));
+      const nearX = op.x + segX * tProj;
+      const nearY = op.y + segY * tProj;
+      const dToAlly = Math.hypot(nearX - ally.x, nearY - ally.y);
+      const clearR = (op.radius || 15) + (ally.radius || 14) + 12;
+      if (dToAlly < clearR) {
+        const toOpX = op.x - ally.x;
+        const toOpY = op.y - ally.y;
+        const toOpLen = Math.max(1, Math.hypot(toOpX, toOpY));
+        const ux = toOpX / toOpLen;
+        const uy = toOpY / toOpLen;
+        const tan1X = -uy;
+        const tan1Y = ux;
+        const tan2X = uy;
+        const tan2Y = -ux;
+        const side1D = dist(ally.x + tan1X * clearR, ally.y + tan1Y * clearR, guardX, guardY);
+        const side2D = dist(ally.x + tan2X * clearR, ally.y + tan2Y * clearR, guardX, guardY);
+        let chosenX;
+        let chosenY;
+        if (Math.abs(side1D - side2D) < 2) {
+          const sign = (op.aiStrafeDir || 1) >= 0 ? 1 : -1;
+          chosenX = tan1X * sign;
+          chosenY = tan1Y * sign;
+        } else if (side1D < side2D) {
+          chosenX = tan1X;
+          chosenY = tan1Y;
+        } else {
+          chosenX = tan2X;
+          chosenY = tan2Y;
+        }
+        const orbitR = clearR + 10;
+        steerX = ally.x + (ux * 0.25 + chosenX * 0.97) * orbitR;
+        steerY = ally.y + (uy * 0.25 + chosenY * 0.97) * orbitR;
+      }
+    }
+
+    const st = _steerToward(op, steerX, steerY);
     if (st.dist > 10) {
       return { x: st.x, y: st.y };
     }
