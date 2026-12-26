@@ -57,6 +57,8 @@ function _ensureAiState(op) {
   if (op.aiSmoothY === undefined) op.aiSmoothY = 0;
   if (op.aiCachedTarget === undefined) op.aiCachedTarget = null;
   if (op.aiHazardDelay === undefined) op.aiHazardDelay = null;
+  if (op.aiHazardElapsed === undefined) op.aiHazardElapsed = 0;
+  if (op.aiLookAway === undefined) op.aiLookAway = false;
   if (op.aiInterruptTargetDelay === undefined) {
     op.aiInterruptTargetDelay = _randRange(0.38, 0.52) * reactScale;
   }
@@ -141,16 +143,17 @@ function _blendWithSpacing(op, moveX, moveY, world, spacingWeight = 0.82) {
   return { x: bx, y: by };
 }
 
-function _getActiveAoeThreat(op, world) {
+function _getActiveAoeThreat(op, world, dt = 0, survivalCfg = null) {
   const zones = world.getHazardZones?.() || [];
   if (!zones.length) {
     op.aiHazardDelay = null;
+    op.aiHazardElapsed = 0;
     return null;
   }
 
   let worst = null;
   let worstScore = -1;
-  const safePad = op.radius * 0.7 + 10;
+  const safePad = survivalCfg ? op.radius * 0.7 + (survivalCfg.aoeSafeMargin ?? 16) : op.radius * 0.7 + 10;
 
   for (const z of zones) {
     const d = dist(op.x, op.y, z.x, z.y);
@@ -167,17 +170,83 @@ function _getActiveAoeThreat(op, world) {
 
   if (!worst) {
     op.aiHazardDelay = null;
+    op.aiHazardElapsed = 0;
     return null;
   }
 
   // 每位幹員每次踩進紅圈時給定一次獨立反應延遲（帶抖動）
   if (op.aiHazardDelay === null) {
-    const [minR, maxR] = AI_TUNING.aoeReaction[op.archetype] || [0.48, 0.64];
-    op.aiHazardDelay = _randRange(minR, maxR) * Math.max(0.2, AI_TUNING.reactionDelayScale ?? 1.0);
+    if (survivalCfg) {
+      op.aiHazardDelay = _randRange(survivalCfg.aoeReactionMin ?? 0.25, survivalCfg.aoeReactionMax ?? 0.32);
+      op.aiHazardElapsed = 0;
+    } else {
+      const [minR, maxR] = AI_TUNING.aoeReaction[op.archetype] || [0.48, 0.64];
+      op.aiHazardDelay = _randRange(minR, maxR) * Math.max(0.2, AI_TUNING.reactionDelayScale ?? 1.0);
+    }
+  }
+
+  if (survivalCfg) {
+    op.aiHazardElapsed = (op.aiHazardElapsed || 0) + Math.max(0, dt);
+    // 同時參考個人進入計時與紅圈本身経過時間，確保絕不在第 0 幀瞬間完美閃避
+    const effectiveElapsed = Math.min(worst.elapsed, op.aiHazardElapsed);
+    const reacted = effectiveElapsed >= op.aiHazardDelay;
+    return { ...worst, reacted, reactionDelay: op.aiHazardDelay };
   }
 
   const reacted = worst.elapsed >= op.aiHazardDelay;
   return { ...worst, reacted, reactionDelay: op.aiHazardDelay };
+}
+
+function _pickSafeAoeEscapeDir(op, zone, boss, survivalCfg) {
+  const baseAway = _awayFromZone(op, zone);
+  const pb = survivalCfg?.playBounds || null;
+  const bossAvoidDist = survivalCfg?.bossMinAvoidDist ?? 135;
+  const baseAng = Math.atan2(baseAway.y, baseAway.x);
+  const offsets = [0, 0.55, -0.55, 1.05, -1.05, 1.55, -1.55, 2.1, -2.1];
+  const probeDist = 54;
+  const wallPad = (op.radius || 14) + 18;
+
+  let bestDir = baseAway;
+  let bestScore = -Infinity;
+
+  for (const off of offsets) {
+    const ang = baseAng + off;
+    const dx = Math.cos(ang);
+    const dy = Math.sin(ang);
+    const nx = op.x + dx * probeDist;
+    const ny = op.y + dy * probeDist;
+
+    let score = 1.0 - Math.abs(off) * 0.18;
+
+    // 必須盡量遠離紅圈中心
+    const nextZoneDist = dist(nx, ny, zone.x, zone.y);
+    const curZoneDist = dist(op.x, op.y, zone.x, zone.y);
+    if (nextZoneDist < curZoneDist + 6) {
+      score -= 1.4;
+    }
+
+    // 遵守 playBounds 邊界，不往牆外或貼牆角落衝
+    if (pb) {
+      if (nx < pb.minX + wallPad || nx > pb.maxX - wallPad || ny < pb.minY + wallPad || ny > pb.maxY - wallPad) {
+        score -= 2.8;
+      }
+    }
+
+    // 盡量避免往 Boss 近戰距離（< 135px）內衝
+    if (boss && !boss.dead && !boss.captured) {
+      const nextBossDist = dist(nx, ny, boss.x, boss.y);
+      if (nextBossDist < bossAvoidDist) {
+        score -= 1.8 * (1 - nextBossDist / bossAvoidDist) + 0.6;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestDir = { x: dx, y: dy };
+    }
+  }
+
+  return bestDir;
 }
 
 function _getSanityRippleScore(op, world) {
@@ -303,6 +372,9 @@ export function computeOperativeAI(op, dt, world) {
     op.aiSmoothX = 0;
     op.aiSmoothY = 0;
     op.aiPounceReaction = 0;
+    op.aiHazardDelay = null;
+    op.aiHazardElapsed = 0;
+    op.aiLookAway = false;
     return { x: 0, y: 0 };
   }
 
@@ -460,6 +532,8 @@ function _leimingRangedAI(op, dt, world) {
   const altarTarget = world.getAltarTarget?.(op);
   const panshi = world.getOperativeById?.('panshi');
   const turnRate = AI_TUNING.aimTurnRate.leiming;
+  // 僅 Stage 01 脫困戰非操控且非持錘時返回設定；其他關卡與持錘時為 null，維持原邏輯
+  const survivalCfg = world.getLeimingSurvivalConfig?.(op) || null;
 
   // 自然反應延遲更新目標選擇（避免每幀瞬切目標）
   if (op.aiDecisionTimer <= 0 || !op.aiCachedTarget || op.aiCachedTarget.dead || op.aiCachedTarget.destroyed) {
@@ -471,40 +545,63 @@ function _leimingRangedAI(op, dt, world) {
   const target = op.aiCachedTarget;
   if (!target) return { x: 0, y: 0 };
 
+  // 低理智轉頭保命（帶遲滯區間：< 35 進入、>= 60 解除；期間完全停火）
+  if (survivalCfg) {
+    const san = op.sanity ?? 100;
+    const enterSan = survivalCfg.lookAwayEnterSanity ?? 35;
+    const exitSan = survivalCfg.lookAwayExitSanity ?? 60;
+    if (!op.aiLookAway && san < enterSan) {
+      op.aiLookAway = true;
+    } else if (op.aiLookAway && san >= exitSan) {
+      op.aiLookAway = false;
+    }
+  } else {
+    op.aiLookAway = false;
+  }
+
+  const isLookingAway = Boolean(survivalCfg && op.aiLookAway);
   const holdFireOnBoss = Boolean(boss && (world.canCaptureBoss(boss) || boss.invulnerable));
   const d = Math.max(1, dist(op.x, op.y, target.x, target.y));
   const hasLos = !segmentHitsWall(op.x, op.y, target.x, target.y);
 
-  // 慢一點的轉向微調
-  _turnToward(op, Math.atan2(target.y - op.y, target.x - op.x), turnRate, dt);
+  // 轉向：低理智時轉離 Boss 脫離直視夾角；否則正常緩慢瞄準目標
+  if (isLookingAway) {
+    const gazeRef = boss && !boss.captured ? boss : target;
+    const awayAng = Math.atan2(op.y - gazeRef.y, op.x - gazeRef.x);
+    _turnToward(op, awayAng, turnRate, dt);
+  } else {
+    _turnToward(op, Math.atan2(target.y - op.y, target.x - op.x), turnRate, dt);
+  }
 
   // Utility 評分：evade_aoe / cover_ally / keep_distance / dps_chase
-  const aoeThreat = _getActiveAoeThreat(op, world);
+  const aoeThreat = _getActiveAoeThreat(op, world, dt, survivalCfg);
   const ripple = _getSanityRippleScore(op, world);
   const panshiAlive = panshi && panshi.status === 'alive' && panshi !== op;
 
   const scores = {
-    evade_aoe: aoeThreat && aoeThreat.reacted ? 1.65 : 0, // 0.80–0.92s 前權重為 0，不提前躲
+    evade_aoe: aoeThreat && aoeThreat.reacted ? 1.65 : 0, // 反應延遲前權重為 0，禁止第 0 幀瞬間閃避
     cover_ally: panshiAlive && d > 210 && d < 420 ? 0.68 : 0.15,
     keep_distance: d < 230 ? 1.15 : d > 365 ? 0.52 : 0.62,
     dps_chase: !hasLos ? 0.95 : d > 345 ? 0.78 : 0.56,
   };
   const intent = _pickBestUtilityIntent(op, scores);
 
-  // 輸出／開火節奏維持玩家手動的 65%–75%
-  const isControlled = Boolean(boss && (boss.stunTimer > 0 || boss.blindTimer > 0 || boss.pinnedTimer > 0));
-  if (hasLos && !(target === boss && holdFireOnBoss) && target !== altarTarget) {
-    if (isControlled && op.skillCd <= 0 && op.aiIntentLock <= 0.25) {
-      executeSkill(op, target.x, target.y, world);
-    }
-    const baseCd = op.skillTimer > 0 ? op.overdriveCooldown : op.attackCooldown;
-    const cadenceMult = isControlled ? 1.06 : 0.96;
-    if (_canAiFireRifle(op, dt, baseCd, cadenceMult)) {
-      executePrimaryAttack(op, target.x, target.y, world);
-    }
-  } else if (hasLos && target !== boss && target !== altarTarget) {
-    if (_canAiFireRifle(op, dt, op.attackCooldown, 0.9)) {
-      executePrimaryAttack(op, target.x, target.y, world);
+  // 防掛機規則：處於低理智轉頭狀態期間暫停開槍與技能
+  if (!isLookingAway) {
+    const isControlled = Boolean(boss && (boss.stunTimer > 0 || boss.blindTimer > 0 || boss.pinnedTimer > 0));
+    if (hasLos && !(target === boss && holdFireOnBoss) && target !== altarTarget) {
+      if (isControlled && op.skillCd <= 0 && op.aiIntentLock <= 0.25) {
+        executeSkill(op, target.x, target.y, world);
+      }
+      const baseCd = op.skillTimer > 0 ? op.overdriveCooldown : op.attackCooldown;
+      const cadenceMult = isControlled ? 1.06 : 0.96;
+      if (_canAiFireRifle(op, dt, baseCd, cadenceMult)) {
+        executePrimaryAttack(op, target.x, target.y, world);
+      }
+    } else if (hasLos && target !== boss && target !== altarTarget) {
+      if (_canAiFireRifle(op, dt, op.attackCooldown, 0.9)) {
+        executePrimaryAttack(op, target.x, target.y, world);
+      }
     }
   }
 
@@ -514,11 +611,29 @@ function _leimingRangedAI(op, dt, world) {
   const ny = (target.y - op.y) / d;
 
   if (intent === 'evade_aoe' && aoeThreat && aoeThreat.reacted) {
-    // 僅步行拉開，絕不呼叫 triggerDash（保留玩家救雷鳴的操作空間）
-    const away = _awayFromZone(op, aoeThreat.zone);
+    // 僅步行拉開，絕不呼叫 triggerDash；Stage 01 避開 playBounds 牆邊與 Boss 近戰範圍
+    const away = survivalCfg
+      ? _pickSafeAoeEscapeDir(op, aoeThreat.zone, boss, survivalCfg)
+      : _awayFromZone(op, aoeThreat.zone);
     mx = away.x;
     my = away.y;
-    return _blendWithSpacing(op, mx, my, world, 0.35);
+    return _blendWithSpacing(op, mx, my, world, survivalCfg ? 0.2 : 0.35);
+  }
+
+  if (isLookingAway) {
+    const gazeRef = boss && !boss.captured ? boss : target;
+    const dg = Math.max(1, dist(op.x, op.y, gazeRef.x, gazeRef.y));
+    const backX = (op.x - gazeRef.x) / dg;
+    const backY = (op.y - gazeRef.y) / dg;
+    if (dg < 260) {
+      mx = backX * 0.72 + -backY * 0.35 * op.aiStrafeDir;
+      my = backY * 0.72 + backX * 0.35 * op.aiStrafeDir;
+    } else {
+      mx = -backY * 0.32 * op.aiStrafeDir;
+      my = backX * 0.32 * op.aiStrafeDir;
+    }
+    const nAway = _normalizeVec(mx, my);
+    return _blendWithSpacing(op, nAway.x, nAway.y, world, 0.65);
   }
 
   if (!hasLos) {

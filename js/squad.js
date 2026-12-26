@@ -198,6 +198,10 @@ export class SquadManager {
     const target = this.operatives[index];
     if (target.status !== 'alive' || index === this.activeIndex) return false;
     this.activeIndex = index;
+    // 玩家接手立即清空 AI 反應計時與移開視線狀態，避免殘留干擾手動瞄準與移動
+    target.aiHazardDelay = null;
+    target.aiHazardElapsed = 0;
+    target.aiLookAway = false;
     audio.playSwitch();
     effects.spawnPing(target.x, target.y, target.color, 44);
     return true;
@@ -324,6 +328,9 @@ export class SquadManager {
         let moveY = 0;
 
         if (op.index === this.activeIndex && !window.__ALL_AI_DEMO) {
+          op.aiHazardDelay = null;
+          op.aiHazardElapsed = 0;
+          op.aiLookAway = false;
           if (input.keys.has('KeyW') || input.keys.has('ArrowUp')) moveY -= 1;
           if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) moveY += 1;
           if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) moveX -= 1;
