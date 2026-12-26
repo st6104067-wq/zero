@@ -869,6 +869,7 @@ export function createStage01Church() {
     _aoeCastHoldTimer: 0,
     _sweepHoldTimer: 0,
     _sweepHoldTotal: 0.26,
+    _lastSweepAngle: Math.PI / 2,
     cutscene: null,
     _artCache: null,
     _outcome: null,
@@ -1290,6 +1291,7 @@ export function createStage01Church() {
       this._aoeCastHoldTimer = 0;
       this._sweepHoldTimer = 0;
       this._sweepHoldTotal = 0.26;
+      this._lastSweepAngle = Math.PI / 2;
       ensureBossSpriteLoaded();
       this.cutscene = null;
       _hammerPickupQueued = false;
@@ -2584,6 +2586,7 @@ export function createStage01Church() {
         st.lastSkill = 'sweep';
         const sweepAng = Math.atan2(closestOp.y - boss.y, closestOp.x - boss.x);
         boss.aimAngle = sweepAng;
+        this._lastSweepAngle = sweepAng;
         st.active = {
           type: 'sweep',
           timer: 0,
@@ -3276,16 +3279,16 @@ export function createStage01Church() {
           const dx = -drawSize * anchorX;
           const dy = -drawSize * anchorY + hoverY;
 
-          // 柔和接地陰影（等比放大至 ~1.65×，徑向漸層淡出，區隔巨型黑曜石雕像與祭壇地板）
+          // 柔和接地陰影（等比放大至 ~1.65×，徑向漸層淡出，區隔巨型黑曜石雕像、暗紅滾邊與紅毯／暗地板）
           const shadowScale = 1 - hoverY * 0.008;
-          const shadowRx = (animState === 'bound' ? 78 : animState === 'sweep' ? 108 : 96) * shadowScale;
-          const shadowRy = (animState === 'bound' ? 26 : animState === 'sweep' ? 36 : 34) * shadowScale;
+          const shadowRx = (animState === 'bound' ? 80 : animState === 'sweep' ? 110 : 98) * shadowScale;
+          const shadowRy = (animState === 'bound' ? 27 : animState === 'sweep' ? 37 : 34) * shadowScale;
           ctx.save();
           ctx.translate(0, 74);
           ctx.scale(1, shadowRy / shadowRx);
           const shadowGrad = ctx.createRadialGradient(0, 0, shadowRx * 0.12, 0, 0, shadowRx);
-          shadowGrad.addColorStop(0, 'rgba(2, 4, 8, 0.54)');
-          shadowGrad.addColorStop(0.55, 'rgba(2, 4, 8, 0.26)');
+          shadowGrad.addColorStop(0, 'rgba(2, 4, 8, 0.58)');
+          shadowGrad.addColorStop(0.55, 'rgba(2, 4, 8, 0.28)');
           shadowGrad.addColorStop(1, 'rgba(2, 4, 8, 0)');
           ctx.fillStyle = shadowGrad;
           ctx.beginPath();
@@ -3293,25 +3296,29 @@ export function createStage01Church() {
           ctx.fill();
           ctx.restore();
 
-          // 極克制的暗金／石板灰環境托底背光（等比放大至 ~1.65×，讓黑曜石翅膀與光環清楚跳出暗教堂背景）
-          const rimR = animState === 'cast' ? 176 : animState === 'sweep' ? 190 : animState === 'bound' ? 148 : 164;
-          const rimGrad = ctx.createRadialGradient(0, -10 + hoverY * 0.4, 22, 0, -10 + hoverY * 0.4, rimR);
+          // 微暗金／石板灰環境托底背光（等比放大至 ~1.65×，冷石板灰＋古暗金雙層托底，確保暗紅滾邊與黑曜石不融進紅毯或暗地板）
+          const rimR = animState === 'cast' ? 178 : animState === 'sweep' ? 192 : animState === 'bound' ? 150 : 166;
+          const rimY = -8 + hoverY * 0.4;
+          const rimGrad = ctx.createRadialGradient(0, rimY, 18, 0, rimY, rimR);
           if (animState === 'bound') {
-            rimGrad.addColorStop(0, 'rgba(176, 141, 66, 0.18)');
-            rimGrad.addColorStop(0.55, 'rgba(63, 73, 86, 0.15)');
+            rimGrad.addColorStop(0, 'rgba(156, 170, 188, 0.21)');
+            rimGrad.addColorStop(0.42, 'rgba(176, 141, 66, 0.17)');
+            rimGrad.addColorStop(0.72, 'rgba(58, 69, 84, 0.12)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           } else if (animState === 'cast') {
-            rimGrad.addColorStop(0, 'rgba(184, 66, 85, 0.22)');
-            rimGrad.addColorStop(0.45, 'rgba(176, 141, 66, 0.19)');
+            rimGrad.addColorStop(0, 'rgba(176, 141, 66, 0.23)');
+            rimGrad.addColorStop(0.45, 'rgba(148, 163, 184, 0.19)');
+            rimGrad.addColorStop(0.75, 'rgba(122, 46, 58, 0.10)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           } else {
-            rimGrad.addColorStop(0, 'rgba(148, 163, 184, 0.20)');
-            rimGrad.addColorStop(0.5, 'rgba(176, 141, 66, 0.14)');
+            rimGrad.addColorStop(0, 'rgba(156, 170, 188, 0.22)');
+            rimGrad.addColorStop(0.46, 'rgba(176, 141, 66, 0.16)');
+            rimGrad.addColorStop(0.74, 'rgba(58, 69, 84, 0.11)');
             rimGrad.addColorStop(1, 'rgba(15, 20, 28, 0)');
           }
           ctx.fillStyle = rimGrad;
           ctx.beginPath();
-          ctx.arc(0, -10 + hoverY * 0.4, rimR, 0, Math.PI * 2);
+          ctx.arc(0, rimY, rimR, 0, Math.PI * 2);
           ctx.fill();
 
           // 束縛態暗紅護盾虛線環
@@ -3329,8 +3336,13 @@ export function createStage01Church() {
           }
 
           // 繪製 3D 烘焙透明精靈圖
-          // 注意：sweep 原始精靈圖由右蓄勢並向左貫穿揮擊（F6 弧線在左側），因此目標在右側時水平翻轉使揮擊方向與目標 100% 吻合
-          const aimCos = Math.cos(boss.aimAngle || Math.PI / 2);
+          // 注意：sweep 原始精靈圖 F0-F4 右向蓄勢、F5(0.45s) 正前高潮、F6 左向貫穿揮擊（預設朝左揮出）
+          // 目標在右側（cos >= 0）時水平翻轉 flipX = -1 使揮翅弧線朝右貫穿，與扇形判定 100% 一致；收尾幀期間鎖定原揮擊角不跳向
+          const effectiveAim =
+            animState === 'sweep'
+              ? (activeSkill === 'sweep' ? (this.freedSkillState?.active?.angle ?? boss.aimAngle) : (this._lastSweepAngle ?? boss.aimAngle))
+              : boss.aimAngle;
+          const aimCos = Math.cos(effectiveAim ?? Math.PI / 2);
           const flipX = animState === 'sweep' ? (aimCos >= 0 ? -1 : 1) : (aimCos < -0.15 ? -1 : 1);
           ctx.save();
           if (flipX === -1) ctx.scale(-1, 1);
@@ -3521,23 +3533,28 @@ export function createStage01Church() {
         } else if (act.type === 'sweep') {
           const rng = FREED_ANGEL_CONFIG.wingSweepRange;
           const hf = FREED_ANGEL_CONFIG.wingSweepHalfFov;
-          ctx.save();
-          ctx.translate(boss.x, boss.y);
-          ctx.fillStyle = `rgba(158, 42, 59, ${0.12 + frac * 0.16})`;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.arc(0, 0, rng * frac, act.angle - hf, act.angle + hf);
-          ctx.closePath();
-          ctx.fill();
+          const hitTime = Math.max(0.05, FREED_ANGEL_CONFIG.wingSweepHitTime || 0.45);
+          const windupFrac = clamp(act.timer / hitTime, 0, 1);
+          const postFade = act.timer <= hitTime ? 1 : clamp(1 - (act.timer - hitTime) / 0.22, 0, 1);
+          if (postFade > 0.01) {
+            ctx.save();
+            ctx.translate(boss.x, boss.y);
+            ctx.fillStyle = `rgba(158, 42, 59, ${((0.11 + windupFrac * 0.17) * postFade).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, rng * windupFrac, act.angle - hf, act.angle + hf);
+            ctx.closePath();
+            ctx.fill();
 
-          ctx.strokeStyle = 'rgba(184, 66, 85, 0.85)';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.arc(0, 0, rng, act.angle - hf, act.angle + hf);
-          ctx.closePath();
-          ctx.stroke();
-          ctx.restore();
+            ctx.strokeStyle = `rgba(184, 66, 85, ${(0.85 * postFade).toFixed(3)})`;
+            ctx.lineWidth = act.timer >= hitTime * 0.88 && act.timer <= hitTime + 0.06 ? 1.8 : 1.2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, rng, act.angle - hf, act.angle + hf);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.restore();
+          }
         }
       }
 

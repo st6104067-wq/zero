@@ -209,6 +209,7 @@ const flow = new GameFlowStateMachine({
       updateHUD();
       resizeCanvas();
     } else {
+      stageBossHud?.classList.add('hidden');
       resizeCanvas();
     }
   },
@@ -221,16 +222,19 @@ const flow = new GameFlowStateMachine({
   },
   onBriefing(data) {
     input.mouseDown = false;
+    stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     ui?.showBriefing(data);
   },
   onResult(payload) {
     input.mouseDown = false;
+    stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     ui?.showResult(payload, formatRecTime);
   },
   onStageSelect() {
     input.mouseDown = false;
+    stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     resetDefaultMap();
     effects.reset();

@@ -1,14 +1,14 @@
 {
   "image": "spritesheet.webp",
-  "width": 1600,
-  "height": 1200,
+  "width": 2176,
+  "height": 1632,
   "cols": 8,
   "rows": 6,
-  "cellWidth": 200,
-  "cellHeight": 200,
+  "cellWidth": 272,
+  "cellHeight": 272,
   "totalFrames": 48,
   "anchorX": 0.5,
-  "anchorY": 0.44,
+  "anchorY": 0.4446,
   "states": {
     "bound": {
       "startIndex": 0,
@@ -35,7 +35,7 @@
       "startIndex": 36,
       "frames": 12,
       "fps": 11.5,
-      "loop": true,
+      "loop": false,
       "sourceAnim": "sweep"
     }
   }
