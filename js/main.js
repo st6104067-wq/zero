@@ -118,6 +118,7 @@ const world = {
   getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
   hasContactedAnomaly: () => flow.hasContactedAnomaly,
   isHammerHolderAI: (op) => flow.stage?.isHammerHolderAI?.(op) || false,
+  isManualHammerWielder: (op) => flow.stage?.isManualHammerWielder?.(op) || false,
   isOperativeCharging: (op) =>
     Boolean(flow.stage?.isOperativeCharging?.(op) || op?.isCharging || (op?.chargeTimer || 0) > 0),
   getMinionPriorityTarget: () => flow.stage?.getMinionPriorityTarget?.(squad) || null,
@@ -686,6 +687,11 @@ function handleKeyDown(e) {
 
   if (!flow.isSimulationRunning() || flow.stage?.isInputLocked?.()) return;
 
+  if (e.code === 'Escape') {
+    input.hammerCancelQueued = true;
+    return;
+  }
+
   if (e.code === 'Digit1' || e.code === 'Numpad1') {
     squad.switchTo(0, effects, audio);
   } else if (e.code === 'Digit2' || e.code === 'Numpad2') {
@@ -703,7 +709,9 @@ function handleKeyDown(e) {
     if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) dx += 1;
     squad.tryDash(squad.active, dx, dy, world);
   } else if (e.code === 'KeyE') {
-    squad.trySkill(squad.active, input.mouseX, input.mouseY, world);
+    if (!flow.stage?.shouldInterceptSkillKey?.(squad.active) && !world.isManualHammerWielder?.(squad.active)) {
+      squad.trySkill(squad.active, input.mouseX, input.mouseY, world);
+    }
   } else if (e.code === 'KeyG') {
     triggerTestExplosive(squad.active, input.mouseX, input.mouseY, world);
   } else if (e.code === 'KeyF') {
@@ -768,6 +776,7 @@ window.addEventListener('keyup', handleKeyUp);
 window.addEventListener('blur', () => {
   input.keys.clear();
   input.mouseDown = false;
+  input.hammerCancelQueued = true;
 });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -783,9 +792,13 @@ canvas.addEventListener('mousedown', (e) => {
   input.mouseClientY = e.clientY;
   input.mouseInitialized = true;
   updateMouseWorld();
+  if (e.button === 2) {
+    input.hammerCancelQueued = true;
+    return;
+  }
   if (e.button === 0 && flow.isSimulationRunning() && !flow.stage?.isInputLocked?.()) {
     input.mouseDown = true;
-    if (squad.active?.archetype === 'panshi') {
+    if (squad.active?.archetype === 'panshi' && !world.isManualHammerWielder?.(squad.active)) {
       squad.tryAttack(squad.active, input.mouseX, input.mouseY, world);
     }
   }
