@@ -337,7 +337,7 @@ export class SquadManager {
 
           op.aimAngle = Math.atan2(input.mouseY - op.y, input.mouseX - op.x);
 
-          if (input.mouseDown && op.archetype !== 'panshi') {
+          if (input.mouseDown && op.archetype !== 'panshi' && !world.isManualHammerWielder?.(op)) {
             executePrimaryAttack(op, input.mouseX, input.mouseY, world);
           }
         } else {

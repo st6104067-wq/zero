@@ -33,6 +33,10 @@ const bossBarWrap = document.getElementById('boss-bar-wrap');
 const bossStatusText = document.getElementById('boss-status-text');
 const bossBerserkTimer = document.getElementById('boss-berserk-timer');
 const bossBarFill = document.getElementById('boss-bar-fill');
+const stageBossHud = document.getElementById('stage-boss-hud');
+const stageBossName = document.getElementById('stage-boss-name');
+const stageBossHpText = document.getElementById('stage-boss-hp-text');
+const stageBossFill = document.getElementById('stage-boss-fill');
 const squadCardsEl = document.getElementById('squad-cards');
 const btnMute = document.getElementById('btn-mute');
 const btnRestart = document.getElementById('btn-restart');
@@ -114,6 +118,7 @@ const world = {
   getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
   hasContactedAnomaly: () => flow.hasContactedAnomaly,
   isHammerHolderAI: (op) => flow.stage?.isHammerHolderAI?.(op) || false,
+  isManualHammerWielder: (op) => flow.stage?.isManualHammerWielder?.(op) || false,
   isOperativeCharging: (op) =>
     Boolean(flow.stage?.isOperativeCharging?.(op) || op?.isCharging || (op?.chargeTimer || 0) > 0),
   getMinionPriorityTarget: () => flow.stage?.getMinionPriorityTarget?.(squad) || null,
@@ -205,6 +210,7 @@ const flow = new GameFlowStateMachine({
       updateHUD();
       resizeCanvas();
     } else {
+      stageBossHud?.classList.add('hidden');
       resizeCanvas();
     }
   },
@@ -217,16 +223,19 @@ const flow = new GameFlowStateMachine({
   },
   onBriefing(data) {
     input.mouseDown = false;
+    stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     ui?.showBriefing(data);
   },
   onResult(payload) {
     input.mouseDown = false;
+    stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     ui?.showResult(payload, formatRecTime);
   },
   onStageSelect() {
     input.mouseDown = false;
+    stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     resetDefaultMap();
     effects.reset();
@@ -460,6 +469,23 @@ function updateHUD() {
     }
   }
 
+  // 頂端中央極簡暗金 Boss 血條（僅 Stage 01 脫困戰存活期間顯示，其餘狀態與 Sector 00 隱藏）
+  if (stageBossHud && stageBossFill && stageBossHpText) {
+    const topBoss = flow.stage?.getTopBossHudState?.(enemyMgr) || null;
+    if (topBoss && flow.state === GAME_STATES.DISPOSAL) {
+      stageBossHud.classList.remove('hidden');
+      const hpCur = Math.max(0, Math.round(topBoss.hp));
+      const hpMax = Math.max(1, Math.round(topBoss.maxHp));
+      stageBossFill.style.width = `${Math.max(0, Math.min(100, (hpCur / hpMax) * 100))}%`;
+      stageBossHpText.textContent = `${hpCur} / ${hpMax}`;
+      if (stageBossName) {
+        stageBossName.innerHTML = `${topBoss.name} <small>${topBoss.sub || 'FALLEN ANGEL'}</small>`;
+      }
+    } else {
+      stageBossHud.classList.add('hidden');
+    }
+  }
+
   for (let i = 0; i < squad.operatives.length; i++) {
     const op = squad.operatives[i];
     const uiCard = cardElements[i];
@@ -661,6 +687,11 @@ function handleKeyDown(e) {
 
   if (!flow.isSimulationRunning() || flow.stage?.isInputLocked?.()) return;
 
+  if (e.code === 'Escape') {
+    input.hammerCancelQueued = true;
+    return;
+  }
+
   if (e.code === 'Digit1' || e.code === 'Numpad1') {
     squad.switchTo(0, effects, audio);
   } else if (e.code === 'Digit2' || e.code === 'Numpad2') {
@@ -678,7 +709,9 @@ function handleKeyDown(e) {
     if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) dx += 1;
     squad.tryDash(squad.active, dx, dy, world);
   } else if (e.code === 'KeyE') {
-    squad.trySkill(squad.active, input.mouseX, input.mouseY, world);
+    if (!flow.stage?.shouldInterceptSkillKey?.(squad.active) && !world.isManualHammerWielder?.(squad.active)) {
+      squad.trySkill(squad.active, input.mouseX, input.mouseY, world);
+    }
   } else if (e.code === 'KeyG') {
     triggerTestExplosive(squad.active, input.mouseX, input.mouseY, world);
   } else if (e.code === 'KeyF') {
@@ -743,6 +776,7 @@ window.addEventListener('keyup', handleKeyUp);
 window.addEventListener('blur', () => {
   input.keys.clear();
   input.mouseDown = false;
+  input.hammerCancelQueued = true;
 });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -758,9 +792,13 @@ canvas.addEventListener('mousedown', (e) => {
   input.mouseClientY = e.clientY;
   input.mouseInitialized = true;
   updateMouseWorld();
+  if (e.button === 2) {
+    input.hammerCancelQueued = true;
+    return;
+  }
   if (e.button === 0 && flow.isSimulationRunning() && !flow.stage?.isInputLocked?.()) {
     input.mouseDown = true;
-    if (squad.active?.archetype === 'panshi') {
+    if (squad.active?.archetype === 'panshi' && !world.isManualHammerWielder?.(squad.active)) {
       squad.tryAttack(squad.active, input.mouseX, input.mouseY, world);
     }
   }
