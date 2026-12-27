@@ -55,6 +55,39 @@ export function getJiaoziDamageReduction(op) {
   return stacks * JIAOZI_BRUISER_CONFIG.passiveDrPerStack;
 }
 
+// 磐石「重盾格擋」集中數值設定表（正面 ±65° 扇形截斷黑羽彈幕與正面受擊減傷）
+export const PANSHI_SHIELD_CONFIG = {
+  featherBlockHalfAngleDeg: 65,
+  featherBlockHalfAngleRad: (65 * Math.PI) / 180,
+  featherDamageReduction: 0.65,
+  blockKnockbackMult: 0.35,
+  blockSparkColor: '#C8A864',
+  blockMetalColor: '#94A3B8',
+  blockFeatherAshColors: ['#475569', '#64748B', '#334155'],
+};
+
+export function isPanshiWieldingHammer(op, world) {
+  if (!op) return false;
+  return Boolean(world?.isManualHammerWielder?.(op) || world?.isHammerHolderAI?.(op));
+}
+
+export function getShieldIncomingAngleDiff(op, incomingFromX, incomingFromY) {
+  const len = Math.hypot(incomingFromX, incomingFromY);
+  if (len < 1e-4) return Math.PI;
+  const fromAngle = Math.atan2(incomingFromY, incomingFromX);
+  const aim = op.aimAngle ?? 0;
+  return Math.abs(Math.atan2(Math.sin(fromAngle - aim), Math.cos(fromAngle - aim)));
+}
+
+export function canPanshiBlockFeather(op, featherVx, featherVy, world) {
+  if (!op || op.status !== 'alive') return false;
+  if (op.id !== 'panshi' && op.archetype !== 'panshi') return false;
+  if (!op.shieldRaised) return false;
+  if (isPanshiWieldingHammer(op, world)) return false;
+  const diff = getShieldIncomingAngleDiff(op, -featherVx, -featherVy);
+  return diff <= PANSHI_SHIELD_CONFIG.featherBlockHalfAngleRad + 1e-6;
+}
+
 export const CHARACTER_ARCHETYPES = {
   // 一隊偵察兵（3 人共用模板）：常規步槍，對異常體無血量傷害但可微擊退並打斷前搖
   recon: {
@@ -328,8 +361,9 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     return true;
   }
 
-  // 二隊磐石：左鍵單擊切換「舉盾／收盾」（無連續揮盾輸出、切角色仍保持當前狀態）
+  // 二隊磐石：左鍵單擊切換「舉盾／收盾」（無連續揮盾輸出、切角色仍保持當前狀態；持錘時禁用）
   if (op.archetype === 'panshi') {
+    if (isPanshiWieldingHammer(op, world)) return false;
     op.attackCd = op.attackCooldown;
     op.shieldRaised = !op.shieldRaised;
     if (op.shieldRaised) {
@@ -593,21 +627,27 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
   let dmg = baseDamage;
   let blocked = false;
 
-  // 磐石必須主動處於舉盾姿態才可格擋正面攻擊；地上 AOE 與側背攻擊不減傷
+  // 磐石必須非持錘且主動處於舉盾姿態才可格擋正面 ±65° 攻擊；地上 AOE 與側背攻擊不減傷
+  const wieldingHammer = isPanshiWieldingHammer(op, world);
   if (
     op.archetype === 'panshi' &&
     op.shieldRaised &&
+    !wieldingHammer &&
     !opts.unblockable &&
     !opts.isAoe &&
     Math.hypot(knockX, knockY) > 10
   ) {
-    const fromAngle = Math.atan2(-knockY, -knockX);
-    const diff = Math.abs(Math.atan2(Math.sin(fromAngle - op.aimAngle), Math.cos(fromAngle - op.aimAngle)));
-    if (diff < 1.15) {
+    const diff = getShieldIncomingAngleDiff(op, -knockX, -knockY);
+    if (diff <= PANSHI_SHIELD_CONFIG.featherBlockHalfAngleRad + 1e-6) {
       blocked = true;
-      dmg = Math.max(3, Math.round(dmg * (1 - op.shieldBlockRatio)));
+      const reduction = opts.isFeather
+        ? PANSHI_SHIELD_CONFIG.featherDamageReduction
+        : (op.shieldBlockRatio ?? PANSHI_SHIELD_CONFIG.featherDamageReduction);
+      dmg = Math.max(3, Math.round(dmg * (1 - reduction)));
       world.audio.playShieldBlock();
-      world.effects.spawnBurst(op.x + Math.cos(op.aimAngle) * 20, op.y + Math.sin(op.aimAngle) * 20, 6, '#CBD5E1', 130, 2.8);
+      if (!opts.isFeather) {
+        world.effects.spawnBurst(op.x + Math.cos(op.aimAngle) * 20, op.y + Math.sin(op.aimAngle) * 20, 6, '#CBD5E1', 130, 2.8);
+      }
     }
   }
 
@@ -635,8 +675,9 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
   }
   op.hurtTimer = 0.34;
   if (!isJiaoziSuperArmor) {
-    op.vx += knockX * (blocked ? 0.35 : 0.8);
-    op.vy += knockY * (blocked ? 0.35 : 0.8);
+    const kbMult = blocked ? PANSHI_SHIELD_CONFIG.blockKnockbackMult : 0.8;
+    op.vx += knockX * kbMult;
+    op.vy += knockY * kbMult;
     const newKb = Math.hypot(op.vx, op.vy);
     if (newKb > 380) {
       const k = 380 / newKb;
@@ -652,8 +693,10 @@ export function applyIncomingDamage(op, baseDamage, isControlledByPlayer, world,
     world.effects.spawnSpeech(op, pickRandom(RADIO_LINES.captureInterrupt), { duration: 2.0, force: true });
   }
 
-  // 一般受擊不再震動畫面
-  world.effects.spawnBurst(op.x, op.y, 6, blocked ? '#94A3B8' : COLORS.ANOMALY_RED, 140, 3.8);
+  // 一般受擊不再震動畫面；黑羽正面格擋改由專屬暗金／鐵灰擋羽特效呈現
+  if (!(blocked && opts.isFeather)) {
+    world.effects.spawnBurst(op.x, op.y, 6, blocked ? '#94A3B8' : COLORS.ANOMALY_RED, 140, 3.8);
+  }
   world.audio.playHit(!blocked);
 
   if (op.hp <= 0) {
