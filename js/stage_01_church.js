@@ -339,6 +339,19 @@ export const TEAM2_GAZE_DRAIN = {
   leiming: 8.6, // 雷鳴：~11.6s 歸零
   panshi: 7.8, // 磐石：~12.8s 歸零
 };
+
+const CHURCH_PLAY_BOUNDS = { minX: 140, maxX: 1140, minY: 34, maxY: 1444 };
+
+// Stage 01 AI 雷鳴生存參數（僅限非操控、非持錘狀態）
+export const LEIMING_AI_SURVIVAL = {
+  aoeReactionMin: 0.25,    // 人類反應延遲下限（秒）
+  aoeReactionMax: 0.32,    // 人類反應延遲上限（秒）
+  aoeSafeMargin: 16,       // 額外安全邊距（px）
+  bossMinAvoidDist: 135,   // 撤離紅圈時避免直接衝進 Boss 近戰距離（px）
+  lookAwayEnterSanity: 35, // 理智 < 35 轉離視線並停火
+  lookAwayExitSanity: 60,  // 理智 >= 60 才解除（遲滯區間防抖）
+};
+
 const GAZE_DIRECT_COS = Math.cos((70 * Math.PI) / 180); // 放寬直視判定至 ±70°，大致朝 Boss 方向即扣理智
 const TEAM1_SLOW_SPEED = 128; // 放慢一隊預設推進節奏
 
@@ -2047,8 +2060,12 @@ export function createStage01Church() {
         const aiEvadeCos = Math.cos((52 * Math.PI) / 180); // 提前於 52° 警戒角介入轉身避視線
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive' || op === activeOp) continue;
-          // 持大錘 AI 推進中由大錘邏輯單獨驅動，避免雙重疊加速度；磐石掩護蓄力隊友時亦不覆寫
-          if (this.isHammerHolderAI(op) || (op.id === 'panshi' && op.aiIntent === 'guard_charging_ally')) {
+          // 持大錘 AI 推進中由大錘邏輯單獨驅動，避免雙重疊加速度；磐石掩護蓄力隊友或雷鳴閃圈／轉頭避視線時亦不覆寫
+          if (
+            this.isHammerHolderAI(op) ||
+            (op.id === 'panshi' && op.aiIntent === 'guard_charging_ally') ||
+            (op.id === 'leiming' && this.freedMode && (op.aiIntent === 'evade_aoe' || op.aiLookAway))
+          ) {
             op._prevChurchPos = { x: op.x, y: op.y };
             continue;
           }
@@ -3732,6 +3749,15 @@ export function createStage01Church() {
 
     getSanityRipples() {
       return this.freedMode && Array.isArray(this.freedSanityRipples) ? this.freedSanityRipples : [];
+    },
+
+    getLeimingSurvivalConfig(op) {
+      if (!op || op.id !== 'leiming' || !this.freedMode || this._phase !== 2) return null;
+      if (this.isHammerHolderAI(op)) return null;
+      return {
+        ...LEIMING_AI_SURVIVAL,
+        playBounds: CHURCH_PLAY_BOUNDS,
+      };
     },
 
     interruptBossCharge(boss, ctx) {

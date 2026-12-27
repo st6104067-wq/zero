@@ -116,6 +116,7 @@ const world = {
   interruptBossCharge: (boss) => flow.stage?.interruptBossCharge?.(boss, flowContext) || false,
   getHazardZones: () => flow.stage?.getHazardZones?.() || [],
   getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
+  getLeimingSurvivalConfig: (op) => flow.stage?.getLeimingSurvivalConfig?.(op) || null,
   hasContactedAnomaly: () => flow.hasContactedAnomaly,
   isHammerHolderAI: (op) => flow.stage?.isHammerHolderAI?.(op) || false,
   isManualHammerWielder: (op) => flow.stage?.isManualHammerWielder?.(op) || false,
