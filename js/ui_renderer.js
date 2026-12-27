@@ -872,10 +872,10 @@ export class TacticalRenderer {
     // 極簡低飽和藍圖風技能冷卻環形細弧（換彈改為頭頂進度條；避開磐石舉盾弧線）
     let cdProgress = null;
     let cdColor = 'rgba(200, 160, 72, 0.72)';
-    if (op.id === 'jiaozi' && op.attackCd > 0.05) {
-      const dur = Math.max(0.01, op.attackCooldown || 4.0);
-      cdProgress = Math.max(0, Math.min(1, 1 - op.attackCd / dur));
-      cdColor = 'rgba(184, 74, 74, 0.78)';
+    if (op.id === 'jiaozi' && op.skillCd > 0.05) {
+      const dur = Math.max(0.01, op.skillCooldown || 6.5);
+      cdProgress = Math.max(0, Math.min(1, 1 - op.skillCd / dur));
+      cdColor = 'rgba(200, 160, 72, 0.76)';
     } else if (op.id === 'panshi' && op.skillCd > 0.05) {
       const dur = Math.max(0.01, op.skillCooldown || 8.0);
       cdProgress = Math.max(0, Math.min(1, 1 - op.skillCd / dur));
@@ -902,6 +902,39 @@ export class TacticalRenderer {
       ctx.arc(0, 0, cdR, startAngle, endAngle);
       ctx.stroke();
       ctx.restore();
+    }
+
+    // 餃子空手戰士體質：鐵肩衝撞霸體前弧＋戰意硬骨疊層微點（不遮擋腳下血條與名牌）
+    if (op.id === 'jiaozi' && op.status === 'alive') {
+      if ((op.shoulderBashTimer || 0) > 0) {
+        const ang = Math.atan2(op.shoulderBashDy || 0, op.shoulderBashDx || 1);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(200, 160, 72, 0.82)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 3.2, ang - 0.85, ang + 0.85);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5.6, ang - 0.65, ang + 0.65);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const stacks = Math.min(3, Math.max(0, op.bruiserDrStacks || 0));
+      if (stacks > 0) {
+        ctx.save();
+        const py = -(r + 6.5);
+        const gap = 4.6;
+        const startX = -((stacks - 1) * gap) / 2;
+        for (let si = 0; si < stacks; si++) {
+          ctx.fillStyle = si === 2 ? 'rgba(200, 160, 72, 0.88)' : 'rgba(148, 163, 184, 0.78)';
+          ctx.beginPath();
+          ctx.arc(startX + si * gap, py, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
 
     if (op.id === 'jiaozi' && op.status === 'alive' && !op.isCapturing && enemyMgr.canCapture(enemyMgr.boss)) {
@@ -1294,15 +1327,28 @@ export class TacticalRenderer {
 
   _drawMeleeSlashes(ctx, list) {
     for (const s of list) {
+      const alpha = Math.max(0, s.life / Math.max(0.01, s.maxLife));
+      const rad = s.radius ?? 34;
+      const lw = s.lineWidth ?? 7;
+      const half = s.arcHalf ?? 0.95;
       ctx.save();
-      ctx.globalAlpha = s.life / s.maxLife;
+      ctx.globalAlpha = alpha * 0.85;
       ctx.translate(s.x, s.y);
       ctx.rotate(s.angle);
+      ctx.lineCap = 'round';
       ctx.strokeStyle = s.color;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = lw;
       ctx.beginPath();
-      ctx.arc(0, 0, 34, -0.95, 0.95);
+      ctx.arc(0, 0, rad, -half, half);
       ctx.stroke();
+      if (s.secondaryColor) {
+        ctx.globalAlpha = alpha * 0.52;
+        ctx.strokeStyle = s.secondaryColor;
+        ctx.lineWidth = Math.max(1.2, lw * 0.42);
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(8, rad - lw * 1.15), -half * 0.82, half * 0.82);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }

@@ -10,12 +10,14 @@ import {
 } from './config.js';
 import { ACTIVE_PLAY_BOUNDS, EXTRACTION_POINT, resolveCircleWalls } from './map.js';
 import {
+  JIAOZI_BRUISER_CONFIG,
   applyIncomingDamage,
   executePrimaryAttack,
   executeSkill,
   triggerDash,
   updateDashStep,
   updateOperativeMotion,
+  updateShoulderBashStep,
 } from './character_combat.js';
 import { computeOperativeAI } from './character_ai.js';
 
@@ -30,8 +32,17 @@ export class SquadManager {
   }
 
   _createOperative(cfg, idx, x, y, team) {
+    const isJiaozi = cfg.archetype === 'jiaozi';
+    const maxHp = isJiaozi ? JIAOZI_BRUISER_CONFIG.maxHp : cfg.maxHp;
+    const skillCooldown = isJiaozi ? JIAOZI_BRUISER_CONFIG.bashCooldown : cfg.skillCooldown;
+    const attackCooldown = isJiaozi ? JIAOZI_BRUISER_CONFIG.comboCooldowns[0] : cfg.attackCooldown;
+    const skillName = isJiaozi ? '鐵肩衝撞' : cfg.skillName;
     return {
       ...cfg,
+      maxHp,
+      skillCooldown,
+      attackCooldown,
+      skillName,
       index: idx,
       team,
       x,
@@ -41,7 +52,7 @@ export class SquadManager {
       moveVx: 0,
       moveVy: 0,
       aimAngle: 0,
-      hp: cfg.maxHp,
+      hp: maxHp,
       ammo: cfg.maxAmmo ?? null,
       maxAmmo: cfg.maxAmmo ?? null,
       reloadTimer: 0,
@@ -62,6 +73,16 @@ export class SquadManager {
       hurtTimer: 0,
       bashVisualTimer: 0,
       bashAngle: 0,
+      bruiserComboStep: 0,
+      bruiserComboTimer: 0,
+      bruiserDrStacks: 0,
+      bruiserDrTimer: 0,
+      shoulderBashTimer: 0,
+      shoulderBashDx: 1,
+      shoulderBashDy: 0,
+      shoulderBashHitIds: null,
+      shoulderBashAfterimageTimer: 0,
+      shoulderBashGrantedStack: false,
       captureTimer: 0,
       isCapturing: false,
       afterimageTimer: 0,
@@ -265,6 +286,20 @@ export class SquadManager {
       op.bashVisualTimer = Math.max(0, op.bashVisualTimer - dt);
       op.pulseVisualTimer = Math.max(0, (op.pulseVisualTimer || 0) - dt);
 
+      // 餃子戰士體質：三連拳重置計時（1.1s）與戰意硬骨減傷疊層（3.0s 脫戰歸零）
+      if ((op.bruiserComboTimer || 0) > 0) {
+        op.bruiserComboTimer = Math.max(0, op.bruiserComboTimer - dt);
+        if (op.bruiserComboTimer <= 0) {
+          op.bruiserComboStep = 0;
+        }
+      }
+      if ((op.bruiserDrTimer || 0) > 0) {
+        op.bruiserDrTimer = Math.max(0, op.bruiserDrTimer - dt);
+        if (op.bruiserDrTimer <= 0) {
+          op.bruiserDrStacks = 0;
+        }
+      }
+
       // 彈藥自動換彈與理智值動態變化（純數值狀態，UI 模組只讀渲染）
       if (op.reloadTimer > 0) {
         op.reloadTimer = Math.max(0, op.reloadTimer - dt);
@@ -321,7 +356,9 @@ export class SquadManager {
         }
       }
 
-      if (op.dashTimer > 0) {
+      if ((op.shoulderBashTimer || 0) > 0) {
+        updateShoulderBashStep(op, dt, world);
+      } else if (op.dashTimer > 0) {
         updateDashStep(op, dt, world);
       } else {
         let moveX = 0;
@@ -344,7 +381,12 @@ export class SquadManager {
 
           op.aimAngle = Math.atan2(input.mouseY - op.y, input.mouseX - op.x);
 
-          if (input.mouseDown && op.archetype !== 'panshi' && !world.isManualHammerWielder?.(op)) {
+          if (
+            input.mouseDown &&
+            op.archetype !== 'panshi' &&
+            !world.isManualHammerWielder?.(op) &&
+            !world.isHammerHolderAI?.(op)
+          ) {
             executePrimaryAttack(op, input.mouseX, input.mouseY, world);
           }
         } else {

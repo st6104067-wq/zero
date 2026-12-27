@@ -175,14 +175,19 @@ export class EffectsManager {
     });
   }
 
-  spawnMeleeSlash(x, y, angle, color = COLORS.JIAOZI_ORANGE) {
+  spawnMeleeSlash(x, y, angle, color = COLORS.JIAOZI_ORANGE, opts = {}) {
+    const duration = opts.duration ?? 0.22;
     this.meleeSlashes.push({
       x,
       y,
       angle,
       color,
-      life: 0.22,
-      maxLife: 0.22,
+      secondaryColor: opts.secondaryColor || null,
+      radius: opts.radius ?? 34,
+      lineWidth: opts.lineWidth ?? 7,
+      arcHalf: opts.arcHalf ?? 0.95,
+      life: duration,
+      maxLife: duration,
     });
   }
 
