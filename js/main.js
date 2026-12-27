@@ -577,7 +577,7 @@ function updateHUD() {
             label: 'SKILL',
             maskPct: pct,
             ready,
-            active: false,
+            active: Boolean((op.shoulderBashTimer || 0) > 0 || (op.skillTimer || 0) > 0),
             disabled: op.status !== 'alive',
             low: false,
           });
@@ -709,7 +709,11 @@ function handleKeyDown(e) {
     if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) dx += 1;
     squad.tryDash(squad.active, dx, dy, world);
   } else if (e.code === 'KeyE') {
-    if (!flow.stage?.shouldInterceptSkillKey?.(squad.active) && !world.isManualHammerWielder?.(squad.active)) {
+    if (
+      !flow.stage?.shouldInterceptSkillKey?.(squad.active) &&
+      !world.isManualHammerWielder?.(squad.active) &&
+      !world.isHammerHolderAI?.(squad.active)
+    ) {
       squad.trySkill(squad.active, input.mouseX, input.mouseY, world);
     }
   } else if (e.code === 'KeyG') {

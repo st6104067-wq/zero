@@ -1434,12 +1434,9 @@ export function createStage01Church() {
     },
 
     _hitAltarWithHammer(a, op, aimX, aimY, damage, ctx) {
-      // 祭壇 III：持大錘者皆可破壞
-      if (a.id === 'altar_3') {
-        if (op.id !== this.hammerHolderId) {
-          ctx.effects.showBanner('需要破城大錘', '請切換持錘隊員或靠近掉落的大錘按 E 撿起', 1.8);
-          return false;
-        }
+      // 祭壇禁傷紅線：二階段所有祭壇僅能由持大錘者擊破，徒手與其他攻擊一律 0 傷
+      if (this._phase === 2 && op.id !== this.hammerHolderId) {
+        return false;
       }
 
       if (this._phase === 1) {
@@ -1704,14 +1701,7 @@ export function createStage01Church() {
         }
       }
 
-      for (const a of this.altars) {
-        if (a.destroyed) continue;
-        const d = dist(op.x, op.y, a.x, a.y);
-        if (d > reach + a.radius + 14) continue;
-        if (this._hitAltarWithHammer(a, op, aimX, aimY, damage, ctx)) {
-          hitAny = true;
-        }
-      }
+      // 祭壇禁傷紅線：祭壇僅能由破城大錘 3 下擊破，徒手近戰對祭壇一律造成 0 傷
       return hitAny;
     },
 
@@ -1746,7 +1736,7 @@ export function createStage01Church() {
       if (this.droppedHammer && op.status === 'alive' && dist(op.x, op.y, this.droppedHammer.x, this.droppedHammer.y) <= 88) {
         return true;
       }
-      return this.isManualHammerWielder(op);
+      return this.isManualHammerWielder(op) || this.isHammerHolderAI(op);
     },
 
     isOperativeCharging(op) {
@@ -2544,10 +2534,19 @@ export function createStage01Church() {
         ctx.audio.playRadarPing();
       }
 
-      // 優先鎖定存活輸出（leiming）作為遠程／保持距離的主目標
-      let nearestOp = aliveOps.find((o) => o.id === 'leiming') || aliveOps[0];
+      // 若正受到餃子「鐵肩衝撞」嘲諷（1.5s），優先將仇恨轉移鎖定至嘲諷者以掩護隊友
+      const tauntedOp =
+        (boss.tauntTimer || 0) > 0 && boss.tauntTargetId
+          ? aliveOps.find((o) => o.id === boss.tauntTargetId)
+          : null;
+
+      // 優先鎖定嘲諷者，其次鎖定存活輸出（leiming）作為遠程／保持距離的主目標
+      let nearestOp = tauntedOp || aliveOps.find((o) => o.id === 'leiming') || aliveOps[0];
       let nearestDist = Infinity;
-      if (nearestOp && nearestOp.id === 'leiming') {
+      if (tauntedOp) {
+        nearestDist = dist(boss.x, boss.y, tauntedOp.x, tauntedOp.y);
+        boss.currentTargetId = tauntedOp.id;
+      } else if (nearestOp && nearestOp.id === 'leiming') {
         nearestDist = dist(boss.x, boss.y, nearestOp.x, nearestOp.y);
       } else {
         for (const op of aliveOps) {
@@ -2560,13 +2559,15 @@ export function createStage01Church() {
       }
 
       // 另行偵測距離 Boss 最近的存活隊員（含衝前排的 jiaozi／舉盾卡位的 panshi），供近身揮翅觸發
-      let closestOp = aliveOps[0];
-      let closestDist = Infinity;
-      for (const op of aliveOps) {
-        const d = dist(boss.x, boss.y, op.x, op.y);
-        if (d < closestDist) {
-          closestDist = d;
-          closestOp = op;
+      let closestOp = tauntedOp || aliveOps[0];
+      let closestDist = tauntedOp ? dist(boss.x, boss.y, tauntedOp.x, tauntedOp.y) : Infinity;
+      if (!tauntedOp) {
+        for (const op of aliveOps) {
+          const d = dist(boss.x, boss.y, op.x, op.y);
+          if (d < closestDist) {
+            closestDist = d;
+            closestOp = op;
+          }
         }
       }
 

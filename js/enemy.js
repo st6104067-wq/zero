@@ -607,12 +607,26 @@ export class EnemyManager {
         continue;
       }
 
+      if (t.tauntTimer > 0) {
+        t.tauntTimer = Math.max(0, t.tauntTimer - dt);
+        if (t.tauntTimer <= 0) {
+          t.tauntTargetId = null;
+        }
+      }
+
       const aliveOps = squad.operatives.filter((o) => o.status === 'alive');
       if (aliveOps.length === 0) continue;
+
+      const tauntedOp =
+        this.phase === 2 && t.tauntTimer > 0 && t.tauntTargetId
+          ? aliveOps.find((o) => o.id === t.tauntTargetId)
+          : null;
 
       let targetOp = aliveOps[0];
       if (this.phase === 1) {
         targetOp = squad.active.status === 'alive' ? squad.active : aliveOps[0];
+      } else if (tauntedOp) {
+        targetOp = tauntedOp;
       } else if (t.preferDpsTarget) {
         const dpsTarget = aliveOps.find((o) => o.id === 'leiming');
         if (dpsTarget) {

@@ -7,7 +7,7 @@
 
 import { dist } from './config.js';
 import { EXTRACTION_POINT, getSteerPoint, segmentHitsWall } from './map.js';
-import { executePrimaryAttack, executeSkill, triggerDash } from './character_combat.js';
+import { JIAOZI_BRUISER_CONFIG, executePrimaryAttack, executeSkill, triggerDash } from './character_combat.js';
 
 export const AI_TUNING = {
   // 開發用調參面板即時倍率（預設 1.0，不改變原有手感）
@@ -809,102 +809,120 @@ function _panshiShieldGuardAI(op, dt, world) {
   return _blendWithSpacing(op, n.x, n.y, world, 0.72);
 }
 
-// 4. 餃子（近戰側翼・免疫精神）
-//    - 完全無視理智波紋躲避權重（母體植入體免疫精神攻擊）
-//    - Boss 硬直／可破綻或威脅隊友時積極貼近重擊爆發，打完立刻拉開
-//    - 平時靈活側翼游走並保持隊友間距；看到地上紅圈適時拉開（仍略慢於玩家手動）
+// 4. 餃子（近戰戰士體質・免疫精神）
+//    - 若持有大錘（isHammerHolderAI 為真），立即跳過戰士 AI，禁止雙 AI 疊加速度
+//    - 空手時在近戰範圍內使用三連重拳清怪；小兵逼近隊友或脫困 Boss 位於衝撞距離且 E 就緒時，主動施放鐵肩衝撞解圍
+//    - 完全無視理智波紋躲避權重（母體植入體免疫精神攻擊）；絕不空手攻擊 Stage 01 祭壇或休眠 Boss
 function _jiaoziFlankFinisherAI(op, dt, world) {
-  // 若目前正由關卡的破城大錘 AI 接管移動與蓄力，避免重複疊加移動速度
-  if (world.isHammerHolderAI?.(op)) {
+  // 若目前正由關卡的破城大錘 AI 接管移動與蓄力，或正在鐵肩衝撞中，避免重複疊加移動速度
+  if (world.isHammerHolderAI?.(op) || (op.shoulderBashTimer || 0) > 0) {
     return { x: 0, y: 0 };
   }
+
+  const cfg = JIAOZI_BRUISER_CONFIG;
   const boss = world.getBoss();
+  const bossFreed = Boolean(
+    boss && !boss.dead && !boss.captured && !boss.dormant && !boss.invulnerable && !world.canCaptureBoss(boss)
+  );
   const panshi = world.getOperativeById?.('panshi');
   const activeOp = world.getActiveOperative?.();
+  const aliveAllies = (world.getAliveOperatives?.() || []).filter((a) => a && a !== op);
   const turnRate = AI_TUNING.aimTurnRate.jiaozi;
 
-  // 打完重擊後的強制拉開期
-  if (op.postStrikeRetreatTimer > 0 && boss) {
-    const d = Math.max(1, dist(op.x, op.y, boss.x, boss.y));
-    _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
-    const awayX = (op.x - boss.x) / d;
-    const awayY = (op.y - boss.y) / d;
-    return _blendWithSpacing(op, awayX, awayY, world, 0.7);
+  const aoeThreat = _getActiveAoeThreat(op, world);
+  // 餃子完全免疫精神 → 明確忽略理智波紋躲避權重
+
+  // 尋找逼近隊友的小兵（解圍優先）與最近可視小兵
+  const minions = world.getMinions?.() || [];
+  let peelMinion = null;
+  let peelBestD = Infinity;
+  let nearestMinion = null;
+  let nearestMinionD = Infinity;
+  for (const m of minions) {
+    if (!m || m.dead) continue;
+    const dSelf = dist(op.x, op.y, m.x, m.y);
+    if (dSelf < 320 && !segmentHitsWall(op.x, op.y, m.x, m.y)) {
+      if (dSelf < nearestMinionD) {
+        nearestMinionD = dSelf;
+        nearestMinion = m;
+      }
+      const threateningAlly = aliveAllies.some((ally) => dist(ally.x, ally.y, m.x, m.y) <= 130);
+      if (threateningAlly && dSelf < peelBestD) {
+        peelBestD = dSelf;
+        peelMinion = m;
+      }
+    }
   }
 
-  const aoeThreat = _getActiveAoeThreat(op, world);
-  // 餃子完全免疫精神 → 明確忽略理智波紋躲避權重（rippleWeight = 0）
+  const targetMinion = peelMinion || nearestMinion;
+  const dMinion = targetMinion ? dist(op.x, op.y, targetMinion.x, targetMinion.y) : Infinity;
+  const dBoss = bossFreed ? dist(op.x, op.y, boss.x, boss.y) : Infinity;
+  const hasBossLos = bossFreed ? !segmentHitsWall(op.x, op.y, boss.x, boss.y) : false;
 
-  // 祭壇未全毀時協助砸祭壇
-  const altarTarget = world.getAltarTarget?.(op);
-  if (altarTarget && op.attackCd <= 0 && boss?.invulnerable) {
-    const ad = dist(op.x, op.y, altarTarget.x, altarTarget.y);
-    _turnToward(op, Math.atan2(altarTarget.y - op.y, altarTarget.x - op.x), turnRate, dt);
-    if (ad <= op.meleeReach + altarTarget.radius + 14 && !segmentHitsWall(op.x, op.y, altarTarget.x, altarTarget.y)) {
-      executePrimaryAttack(op, altarTarget.x, altarTarget.y, world);
+  // 紅圈時適時拉開（仍略慢於玩家手動反應）
+  if (aoeThreat && aoeThreat.reacted) {
+    const away = _awayFromZone(op, aoeThreat.zone);
+    if (bossFreed) _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
+    return _blendWithSpacing(op, away.x, away.y, world, 0.45);
+  }
+
+  // 1) 小兵逼近隊友且 E 冷卻就緒 → 主動施放鐵肩衝撞解圍
+  const bashMaxRange = cfg.bashDistance + 24;
+  if (peelMinion && op.skillCd <= 0 && peelBestD <= bashMaxRange + (peelMinion.radius || 12)) {
+    _turnToward(op, Math.atan2(peelMinion.y - op.y, peelMinion.x - op.x), turnRate * 1.4, dt);
+    if (executeSkill(op, peelMinion.x, peelMinion.y, world)) {
       return { x: 0, y: 0 };
     }
   }
 
-  const bigWindow = Boolean(
-    boss && !boss.invulnerable && !world.canCaptureBoss(boss) &&
-    (boss.stunTimer > 0 || boss.blindTimer > 0 || boss.state === 'stunned')
-  );
-  const threateningAlly = Boolean(
-    boss && !boss.invulnerable && !world.canCaptureBoss(boss) &&
-    world.getAliveOperatives().some((ally) => ally !== op && dist(ally.x, ally.y, boss.x, boss.y) <= 105)
-  );
-  const canBurst = Boolean(boss && op.attackCd <= 0 && (bigWindow || threateningAlly));
-
-  // Utility 評分：evade_aoe / dps_chase (burst) / cover_ally / keep_distance (flank)
-  const scores = {
-    evade_aoe: aoeThreat && aoeThreat.reacted ? 1.55 : 0,
-    dps_chase: canBurst ? (bigWindow ? 1.4 : 1.12) : 0,
-    cover_ally: threateningAlly ? 0.98 : 0,
-    keep_distance: 0.72,
-  };
-  const intent = _pickBestUtilityIntent(op, scores);
-
-  // 紅圈時適時拉開（仍略慢於玩家手動反應，不瞬間 0 幀瞬閃）
-  if (intent === 'evade_aoe' && aoeThreat && aoeThreat.reacted) {
-    const away = _awayFromZone(op, aoeThreat.zone);
-    if (boss) _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
-    return _blendWithSpacing(op, away.x, away.y, world, 0.45);
+  // 2) 空手近戰清怪：範圍內施放三連重拳，否則主動貼近清怪
+  if (targetMinion && (peelMinion || dMinion <= 230 || !bossFreed)) {
+    _turnToward(op, Math.atan2(targetMinion.y - op.y, targetMinion.x - op.x), turnRate * 1.2, dt);
+    const punchRange = cfg.comboReach + (targetMinion.radius || 12) + 6;
+    if (dMinion <= punchRange) {
+      if (op.attackCd <= 0) {
+        executePrimaryAttack(op, targetMinion.x, targetMinion.y, world);
+      }
+      return { x: 0, y: 0 };
+    }
+    const st = _steerToward(op, targetMinion.x, targetMinion.y);
+    return _blendWithSpacing(op, st.x, st.y, world, 0.45);
   }
 
-  // 可破綻／威脅窗口：積極貼近爆發
-  if ((intent === 'dps_chase' || intent === 'cover_ally') && canBurst && boss) {
-    const d = dist(op.x, op.y, boss.x, boss.y);
-    _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
-    if (d <= op.lungeDist + op.meleeReach + 10 && !segmentHitsWall(op.x, op.y, boss.x, boss.y)) {
-      executePrimaryAttack(op, boss.x, boss.y, world);
-      return { x: 0, y: 0 };
+  // 3) 脫困 Boss 戰：衝撞距離且 E 就緒時主動鐵肩衝撞嘲諷掩護隊友；近戰範圍內打三連重拳
+  if (bossFreed) {
+    _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate * 1.15, dt);
+    if (
+      op.skillCd <= 0 &&
+      hasBossLos &&
+      dBoss >= 50 &&
+      dBoss <= cfg.bashDistance + boss.radius + 22
+    ) {
+      if (executeSkill(op, boss.x, boss.y, world)) {
+        return { x: 0, y: 0 };
+      }
+    }
+    const bossPunchRange = cfg.comboReach + boss.radius + 8;
+    if (dBoss <= bossPunchRange && hasBossLos) {
+      if (op.attackCd <= 0) {
+        executePrimaryAttack(op, boss.x, boss.y, world);
+      }
+      return _blendWithSpacing(op, 0, 0, world, 0.35);
     }
     const st = _steerToward(op, boss.x, boss.y);
     return _blendWithSpacing(op, st.x, st.y, world, 0.55);
   }
 
-  // 平時靈活側翼游走（不死貼 Boss 送血，保持與磐石和隊友自然間距）
+  // 4) 無小兵且 Boss 尚未脫困（空手護衛狀態）：跟隨隊伍側翼掩護，不碰祭壇
   const anchor = panshi && panshi.status === 'alive' ? panshi : activeOp || op;
-  let flankX;
-  let flankY;
-  if (boss) {
-    const angBossToAnchor = Math.atan2(anchor.y - boss.y, anchor.x - boss.x);
-    const flankAngle = angBossToAnchor + op.aiStrafeDir * 0.92;
-    const flankRadius = 158;
-    flankX = boss.x + Math.cos(flankAngle) * flankRadius;
-    flankY = boss.y + Math.sin(flankAngle) * flankRadius;
-    _turnToward(op, Math.atan2(boss.y - op.y, boss.x - op.x), turnRate, dt);
-  } else {
-    const sideAngle = anchor.aimAngle + Math.PI + op.aiStrafeDir * 0.78;
-    flankX = anchor.x + Math.cos(sideAngle) * AI_TUNING.spacingIdeal;
-    flankY = anchor.y + Math.sin(sideAngle) * AI_TUNING.spacingIdeal;
-    _turnToward(op, anchor.aimAngle, turnRate, dt);
-  }
+  const sideAngle = (anchor.aimAngle ?? -Math.PI / 2) + Math.PI * 0.5 * (op.aiStrafeDir || 1);
+  const flankX = anchor.x + Math.cos(sideAngle) * AI_TUNING.spacingIdeal;
+  const flankY = anchor.y + Math.sin(sideAngle) * AI_TUNING.spacingIdeal;
+  _turnToward(op, anchor.aimAngle ?? -Math.PI / 2, turnRate, dt);
 
   const st = _steerToward(op, flankX, flankY);
   if (st.dist > 18) {
-    return _blendWithSpacing(op, st.x, st.y, world, 0.85);
+    return _blendWithSpacing(op, st.x, st.y, world, 0.8);
   }
-  return _blendWithSpacing(op, 0, 0, world, 0.85);
+  return _blendWithSpacing(op, 0, 0, world, 0.8);
 }
