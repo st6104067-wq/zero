@@ -399,7 +399,9 @@ export class SquadManager {
         const san = op.sanity ?? 100;
         const sanityMult = op.sanityImmune ? 1.0 : san < 20 ? 0.78 : san < 50 ? 0.9 : 1.0;
         const overMult = op.archetype === 'leiming' && op.skillTimer > 0 ? 1.24 : 1.0;
-        const shieldMult = op.archetype === 'panshi' && op.shieldRaised ? (op.shieldMoveMult ?? 0.6) : 1.0;
+        const isWieldingHammer = world.isManualHammerWielder?.(op) || world.isHammerHolderAI?.(op);
+        const shieldMult =
+          op.archetype === 'panshi' && op.shieldRaised && !isWieldingHammer ? (op.shieldMoveMult ?? 0.6) : 1.0;
         updateOperativeMotion(op, moveX, moveY, dt, evadeMult * sanityMult * overMult * shieldMult);
       }
     }

@@ -116,6 +116,7 @@ const world = {
   interruptBossCharge: (boss) => flow.stage?.interruptBossCharge?.(boss, flowContext) || false,
   getHazardZones: () => flow.stage?.getHazardZones?.() || [],
   getSanityRipples: () => flow.stage?.getSanityRipples?.() || [],
+  getIncomingFeathers: () => flow.stage?.getIncomingFeathers?.() || [],
   getLeimingSurvivalConfig: (op) => flow.stage?.getLeimingSurvivalConfig?.(op) || null,
   hasContactedAnomaly: () => flow.hasContactedAnomaly,
   isHammerHolderAI: (op) => flow.stage?.isHammerHolderAI?.(op) || false,
@@ -803,7 +804,11 @@ canvas.addEventListener('mousedown', (e) => {
   }
   if (e.button === 0 && flow.isSimulationRunning() && !flow.stage?.isInputLocked?.()) {
     input.mouseDown = true;
-    if (squad.active?.archetype === 'panshi' && !world.isManualHammerWielder?.(squad.active)) {
+    if (
+      squad.active?.archetype === 'panshi' &&
+      !world.isManualHammerWielder?.(squad.active) &&
+      !world.isHammerHolderAI?.(squad.active)
+    ) {
       squad.tryAttack(squad.active, input.mouseX, input.mouseY, world);
     }
   }

@@ -13,6 +13,7 @@ import {
   segmentHitsWall,
   setActiveMap,
 } from './map.js';
+import { PANSHI_SHIELD_CONFIG, canPanshiBlockFeather } from './character_combat.js';
 
 const T = 18; // 加厚實心教堂牆體
 const CATHEDRAL_WIDTH = 1280;
@@ -1874,6 +1875,7 @@ export function createStage01Church() {
           const activeOp = ctx.squad.active;
           if (activeOp && activeOp.status === 'alive' && dist(activeOp.x, activeOp.y, this.droppedHammer.x, this.droppedHammer.y) <= 88) {
             this.hammerHolderId = activeOp.id;
+            if (activeOp.archetype === 'panshi') activeOp.shieldRaised = false;
             this.droppedHammer = null;
             this.manualHammerControl = false; // 撿起後自動轉 AI，讓玩家切給其他隊友護衛
             this.hammerChargeTimer = 0;
@@ -1896,6 +1898,9 @@ export function createStage01Church() {
           this.hammerManualHolding = false;
           this.hammerInterruptStun = 0;
         } else {
+          if (hasIntactAltarForHammer && holder.archetype === 'panshi' && holder.shieldRaised) {
+            holder.shieldRaised = false;
+          }
           const otherAlive = ctx.squad.operatives.filter((o) => o.status === 'alive' && o !== holder);
 
           // 只要還有未破祭壇與其他存活隊友且玩家未主動切回持槌者 → 自動交由 AI 控制並切換玩家操控給護衛隊友
@@ -2484,19 +2489,63 @@ export function createStage01Church() {
           this.freedFeathers.splice(i, 1);
           continue;
         }
-        let hitOp = false;
+        const segX = f.x - prevX;
+        const segY = f.y - prevY;
+        const segLenSq = segX * segX + segY * segY;
+        let hitTarget = null;
+        let bestT = Infinity;
         for (const op of aliveOps) {
-          if (dist(f.x, f.y, op.x, op.y) <= op.radius + FREED_ANGEL_CONFIG.featherRadius) {
-            const kbX = Math.cos(f.angle) * 260;
-            const kbY = Math.sin(f.angle) * 260;
-            ctx.squad.damageOperative(op, FREED_ANGEL_CONFIG.featherDamage, ctx.world, kbX, kbY);
-            ctx.effects.spawnHitSparks(f.x, f.y, f.angle + Math.PI, 10, '#B84255');
-            ctx.effects.triggerRedFlash(0.12);
-            hitOp = true;
-            break;
+          const hitR = op.radius + FREED_ANGEL_CONFIG.featherRadius;
+          let t = 1;
+          let nearX = f.x;
+          let nearY = f.y;
+          if (segLenSq > 1e-6) {
+            t = clamp(((op.x - prevX) * segX + (op.y - prevY) * segY) / segLenSq, 0, 1);
+            nearX = prevX + segX * t;
+            nearY = prevY + segY * t;
+          }
+          if (dist(nearX, nearY, op.x, op.y) <= hitR && t < bestT) {
+            bestT = t;
+            hitTarget = op;
           }
         }
-        if (hitOp) {
+        if (hitTarget) {
+          const kbX = Math.cos(f.angle) * 260;
+          const kbY = Math.sin(f.angle) * 260;
+          const featherBlocked = canPanshiBlockFeather(hitTarget, f.vx, f.vy, ctx.world);
+          if (featherBlocked) {
+            const dealt = ctx.squad.damageOperative(
+              hitTarget,
+              FREED_ANGEL_CONFIG.featherDamage,
+              ctx.world,
+              kbX,
+              kbY,
+              { isFeather: true }
+            );
+            if (!dealt) {
+              ctx.audio.playShieldBlock();
+            }
+            const shieldX = hitTarget.x + Math.cos(hitTarget.aimAngle) * 20;
+            const shieldY = hitTarget.y + Math.sin(hitTarget.aimAngle) * 20;
+            ctx.effects.spawnShieldFeatherBlock(shieldX, shieldY, hitTarget.aimAngle, {
+              opX: hitTarget.x,
+              opY: hitTarget.y,
+              sparkColor: PANSHI_SHIELD_CONFIG.blockSparkColor,
+              metalColor: PANSHI_SHIELD_CONFIG.blockMetalColor,
+              ashColors: PANSHI_SHIELD_CONFIG.blockFeatherAshColors,
+            });
+          } else {
+            ctx.squad.damageOperative(
+              hitTarget,
+              FREED_ANGEL_CONFIG.featherDamage,
+              ctx.world,
+              kbX,
+              kbY,
+              { isFeather: true, unblockable: true }
+            );
+            ctx.effects.spawnHitSparks(f.x, f.y, f.angle + Math.PI, 10, '#B84255');
+            ctx.effects.triggerRedFlash(0.12);
+          }
           this.freedFeathers.splice(i, 1);
         }
       }
@@ -3750,6 +3799,10 @@ export function createStage01Church() {
 
     getSanityRipples() {
       return this.freedMode && Array.isArray(this.freedSanityRipples) ? this.freedSanityRipples : [];
+    },
+
+    getIncomingFeathers() {
+      return this.freedMode && Array.isArray(this.freedFeathers) ? this.freedFeathers : [];
     },
 
     getLeimingSurvivalConfig(op) {

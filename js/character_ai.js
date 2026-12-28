@@ -732,18 +732,43 @@ function _findChargingAllyToGuard(panshi, world) {
   return best;
 }
 
+function _findNearestIncomingFeather(op, world) {
+  const feathers = world.getIncomingFeathers?.() || [];
+  let best = null;
+  let bestDist = Infinity;
+  for (const f of feathers) {
+    if (!f) continue;
+    const vx = f.vx || 0;
+    const vy = f.vy || 0;
+    const spd = Math.hypot(vx, vy);
+    if (spd < 10) continue;
+    const dx = op.x - f.x;
+    const dy = op.y - f.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 520) continue;
+    const approachCos = (vx * dx + vy * dy) / (spd * Math.max(1, d));
+    if (approachCos < 0.45) continue;
+    if (d < bestDist) {
+      bestDist = d;
+      best = f;
+    }
+  }
+  return best;
+}
+
 // 3. 磐石（純重盾前排）
 //    - 最高優先：若場上有其他存活隊友正在蓄力（如大錘蓄力），立即移動至「蓄力者與最近威脅之間」舉盾掩護
-//    - 維持隊伍與 Boss 之間的正面軸線，適中距離主動舉盾朝向 Boss（不靠近連砍）
+//    - 維持隊伍與 Boss 之間的正面軸線，適中距離主動舉盾朝向脫困 Boss 或最近朝自己飛來的黑羽
 //    - Boss 蓄力／前搖且 E 技「破勢盾震」就緒時，帶短暫延遲嘗試靠近並施放打斷
 //    - 紅圈時緩慢評估橫移避難，但舉盾移速只有 60%，不一定每次躲掉
 function _panshiShieldGuardAI(op, dt, world) {
-  // 若磐石本人自己正由大錘 AI 接管或正在蓄力，不與大錘／蓄力邏輯衝突
-  if (world.isHammerHolderAI?.(op) || _isAllyCharging(op, world)) {
+  // 若磐石本人自己正由大錘 AI／手動持錘接管或正在蓄力，不與大錘／蓄力邏輯衝突
+  if (world.isHammerHolderAI?.(op) || world.isManualHammerWielder?.(op) || _isAllyCharging(op, world)) {
     return { x: 0, y: 0 };
   }
 
   const turnRate = AI_TUNING.aimTurnRate.panshi;
+  const incomingFeather = _findNearestIncomingFeather(op, world);
 
   // === 最高優先：掩護蓄力中的隊友（覆蓋一般巡邏／跟隨／其他非蓄力隊友） ===
   const guardTask = _findChargingAllyToGuard(op, world);
@@ -769,7 +794,12 @@ function _panshiShieldGuardAI(op, dt, world) {
       faceAngle = ang;
     }
 
-    _turnToward(op, faceAngle, turnRate * 1.4, dt);
+    if (incomingFeather) {
+      faceAngle = Math.atan2(-incomingFeather.vy, -incomingFeather.vx);
+      _turnToward(op, faceAngle, turnRate * 2.2, dt);
+    } else {
+      _turnToward(op, faceAngle, turnRate * 1.4, dt);
+    }
     op.shieldRaised = true;
 
     // 若磐石 → guardPos 直線穿過蓄力隊友碰撞半徑，先沿外圓切線繞側邊一拍，再切進正面保護位
@@ -823,6 +853,7 @@ function _panshiShieldGuardAI(op, dt, world) {
   }
 
   const boss = world.getBoss();
+  const bossFreedActive = Boolean(boss && !boss.invulnerable && !boss.dead && !boss.captured);
   const altarTarget = world.getAltarTarget?.(op);
   const jiaozi = world.getOperativeById?.('jiaozi');
   const leiming = world.getOperativeById?.('leiming');
@@ -834,20 +865,34 @@ function _panshiShieldGuardAI(op, dt, world) {
     ? leiming
     : activeOp || op;
 
-  // 自然決策節奏更新目標
-  if (op.aiDecisionTimer <= 0 || !op.aiCachedTarget || op.aiCachedTarget.dead || op.aiCachedTarget.destroyed) {
+  // 自然決策節奏更新目標（脫困 Boss 存活時優先鎖定 Boss，避免側身對小兵吃滿黑羽）
+  if (
+    bossFreedActive ||
+    op.aiDecisionTimer <= 0 ||
+    !op.aiCachedTarget ||
+    op.aiCachedTarget.dead ||
+    op.aiCachedTarget.destroyed
+  ) {
     op.aiDecisionTimer = _randRange(AI_TUNING.decisionMin, AI_TUNING.decisionMax) * Math.max(0.2, AI_TUNING.reactionDelayScale ?? 1.0);
-    op.aiCachedTarget = (boss && !boss.invulnerable ? boss : altarTarget) || _findNearestVisibleMinion(op, world, 280) || boss;
+    op.aiCachedTarget = (bossFreedActive ? boss : altarTarget) || _findNearestVisibleMinion(op, world, 280) || boss;
   }
 
-  const target = op.aiCachedTarget || boss;
+  const target = (bossFreedActive ? boss : op.aiCachedTarget) || boss;
   if (!target) return { x: 0, y: 0 };
 
   const dTarget = Math.max(1, dist(op.x, op.y, target.x, target.y));
   const hasLos = !segmentHitsWall(op.x, op.y, target.x, target.y);
-  _turnToward(op, Math.atan2(target.y - op.y, target.x - op.x), turnRate, dt);
-
   const isCharging = target === boss && _getBossChargeState(boss, world);
+
+  // 舉盾朝向：若有朝自己飛來的黑羽，立即正面對準黑羽來向；否則面對脫困 Boss／目標
+  if (incomingFeather) {
+    const featherFace = Math.atan2(-incomingFeather.vy, -incomingFeather.vx);
+    _turnToward(op, featherFace, turnRate * 2.2, dt);
+  } else {
+    const faceRate = op.shieldRaised || isCharging || bossFreedActive ? turnRate * 1.45 : turnRate;
+    _turnToward(op, Math.atan2(target.y - op.y, target.x - op.x), faceRate, dt);
+  }
+
   const aoeThreat = _getActiveAoeThreat(op, world);
   const ripple = _getSanityRippleScore(op, world);
   const rng = op.pulseRange ?? 140;
@@ -872,7 +917,7 @@ function _panshiShieldGuardAI(op, dt, world) {
         executeSkill(op, boss.x, boss.y, world);
       }
     } else if (intent === 'support_interrupt') {
-      op.shieldRaised = false;
+      op.shieldRaised = Boolean(incomingFeather);
       const st = _steerToward(op, boss.x, boss.y);
       return _blendWithSpacing(op, st.x, st.y, world, 0.4);
     }
@@ -882,7 +927,7 @@ function _panshiShieldGuardAI(op, dt, world) {
 
   // 紅圈緩慢評估橫移（舉盾時 60% 移速，刻意不收盾、不滑步，因此不一定每次都能躲掉）
   if (intent === 'evade_aoe' && aoeThreat && aoeThreat.reacted) {
-    op.shieldRaised = hasLos && (isCharging || dTarget <= 260);
+    op.shieldRaised = Boolean(incomingFeather) || (hasLos && (isCharging || dTarget <= 260));
     const away = _awayFromZone(op, aoeThreat.zone);
     // 帶輕微側向成分維持正面盾線
     const lx = -away.y * 0.25 * op.aiStrafeDir;
@@ -901,7 +946,7 @@ function _panshiShieldGuardAI(op, dt, world) {
   }
 
   const st = _steerToward(op, guardX, guardY);
-  const shouldRaise = hasLos && (isCharging || dTarget <= 250 || st.dist <= 46);
+  const shouldRaise = Boolean(incomingFeather) || (hasLos && (isCharging || bossFreedActive || dTarget <= 250 || st.dist <= 46));
   op.shieldRaised = shouldRaise;
 
   let mx = 0;

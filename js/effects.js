@@ -55,6 +55,59 @@ export class EffectsManager {
     }
   }
 
+  // 磐石正面舉盾截斷黑羽：低飽和暗金／鐵灰微火花＋羽毛消散粒子（不遮擋血條與角色輪廓）
+  spawnShieldFeatherBlock(x, y, shieldAngle = 0, opts = {}) {
+    const sparkColor = opts.sparkColor || '#C8A864';
+    const metalColor = opts.metalColor || '#94A3B8';
+    const ashColors = opts.ashColors || ['#475569', '#64748B', '#334155'];
+
+    // 1) 盾面暗金／鐵灰微火花（向外扇形飛濺）
+    for (let i = 0; i < 6; i++) {
+      const a = shieldAngle + (Math.random() - 0.5) * 1.65;
+      const spd = 85 + Math.random() * 115;
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 4,
+        y: y + (Math.random() - 0.5) * 4,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        color: i % 2 === 0 ? sparkColor : metalColor,
+        size: 1.4 + Math.random() * 1.1,
+        life: 0.14 + Math.random() * 0.1,
+        maxLife: 0.24,
+      });
+    }
+
+    // 2) 黑羽被截斷後的鐵灰細碎消散羽屑
+    for (let i = 0; i < 5; i++) {
+      const a = shieldAngle + (Math.random() - 0.5) * 2.1;
+      const spd = 55 + Math.random() * 90;
+      this.breachDebris.push({
+        x: x + (Math.random() - 0.5) * 5,
+        y: y + (Math.random() - 0.5) * 5,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        w: 3.2 + Math.random() * 2.4,
+        h: 1.4 + Math.random() * 1.0,
+        rot: shieldAngle + (Math.random() - 0.5) * 1.2,
+        vrot: (Math.random() - 0.5) * 10,
+        color: ashColors[i % ashColors.length],
+        life: 0.2 + Math.random() * 0.14,
+        maxLife: 0.34,
+      });
+    }
+
+    // 3) 極細暗金／鐵灰盾緣微閃弧線
+    if (opts.opX !== undefined && opts.opY !== undefined) {
+      this.spawnMeleeSlash(opts.opX, opts.opY, shieldAngle, sparkColor, {
+        secondaryColor: metalColor,
+        radius: 22,
+        lineWidth: 2.0,
+        arcHalf: 0.78,
+        duration: 0.12,
+      });
+    }
+  }
+
   spawnRipple(x, y, { color = '#D4A848', maxRadius = 110, duration = 0.55, count = 2, lineWidth = 1.0 } = {}) {
     for (let i = 0; i < count; i++) {
       this.rippleRings.push({
