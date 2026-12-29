@@ -250,6 +250,16 @@ export class SquadManager {
     return executeSkill(op, aimX, aimY, world);
   }
 
+  tryReload(op, world) {
+    if (!op || op.status !== 'alive' || op.isCapturing) return false;
+    if (world?.isManualHammerWielder?.(op) || world?.isHammerHolderAI?.(op)) return false;
+    if (!op.maxAmmo || op.maxAmmo <= 0) return false;
+    if ((op.reloadTimer || 0) > 0) return false;
+    if ((op.ammo ?? op.maxAmmo) >= op.maxAmmo) return false;
+    op.reloadTimer = op.reloadDuration || 1.3;
+    return true;
+  }
+
   damageOperative(op, baseDamage, world, knockX = 0, knockY = 0, opts = {}) {
     const isControlled = op.index === this.activeIndex;
     const result = applyIncomingDamage(op, baseDamage, isControlled, world, knockX, knockY, opts);
