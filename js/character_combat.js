@@ -513,6 +513,7 @@ export function executeSkill(op, aimX, aimY, world) {
 
   // 磐石：E 鍵破勢盾震（原地扇形打斷蓄力、0.1s 微頓幀、1.2s 短硬直、無位移無浮字）
   if (op.archetype === 'panshi') {
+    if (isPanshiWieldingHammer(op, world)) return false;
     if (op.skillCd > 0) return false;
     op.skillCd = op.skillCooldown;
     op.pulseVisualTimer = 0.34;
@@ -548,7 +549,7 @@ export function executeSkill(op, aimX, aimY, world) {
     }
 
     const boss = world.getBoss();
-    if (boss) {
+    if (boss && !boss.dead && !boss.captured && !boss.dormant && !boss.invulnerable) {
       const d = dist(op.x, op.y, boss.x, boss.y);
       if (d <= rng + boss.radius + 16) {
         const dot = ((boss.x - op.x) * cosA + (boss.y - op.y) * sinA) / Math.max(1, d);

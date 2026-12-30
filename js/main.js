@@ -306,6 +306,22 @@ function updateMouseWorld() {
   mouseScreenOffset.dy = (res.ty - WORLD_HEIGHT / 2) / Math.max(0.5, camera.baseZoom);
 }
 
+function playerSwitchTo(index) {
+  if (squad.switchTo(index, effects, audio)) {
+    flow.stage?.onPlayerSwitchOperative?.(squad.active);
+    return true;
+  }
+  return false;
+}
+
+function playerCycleActive() {
+  if (squad.cycleActive(effects, audio)) {
+    flow.stage?.onPlayerSwitchOperative?.(squad.active);
+    return true;
+  }
+  return false;
+}
+
 function buildSquadCards() {
   squadCardsEl.innerHTML = '';
   cardElements = squad.operatives.map((op) => {
@@ -360,8 +376,8 @@ function buildSquadCards() {
     `;
     card.addEventListener('click', () => {
       audio.unlock();
-      if (flow.isSimulationRunning()) {
-        squad.switchTo(op.index, effects, audio);
+      if (flow.isSimulationRunning() && !flow.stage?.isInputLocked?.()) {
+        playerSwitchTo(op.index);
       }
     });
     squadCardsEl.appendChild(card);
@@ -695,13 +711,13 @@ function handleKeyDown(e) {
   }
 
   if (e.code === 'Digit1' || e.code === 'Numpad1') {
-    squad.switchTo(0, effects, audio);
+    playerSwitchTo(0);
   } else if (e.code === 'Digit2' || e.code === 'Numpad2') {
-    squad.switchTo(1, effects, audio);
+    playerSwitchTo(1);
   } else if (e.code === 'Digit3' || e.code === 'Numpad3') {
-    squad.switchTo(2, effects, audio);
+    playerSwitchTo(2);
   } else if (e.code === 'Tab') {
-    squad.cycleActive(effects, audio);
+    playerCycleActive();
   } else if (e.code === 'Space') {
     let dx = 0;
     let dy = 0;

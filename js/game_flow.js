@@ -67,12 +67,14 @@ export class GameFlowStateMachine {
   }
 
   restartStage(ctx) {
+    if (typeof window !== 'undefined') window.__ALL_AI_DEMO = false;
     if (this.stageFactory) {
       this.startStage(this.stageFactory, ctx);
     }
   }
 
   returnToStageSelect() {
+    if (typeof window !== 'undefined') window.__ALL_AI_DEMO = false;
     this.pendingNextState = null;
     this.stampTimer = 0;
     this.resultPayload = null;
