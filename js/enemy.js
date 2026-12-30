@@ -195,7 +195,7 @@ export class EnemyManager {
   }
 
   _triggerBerserk(effects, audio) {
-    if (this.berserk) return;
+    if (this.berserk || this.boss?.disableManualCapture) return;
     this.berserk = true;
     audio.playTimeStopWarn();
     effects.addShake(11, 0.3);
@@ -496,9 +496,9 @@ export class EnemyManager {
         }
       }
     } else {
-      // 3. 第二階段：45 秒未拿下強制進入情況 B 狂暴
+      // 3. 第二階段：45 秒未拿下強制進入情況 B 狂暴（僅限支援活捉收容的關卡，如 Sector 00）
       this.phase2Elapsed += dt;
-      if (!this.berserk && this.phase2Elapsed >= ANOMALY_CONFIG.berserkTimeLimit) {
+      if (!this.berserk && !this.boss?.disableManualCapture && this.phase2Elapsed >= ANOMALY_CONFIG.berserkTimeLimit) {
         this._triggerBerserk(effects, audio);
       }
     }

@@ -66,6 +66,7 @@ export const FREED_ANGEL_CONFIG = {
   sanityRippleSpeed: 320,
   sanityRippleMaxRadius: 1100,
   sanityRippleDrain: 14,
+  lookAwaySanityRegen: 5.0, // 背對／側身避視線時理智回復速率（高於 8.0s/-14 波紋均耗 1.75/s，避免 AI 雷鳴永久停火）
 
   // 2) 單根巨型蓄力黑羽（遠程高傷，可側閃或由磐石舉盾格擋）
   featherCooldown: 4.6,
@@ -2049,18 +2050,34 @@ export function createStage01Church() {
       const boss = ctx.enemyMgr.boss;
       const activeOp = ctx.squad.active;
 
-      // === 非操控隊友 AI 跟隨／繞門／主動避視線補強（撤離階段交由 character_ai 全權撤回撤離走廊） ===
+      // === 非操控隊友 AI 跟隨／繞門／主動避視線補強（撤離階段與脫困 Boss 戰交由 character_ai 全權驅動） ===
       const isExtracting = Boolean(this.reconContacted || ctx.hasContactedAnomaly?.());
-      if (activeOp && activeOp.status === 'alive' && !(this._phase === 1 && isExtracting)) {
+      const isFreedBossFight = this._phase === 2 && this.freedMode;
+      if (activeOp && activeOp.status === 'alive' && !(this._phase === 1 && isExtracting) && !isFreedBossFight) {
         const aiEvadeCos = Math.cos((52 * Math.PI) / 180); // 提前於 52° 警戒角介入轉身避視線
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive' || op === activeOp) continue;
-          // 持大錘 AI 推進中由大錘邏輯單獨驅動，避免雙重疊加速度；磐石掩護蓄力隊友或雷鳴閃圈／轉頭避視線時亦不覆寫
-          if (
-            this.isHammerHolderAI(op) ||
-            (op.id === 'panshi' && op.aiIntent === 'guard_charging_ally') ||
-            (op.id === 'leiming' && this.freedMode && (op.aiIntent === 'evade_aoe' || op.aiLookAway))
-          ) {
+          // 持大錘 AI 推進中由大錘邏輯單獨驅動，避免雙重疊加速度；二隊隊友正由 character_ai 主動接戰／卡位／舉盾／躲避時亦不覆寫
+          const activePhase2Ai =
+            this._phase === 2 &&
+            ((op.shoulderBashTimer || 0) > 0 ||
+              (op.dashTimer || 0) > 0 ||
+              op.aiIntent === 'evade_aoe' ||
+              op.aiIntent === 'guard_charging_ally' ||
+              op.aiIntent === 'support_interrupt' ||
+              op.aiLookAway ||
+              (op.id === 'panshi' && op.shieldRaised) ||
+              (op.id === 'leiming' &&
+                op.aiCachedTarget &&
+                !op.aiCachedTarget.dead &&
+                !op.aiCachedTarget.destroyed &&
+                op.aiCachedTarget !== boss) ||
+              (op.id === 'jiaozi' &&
+                (op.attackCd > 0 ||
+                  (ctx.enemyMgr.minions || []).some(
+                    (m) => !m.dead && dist(op.x, op.y, m.x, m.y) < 320 && !segmentHitsWall(op.x, op.y, m.x, m.y)
+                  ))));
+          if (this.isHammerHolderAI(op) || activePhase2Ai) {
             op._prevChurchPos = { x: op.x, y: op.y };
             continue;
           }
@@ -2158,8 +2175,8 @@ export function createStage01Church() {
                   op.sanity = Math.max(0, (op.sanity ?? 100) - dt * t2Drain);
                   if (op === ctx.squad.active) activeGazeDanger = 1.0;
                 } else {
-                  // 轉向避開視線：緩慢穩定理智
-                  op.sanity = Math.min(100, (op.sanity ?? 100) + dt * 1.5);
+                  // 轉向避開視線：穩定回復理智（足以抵銷 8.0s/-14 全場波紋）
+                  op.sanity = Math.min(100, (op.sanity ?? 100) + dt * FREED_ANGEL_CONFIG.lookAwaySanityRegen);
                 }
                 if ((op.sanity ?? 100) < 20) {
                   op._shakenLabelCd = Math.max(0, (op._shakenLabelCd || 0) - dt);
@@ -2174,20 +2191,21 @@ export function createStage01Church() {
         }
         this.gazeAlertLevel = activeGazeDanger;
       } else if (!boss || !boss.captured) {
-        // 一隊開局即生效：面朝 boss（未 spawn 時朝 ANGEL_HOME）±70° 內直接扣理智，不受距離、祭壇或內部隔間牆阻擋
+        // 一隊進入中堂以北（y <= 844）後生效：面朝 boss（未 spawn 時朝 ANGEL_HOME）±70° 內直接扣理智
         const gazeTarget = boss && !boss.captured ? boss : ANGEL_HOME;
         this.angelPos.x = gazeTarget.x;
         this.angelPos.y = gazeTarget.y;
 
         for (const op of ctx.squad.operatives) {
           if (op.status !== 'alive') continue;
+          const inGazeZone = op.y <= 844;
           const d = Math.max(1, dist(op.x, op.y, gazeTarget.x, gazeTarget.y));
           const toX = (gazeTarget.x - op.x) / d;
           const toY = (gazeTarget.y - op.y) / d;
           const dot = Math.cos(op.aimAngle) * toX + Math.sin(op.aimAngle) * toY;
 
           const baseGazeDrain = TEAM1_GAZE_DRAIN[op.id] || 11.2;
-          if (dot >= GAZE_DIRECT_COS) {
+          if (inGazeZone && dot >= GAZE_DIRECT_COS) {
             op.sanity = Math.max(0, (op.sanity ?? 100) - dt * baseGazeDrain);
             if (op === ctx.squad.active) activeGazeDanger = 1.0;
             if (!this.reconIntelGaze) {
@@ -2198,7 +2216,7 @@ export function createStage01Church() {
               this.reconContacted = true;
             }
           } else {
-            // 側身或背對（夾角超過 ±70°）：緩慢回穩
+            // 尚未進入中堂或側身／背對（夾角超過 ±70°）：緩慢回穩
             op.sanity = Math.min(100, (op.sanity ?? 100) + dt * 0.6);
           }
 

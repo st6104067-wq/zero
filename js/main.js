@@ -723,7 +723,7 @@ function handleKeyDown(e) {
   } else if (e.code === 'KeyF') {
     flow.tryConfirmExtract(flowContext);
   } else if (e.code === 'KeyR') {
-    flow.restartStage(flowContext);
+    squad.tryReload(squad.active, world);
   }
 }
 
