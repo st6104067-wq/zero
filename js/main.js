@@ -20,6 +20,7 @@ import { triggerTestExplosive } from './character_combat.js';
 import { STAGE_REGISTRY as DEFAULT_STAGE_REGISTRY } from './stage_default.js';
 import { STAGE_CHURCH_REGISTRY } from './stage_01_church.js';
 import { DevTuningPanel } from './dev_tuning.js';
+import { MobileControls } from './mobile_controls.js';
 
 const STAGE_REGISTRY = [...STAGE_CHURCH_REGISTRY, ...DEFAULT_STAGE_REGISTRY];
 
@@ -71,6 +72,9 @@ const input = {
   mouseClientY: window.innerHeight * 0.5,
   mouseInitialized: false,
   mouseDown: false,
+  touchMove: { x: 0, y: 0 },
+  touchAimActive: false,
+  hammerPickupQueued: false,
 };
 let mouseScreenOffset = { dx: 0, dy: 0 };
 
@@ -108,6 +112,8 @@ const world = {
   focusTarget: (x, y, duration = 1.4, opts = {}) => camera.focusTarget(x, y, duration, opts),
   getReconWaypoints: () => flow.stage?.getReconWaypoints?.() || null,
   getAltarTarget: (op) => flow.stage?.getPriorityAltarTarget?.(op) || null,
+  getIntactAltars: () => (flow.stage?.altars || []).filter((a) => !a.destroyed),
+  getGuidingLamps: () => (flow.stage?.guidingLamps || []).filter((l) => !l.destroyed),
   hitAltarsInRange: (op, aimX, aimY, reach, dmg) =>
     flow.stage?.onMeleeHitAltar?.(op, aimX, aimY, reach, dmg, flowContext) || false,
   triggerExplosiveAt: (x, y, radius) =>
@@ -121,6 +127,8 @@ const world = {
   hasContactedAnomaly: () => flow.hasContactedAnomaly,
   isHammerHolderAI: (op) => flow.stage?.isHammerHolderAI?.(op) || false,
   isManualHammerWielder: (op) => flow.stage?.isManualHammerWielder?.(op) || false,
+  getHammerChargeProgress: (op) => flow.stage?.getHammerChargeProgress?.(op) || null,
+  canPickupDroppedHammer: (op) => Boolean(flow.stage?.canPickupDroppedHammer?.(op)),
   isOperativeCharging: (op) =>
     Boolean(flow.stage?.isOperativeCharging?.(op) || op?.isCharging || (op?.chargeTimer || 0) > 0),
   getMinionPriorityTarget: () => flow.stage?.getMinionPriorityTarget?.(squad) || null,
@@ -225,18 +233,21 @@ const flow = new GameFlowStateMachine({
   },
   onBriefing(data) {
     input.mouseDown = false;
+    mobileControls?.resetActiveTouches();
     stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     ui?.showBriefing(data);
   },
   onResult(payload) {
     input.mouseDown = false;
+    mobileControls?.resetActiveTouches();
     stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     ui?.showResult(payload, formatRecTime);
   },
   onStageSelect() {
     input.mouseDown = false;
+    mobileControls?.resetActiveTouches();
     stageBossHud?.classList.add('hidden');
     ui?.updateToast(null);
     resetDefaultMap();
@@ -245,6 +256,35 @@ const flow = new GameFlowStateMachine({
     squad.initPhase1();
     applyStageCamera(STAGE_REGISTRY[0].factory(), true);
   },
+});
+
+function triggerSkillAction() {
+  if (!flow.isSimulationRunning() || flow.stage?.isInputLocked?.()) return false;
+  input.hammerPickupQueued = true;
+  if (
+    !flow.stage?.shouldInterceptSkillKey?.(squad.active) &&
+    !world.isManualHammerWielder?.(squad.active) &&
+    !world.isHammerHolderAI?.(squad.active)
+  ) {
+    return squad.trySkill(squad.active, input.mouseX, input.mouseY, world);
+  }
+  return false;
+}
+
+function triggerReloadAction() {
+  if (!flow.isSimulationRunning() || flow.stage?.isInputLocked?.()) return false;
+  return squad.tryReload(squad.active, world);
+}
+
+const mobileControls = new MobileControls({
+  canvas,
+  input,
+  squad,
+  world,
+  flow,
+  audio,
+  onSkill: triggerSkillAction,
+  onReload: triggerReloadAction,
 });
 
 ui = new TacticalTerminalUI({
@@ -297,7 +337,7 @@ if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
 }
 
 function updateMouseWorld() {
-  if (!input.mouseInitialized) return;
+  if (!input.mouseInitialized || input.touchAimActive) return;
   const rect = canvas.getBoundingClientRect();
   const res = camera.screenToWorld(input.mouseClientX, input.mouseClientY, rect, view);
   input.mouseX = res.x;
@@ -374,12 +414,19 @@ function buildSquadCards() {
         <span>${hasSkill ? op.skillName : '常規步槍'}</span>
       </div>
     `;
-    card.addEventListener('click', () => {
+    const handleCardSelect = () => {
       audio.unlock();
       if (flow.isSimulationRunning() && !flow.stage?.isInputLocked?.()) {
         playerSwitchTo(op.index);
       }
-    });
+    };
+    card.addEventListener('click', handleCardSelect);
+    if (mobileControls.enabled) {
+      card.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        handleCardSelect();
+      });
+    }
     squadCardsEl.appendChild(card);
     return {
       root: card,
@@ -727,19 +774,13 @@ function handleKeyDown(e) {
     if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) dx += 1;
     squad.tryDash(squad.active, dx, dy, world);
   } else if (e.code === 'KeyE') {
-    if (
-      !flow.stage?.shouldInterceptSkillKey?.(squad.active) &&
-      !world.isManualHammerWielder?.(squad.active) &&
-      !world.isHammerHolderAI?.(squad.active)
-    ) {
-      squad.trySkill(squad.active, input.mouseX, input.mouseY, world);
-    }
+    triggerSkillAction();
   } else if (e.code === 'KeyG') {
     triggerTestExplosive(squad.active, input.mouseX, input.mouseY, world);
   } else if (e.code === 'KeyF') {
     flow.tryConfirmExtract(flowContext);
   } else if (e.code === 'KeyR') {
-    squad.tryReload(squad.active, world);
+    triggerReloadAction();
   }
 }
 
@@ -754,9 +795,11 @@ function frame(timestamp) {
   const dt = Math.min(rawDt, 0.05);
   const simDt = dt * devTuning.getPacingScale();
 
+  mobileControls.update(dt);
+
   camera.update(dt, {
     target: squad.active,
-    mouseScreenOffset: input.mouseInitialized ? mouseScreenOffset : null,
+    mouseScreenOffset: input.mouseInitialized && !input.touchAimActive ? mouseScreenOffset : null,
     rooms: ROOMS,
   });
   updateMouseWorld();
@@ -776,6 +819,8 @@ function frame(timestamp) {
     }
     effects.update(simDt * 0.5, ACTIVE_PLAY_BOUNDS);
   }
+
+  mobileControls.syncUI();
 
   renderer.render(ctx, view, {
     mode: flow.isSimulationRunning() ? 'playing' : 'paused',
@@ -799,16 +844,19 @@ window.addEventListener('blur', () => {
   input.keys.clear();
   input.mouseDown = false;
   input.hammerCancelQueued = true;
+  mobileControls.resetActiveTouches();
 });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousemove', (e) => {
+  if (mobileControls.enabled) return;
   input.mouseClientX = e.clientX;
   input.mouseClientY = e.clientY;
   input.mouseInitialized = true;
   updateMouseWorld();
 });
 canvas.addEventListener('mousedown', (e) => {
+  if (mobileControls.enabled) return;
   audio.unlock();
   input.mouseClientX = e.clientX;
   input.mouseClientY = e.clientY;
@@ -830,8 +878,12 @@ canvas.addEventListener('mousedown', (e) => {
   }
 });
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 0) input.mouseDown = false;
+  if (e.button === 0 && !mobileControls.isAttackHolding()) input.mouseDown = false;
 });
+
+if (typeof window !== 'undefined') {
+  window.__ZERO_GAME = { flow, flowContext, squad, enemyMgr, effects, world, input, mobileControls, STAGE_REGISTRY };
+}
 
 btnRestart.addEventListener('click', () => {
   audio.unlock();
