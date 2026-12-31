@@ -276,6 +276,23 @@ function triggerReloadAction() {
   return squad.tryReload(squad.active, world);
 }
 
+function triggerDashAction(dirX, dirY) {
+  if (!flow.isSimulationRunning() || flow.stage?.isInputLocked?.()) return false;
+  let dx = Number.isFinite(dirX) ? dirX : 0;
+  let dy = Number.isFinite(dirY) ? dirY : 0;
+  if (Math.hypot(dx, dy) < 0.05) {
+    if (input.keys.has('KeyW') || input.keys.has('ArrowUp')) dy -= 1;
+    if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) dy += 1;
+    if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) dx -= 1;
+    if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) dx += 1;
+    if (Math.hypot(dx, dy) < 0.05 && input.touchMove && (input.touchMove.x || input.touchMove.y)) {
+      dx = input.touchMove.x;
+      dy = input.touchMove.y;
+    }
+  }
+  return squad.tryDash(squad.active, dx, dy, world);
+}
+
 const mobileControls = new MobileControls({
   canvas,
   input,
@@ -285,6 +302,7 @@ const mobileControls = new MobileControls({
   audio,
   onSkill: triggerSkillAction,
   onReload: triggerReloadAction,
+  onDash: triggerDashAction,
 });
 
 ui = new TacticalTerminalUI({
@@ -766,13 +784,7 @@ function handleKeyDown(e) {
   } else if (e.code === 'Tab') {
     playerCycleActive();
   } else if (e.code === 'Space') {
-    let dx = 0;
-    let dy = 0;
-    if (input.keys.has('KeyW') || input.keys.has('ArrowUp')) dy -= 1;
-    if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) dy += 1;
-    if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) dx -= 1;
-    if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) dx += 1;
-    squad.tryDash(squad.active, dx, dy, world);
+    triggerDashAction();
   } else if (e.code === 'KeyE') {
     triggerSkillAction();
   } else if (e.code === 'KeyG') {

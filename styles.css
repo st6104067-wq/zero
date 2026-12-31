@@ -2366,7 +2366,8 @@ body {
    非觸控電腦版完全隱藏且零事件攔截
    ================================================================ */
 .mobile-controls,
-.mobile-portrait-guard {
+.mobile-portrait-guard,
+.mc-fullscreen-btn {
   display: none !important;
   pointer-events: none !important;
 }
@@ -2439,6 +2440,27 @@ body.touch-mode .hud-float-layer .sidebar-actions {
 body.touch-mode .hud-float-layer .sidebar-actions .term-btn {
   padding: 2px 6px;
   font-size: 8.5px;
+}
+
+body.touch-mode .hud-float-layer .sidebar-actions .mc-fullscreen-btn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 3px;
+  pointer-events: auto !important;
+  border-color: rgba(200, 168, 100, 0.42);
+  color: #C8A864;
+  touch-action: manipulation;
+}
+
+body.touch-mode .hud-float-layer .sidebar-actions .mc-fullscreen-btn.is-fullscreen {
+  border-color: rgba(229, 200, 120, 0.78);
+  color: #F4E0A4;
+  background: rgba(200, 168, 100, 0.16);
+}
+
+body.touch-mode .hud-float-layer .sidebar-actions .mc-fs-icon {
+  font-size: 9px;
+  line-height: 1;
 }
 
 body.touch-mode .hud-float-layer #hud-top.sidebar-status {
@@ -2622,10 +2644,10 @@ body.touch-mode .terminal-panel {
 /* 右下主攻擊／瞄準／大錘蓄力搖桿 */
 .mc-attack-pad {
   position: fixed;
-  right: 20px;
-  bottom: 18px;
-  width: 98px;
-  height: 98px;
+  right: 18px;
+  bottom: 16px;
+  width: 96px;
+  height: 96px;
   border-radius: 50%;
   background: rgba(6, 9, 14, 0.68);
   display: flex;
@@ -2661,7 +2683,7 @@ body.touch-mode .terminal-panel {
   stroke-width: 2.8;
   stroke-linecap: butt;
   transform: rotate(-90deg);
-  transform-origin: 49px 49px;
+  transform-origin: 48px 48px;
 }
 
 .mc-attack-pad.is-pressed .mc-attack-frame {
@@ -2722,7 +2744,7 @@ body.touch-mode .terminal-panel {
   line-height: 1;
 }
 
-/* 暗金藍圖圓形冷卻鈕（E 技能 + R 換彈） */
+/* 暗金藍圖圓形冷卻鈕（DASH 閃避 + E 技能 + R 換彈，弧形錯開零重疊） */
 .mc-circle-btn {
   position: fixed;
   padding: 0;
@@ -2743,18 +2765,25 @@ body.touch-mode .terminal-panel {
   display: none !important;
 }
 
+.mc-btn-dash {
+  right: 34px;
+  bottom: 122px;
+  width: 54px;
+  height: 54px;
+}
+
 .mc-btn-skill {
-  right: 130px;
-  bottom: 72px;
-  width: 58px;
-  height: 58px;
+  right: 124px;
+  bottom: 80px;
+  width: 56px;
+  height: 56px;
 }
 
 .mc-btn-reload {
-  right: 134px;
-  bottom: 14px;
-  width: 50px;
-  height: 50px;
+  right: 128px;
+  bottom: 18px;
+  width: 48px;
+  height: 48px;
 }
 
 .mc-ring-svg {
@@ -2790,12 +2819,16 @@ body.touch-mode .terminal-panel {
   transform: rotate(-90deg);
 }
 
+.mc-btn-dash .mc-ring-arc {
+  transform-origin: 27px 27px;
+}
+
 .mc-btn-skill .mc-ring-arc {
-  transform-origin: 29px 29px;
+  transform-origin: 28px 28px;
 }
 
 .mc-btn-reload .mc-ring-arc {
-  transform-origin: 25px 25px;
+  transform-origin: 24px 24px;
 }
 
 .mc-circle-btn.is-ready .mc-ring-frame {
