@@ -544,9 +544,15 @@ export class EnemyManager {
         }
       }
 
-      if (this.phase === 2) {
+      if (this.phase === 2 && !t.isFallenAngel) {
         const panshi = squad.getPanshi();
-        if (panshi && panshi.status === 'alive') {
+        if (
+          panshi &&
+          panshi.status === 'alive' &&
+          panshi.shieldRaised &&
+          !world?.isManualHammerWielder?.(panshi) &&
+          !world?.isHammerHolderAI?.(panshi)
+        ) {
           const dP = dist(t.x, t.y, panshi.x, panshi.y);
           const minBlock = t.radius + panshi.radius + 14;
           if (dP < minBlock) {

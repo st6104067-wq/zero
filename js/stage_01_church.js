@@ -357,26 +357,13 @@ export const LEIMING_AI_SURVIVAL = {
 const GAZE_DIRECT_COS = Math.cos((70 * Math.PI) / 180); // 放寬直視判定至 ±70°，大致朝 Boss 方向即扣理智
 const TEAM1_SLOW_SPEED = 128; // 放慢一隊預設推進節奏
 
-// 模組層級單例按鍵偵測（用於撿起掉落破城大錘、以及辨識玩家是否主動切換至持槌者）
+// 模組層級單例按鍵偵測（用於撿起掉落破城大錘）
 let _hammerPickupQueued = false;
-let _switchKeyQueued = false;
 if (typeof window !== 'undefined' && !window.__churchKeyListenerBound) {
   window.__churchKeyListenerBound = true;
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyE' && !e.repeat) {
       _hammerPickupQueued = true;
-    }
-    if (
-      !e.repeat &&
-      (e.code === 'Digit1' ||
-        e.code === 'Digit2' ||
-        e.code === 'Digit3' ||
-        e.code === 'Numpad1' ||
-        e.code === 'Numpad2' ||
-        e.code === 'Numpad3' ||
-        e.code === 'Tab')
-    ) {
-      _switchKeyQueued = true;
     }
   });
 }
@@ -1222,7 +1209,6 @@ export function createStage01Church() {
       ensureBossSpriteLoaded();
       this.cutscene = null;
       _hammerPickupQueued = false;
-      _switchKeyQueued = false;
 
       this.guidingLamps = GUIDING_LAMP_DEFS.map((l) => ({
         ...l,
@@ -1327,7 +1313,6 @@ export function createStage01Church() {
       ensureBossSpriteLoaded();
       this.cutscene = null;
       _hammerPickupQueued = false;
-      _switchKeyQueued = false;
 
       const jiaozi = ctx.squad?.getById?.('jiaozi') || ctx.squad?.operatives?.find((o) => o.id === 'jiaozi');
       if (jiaozi) {
@@ -1746,6 +1731,17 @@ export function createStage01Church() {
       return this.altars.some((a) => !a.destroyed);
     },
 
+    onPlayerSwitchOperative(op) {
+      if (this._phase !== 2) return;
+      this.hammerChargeTimer = 0;
+      this.hammerManualHolding = false;
+      if (op && op.id === this.hammerHolderId) {
+        this.manualHammerControl = true;
+      } else {
+        this.manualHammerControl = false;
+      }
+    },
+
     shouldInterceptSkillKey(op) {
       if (!op || this._phase !== 2) return false;
       if (this.droppedHammer && op.status === 'alive' && dist(op.x, op.y, this.droppedHammer.x, this.droppedHammer.y) <= 88) {
@@ -1841,18 +1837,6 @@ export function createStage01Church() {
       if (this._phase === 2) {
         const cancelQueued = Boolean(ctx.input.hammerCancelQueued);
         ctx.input.hammerCancelQueued = false;
-
-        // 偵測玩家是否主動按 1/2/3/Tab 切換至持槌者（切換時一律清空蓄力狀態，避免殘留卡死）
-        if (_switchKeyQueued) {
-          _switchKeyQueued = false;
-          this.hammerChargeTimer = 0;
-          this.hammerManualHolding = false;
-          if (ctx.squad.active && ctx.squad.active.id === this.hammerHolderId) {
-            this.manualHammerControl = true;
-          } else {
-            this.manualHammerControl = false;
-          }
-        }
 
         const hasIntactAltarForHammer = this.altars.some((a) => !a.destroyed);
         if (this.hammerHolderId && hasIntactAltarForHammer) {
@@ -2038,7 +2022,6 @@ export function createStage01Church() {
         this.hammerInterruptStun = 0;
       }
       _hammerPickupQueued = false;
-      _switchKeyQueued = false;
 
       // === 祭壇密室封鎖線已關閉：動線暢通，但只要尚有任一祭壇未毀，墮天使仍嚴格維持束縛狀態 ===
       const anyAltarIntact = this.altars.some((a) => !a.destroyed);
@@ -2783,7 +2766,9 @@ export function createStage01Church() {
           };
           resolveCircleWalls(pt, 22);
           if (pointInWall(pt.x, pt.y, 12)) {
-            clampOutsideWalls(pt, 22);
+            const safe = clampOutsideWalls(pt.x, pt.y, 22);
+            pt.x = safe.x;
+            pt.y = safe.y;
           }
           return pt;
         };
@@ -3914,7 +3899,7 @@ export function createStage01Church() {
         }
 
         // 1.5) 持槌者最上層實體「破城大槌」（保證高於角色圓圈與地板，不只在蓄力時才畫）
-        if (this._phase === 2 && this.hammerHolderId && !this.altars[2]?.destroyed) {
+        if (this._phase === 2 && this.hammerHolderId && this.altars.some((a) => !a.destroyed)) {
           const holder = squad.operatives.find((o) => o.id === this.hammerHolderId && o.status === 'alive');
           if (holder) {
             const chargeFrac = clamp(this.hammerChargeTimer / HAMMER_CHARGE_DURATION, 0, 1);
