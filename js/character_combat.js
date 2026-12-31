@@ -19,7 +19,7 @@ export const JIAOZI_BRUISER_CONFIG = {
   comboResetWindow: 1.1,
   comboReach: 64,
   comboHalfFov: 1.15,
-  comboLungeDist: [10, 12, 20],
+  comboLungeDist: [0, 0, 0],
   comboKnockbacks: [140, 160, 420],
   comboFinisherHitstop: 0.055,
 
@@ -394,9 +394,11 @@ export function executePrimaryAttack(op, aimX, aimY, world) {
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
 
-    moveCircleAlongWalls(op, cosA * lunge, sinA * lunge, op.radius);
-    op.x = clamp(op.x, ACTIVE_PLAY_BOUNDS.minX + op.radius, ACTIVE_PLAY_BOUNDS.maxX - op.radius);
-    op.y = clamp(op.y, ACTIVE_PLAY_BOUNDS.minY + op.radius, ACTIVE_PLAY_BOUNDS.maxY - op.radius);
+    if (lunge > 0) {
+      moveCircleAlongWalls(op, cosA * lunge, sinA * lunge, op.radius);
+      op.x = clamp(op.x, ACTIVE_PLAY_BOUNDS.minX + op.radius, ACTIVE_PLAY_BOUNDS.maxX - op.radius);
+      op.y = clamp(op.y, ACTIVE_PLAY_BOUNDS.minY + op.radius, ACTIVE_PLAY_BOUNDS.maxY - op.radius);
+    }
 
     // 克制的低飽和暗金／鐵灰近戰拳風弧線
     const arcColor = isFinisher ? '#C8A048' : step === 1 ? '#B89A5A' : '#94A3B8';

@@ -1,7 +1,7 @@
 // 手機橫屏獨立觸控層模組（雙搖桿＋自動輔瞄＋大錘蓄力弧＋暗金藍圖圓形冷卻鈕）
 // 僅在觸控裝置或 ?touch=1 啟用；電腦版完全隱藏且不註冊畫布觸控攔截，零影響。
 
-import { clamp, dist } from './config.js';
+import { DASH_CONFIG, clamp, dist } from './config.js';
 import { segmentHitsWall } from './map.js';
 
 const LEFT_DEADZONE = 8;
@@ -10,12 +10,14 @@ const RIGHT_DEADZONE = 12;
 const RIGHT_MAX_RADIUS = 28;
 const AUTO_AIM_RANGE = 560;
 
-const ATTACK_RING_RADIUS = 45;
+const ATTACK_RING_RADIUS = 44;
 const ATTACK_RING_CIRCUMFERENCE = 2 * Math.PI * ATTACK_RING_RADIUS;
-const SKILL_RING_RADIUS = 25;
+const SKILL_RING_RADIUS = 24;
 const SKILL_RING_CIRCUMFERENCE = 2 * Math.PI * SKILL_RING_RADIUS;
-const RELOAD_RING_RADIUS = 21;
+const RELOAD_RING_RADIUS = 20;
 const RELOAD_RING_CIRCUMFERENCE = 2 * Math.PI * RELOAD_RING_RADIUS;
+const DASH_RING_RADIUS = 23;
+const DASH_RING_CIRCUMFERENCE = 2 * Math.PI * DASH_RING_RADIUS;
 
 export function detectTouchMode() {
   if (typeof window === 'undefined') return false;
@@ -36,6 +38,7 @@ export class MobileControls {
     this.audio = deps.audio;
     this.onSkill = deps.onSkill || (() => false);
     this.onReload = deps.onReload || (() => false);
+    this.onDash = deps.onDash || (() => false);
 
     this.enabled = detectTouchMode();
     this.portraitDismissed = false;
@@ -45,6 +48,7 @@ export class MobileControls {
     this._lastActiveOpId = null;
     this._lastSkillPointerTs = 0;
     this._lastReloadPointerTs = 0;
+    this._lastDashPointerTs = 0;
 
     this.leftStick = {
       pointerId: null,
@@ -63,6 +67,7 @@ export class MobileControls {
       curX: 0,
       curY: 0,
       dragged: false,
+      inManualZone: false,
       active: false,
       hammerMode: false,
       panshiRaisedOnDrag: false,
@@ -75,6 +80,7 @@ export class MobileControls {
       document.body.classList.add('touch-mode');
       this._bindEvents();
       this._syncOrientationGuard();
+      this._syncFullscreenButton();
     }
   }
 
@@ -102,15 +108,34 @@ export class MobileControls {
       </div>
 
       <div id="mc-right-cluster" class="mc-right-cluster">
+        <button id="mc-btn-dash" class="mc-circle-btn mc-btn-dash" type="button" aria-label="位移閃避 SPACE">
+          <svg class="mc-ring-svg" viewBox="0 0 54 54" width="54" height="54" aria-hidden="true">
+            <circle cx="27" cy="27" r="25" class="mc-ring-frame" />
+            <line x1="27" y1="3" x2="27" y2="7" class="mc-ring-tick" />
+            <line x1="27" y1="47" x2="27" y2="51" class="mc-ring-tick" />
+            <line x1="3" y1="27" x2="7" y2="27" class="mc-ring-tick" />
+            <line x1="47" y1="27" x2="51" y2="27" class="mc-ring-tick" />
+            <circle cx="27" cy="27" r="${DASH_RING_RADIUS}" class="mc-ring-track" />
+            <circle id="mc-dash-ring-arc" cx="27" cy="27" r="${DASH_RING_RADIUS}" class="mc-ring-arc"
+              stroke-dasharray="${DASH_RING_CIRCUMFERENCE.toFixed(2)}"
+              stroke-dashoffset="0" />
+          </svg>
+          <span class="mc-btn-inner">
+            <span id="mc-dash-key" class="mc-btn-key">DASH</span>
+            <span id="mc-dash-state" class="mc-btn-state">RDY</span>
+            <span id="mc-dash-label" class="mc-btn-label">EVADE</span>
+          </span>
+        </button>
+
         <button id="mc-btn-skill" class="mc-circle-btn mc-btn-skill" type="button" aria-label="角色技能 E">
-          <svg class="mc-ring-svg" viewBox="0 0 58 58" width="58" height="58" aria-hidden="true">
-            <circle cx="29" cy="29" r="27" class="mc-ring-frame" />
-            <line x1="29" y1="4" x2="29" y2="9" class="mc-ring-tick" />
-            <line x1="29" y1="49" x2="29" y2="54" class="mc-ring-tick" />
-            <line x1="4" y1="29" x2="9" y2="29" class="mc-ring-tick" />
-            <line x1="49" y1="29" x2="54" y2="29" class="mc-ring-tick" />
-            <circle cx="29" cy="29" r="${SKILL_RING_RADIUS}" class="mc-ring-track" />
-            <circle id="mc-skill-ring-arc" cx="29" cy="29" r="${SKILL_RING_RADIUS}" class="mc-ring-arc"
+          <svg class="mc-ring-svg" viewBox="0 0 56 56" width="56" height="56" aria-hidden="true">
+            <circle cx="28" cy="28" r="26" class="mc-ring-frame" />
+            <line x1="28" y1="4" x2="28" y2="8" class="mc-ring-tick" />
+            <line x1="28" y1="48" x2="28" y2="52" class="mc-ring-tick" />
+            <line x1="4" y1="28" x2="8" y2="28" class="mc-ring-tick" />
+            <line x1="48" y1="28" x2="52" y2="28" class="mc-ring-tick" />
+            <circle cx="28" cy="28" r="${SKILL_RING_RADIUS}" class="mc-ring-track" />
+            <circle id="mc-skill-ring-arc" cx="28" cy="28" r="${SKILL_RING_RADIUS}" class="mc-ring-arc"
               stroke-dasharray="${SKILL_RING_CIRCUMFERENCE.toFixed(2)}"
               stroke-dashoffset="0" />
           </svg>
@@ -122,10 +147,10 @@ export class MobileControls {
         </button>
 
         <button id="mc-btn-reload" class="mc-circle-btn mc-btn-reload" type="button" aria-label="手動換彈 R">
-          <svg class="mc-ring-svg" viewBox="0 0 50 50" width="50" height="50" aria-hidden="true">
-            <circle cx="25" cy="25" r="23" class="mc-ring-frame" />
-            <circle cx="25" cy="25" r="${RELOAD_RING_RADIUS}" class="mc-ring-track" />
-            <circle id="mc-reload-ring-arc" cx="25" cy="25" r="${RELOAD_RING_RADIUS}" class="mc-ring-arc"
+          <svg class="mc-ring-svg" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+            <circle cx="24" cy="24" r="22" class="mc-ring-frame" />
+            <circle cx="24" cy="24" r="${RELOAD_RING_RADIUS}" class="mc-ring-track" />
+            <circle id="mc-reload-ring-arc" cx="24" cy="24" r="${RELOAD_RING_RADIUS}" class="mc-ring-arc"
               stroke-dasharray="${RELOAD_RING_CIRCUMFERENCE.toFixed(2)}"
               stroke-dashoffset="0" />
           </svg>
@@ -137,14 +162,14 @@ export class MobileControls {
         </button>
 
         <div id="mc-attack-pad" class="mc-attack-pad" role="button" tabindex="-1" aria-label="主攻擊與瞄準搖桿">
-          <svg class="mc-attack-svg" viewBox="0 0 98 98" width="98" height="98" aria-hidden="true">
-            <circle cx="49" cy="49" r="47" class="mc-attack-frame" />
-            <line x1="49" y1="3" x2="49" y2="10" class="mc-ring-tick" />
-            <line x1="49" y1="88" x2="49" y2="95" class="mc-ring-tick" />
-            <line x1="3" y1="49" x2="10" y2="49" class="mc-ring-tick" />
-            <line x1="88" y1="49" x2="95" y2="49" class="mc-ring-tick" />
-            <circle cx="49" cy="49" r="${ATTACK_RING_RADIUS}" class="mc-attack-track" />
-            <circle id="mc-attack-ring-arc" cx="49" cy="49" r="${ATTACK_RING_RADIUS}" class="mc-attack-arc"
+          <svg class="mc-attack-svg" viewBox="0 0 96 96" width="96" height="96" aria-hidden="true">
+            <circle cx="48" cy="48" r="46" class="mc-attack-frame" />
+            <line x1="48" y1="3" x2="48" y2="10" class="mc-ring-tick" />
+            <line x1="48" y1="86" x2="48" y2="93" class="mc-ring-tick" />
+            <line x1="3" y1="48" x2="10" y2="48" class="mc-ring-tick" />
+            <line x1="86" y1="48" x2="93" y2="48" class="mc-ring-tick" />
+            <circle cx="48" cy="48" r="${ATTACK_RING_RADIUS}" class="mc-attack-track" />
+            <circle id="mc-attack-ring-arc" cx="48" cy="48" r="${ATTACK_RING_RADIUS}" class="mc-attack-arc"
               stroke-dasharray="${ATTACK_RING_CIRCUMFERENCE.toFixed(2)}"
               stroke-dashoffset="${ATTACK_RING_CIRCUMFERENCE.toFixed(2)}" />
           </svg>
@@ -181,6 +206,22 @@ export class MobileControls {
     `;
     mount.appendChild(guard);
 
+    // 右上角全螢幕切換鈕（僅觸控模式顯示，掛於 .sidebar-actions 內與 RESET 並排不重疊）
+    let fsBtn = document.getElementById('mc-btn-fullscreen');
+    if (!fsBtn) {
+      const actionsBar = document.querySelector('.sidebar-actions');
+      if (actionsBar) {
+        fsBtn = document.createElement('button');
+        fsBtn.id = 'mc-btn-fullscreen';
+        fsBtn.className = 'term-btn mc-fullscreen-btn';
+        fsBtn.type = 'button';
+        fsBtn.setAttribute('aria-label', '切換全螢幕');
+        fsBtn.setAttribute('aria-pressed', 'false');
+        fsBtn.innerHTML = `<span class="mc-fs-icon" aria-hidden="true">⛶</span><span class="mc-fs-text">FULL</span>`;
+        actionsBar.appendChild(fsBtn);
+      }
+    }
+
     this.rootEl = root;
     this.moveZoneEl = root.querySelector('#mc-move-zone');
     this.moveBaseEl = root.querySelector('#mc-move-base');
@@ -190,6 +231,11 @@ export class MobileControls {
     this.attackArcEl = root.querySelector('#mc-attack-ring-arc');
     this.attackLabelEl = root.querySelector('#mc-attack-label');
     this.attackSubEl = root.querySelector('#mc-attack-sub');
+
+    this.dashBtnEl = root.querySelector('#mc-btn-dash');
+    this.dashArcEl = root.querySelector('#mc-dash-ring-arc');
+    this.dashStateEl = root.querySelector('#mc-dash-state');
+    this.dashLabelEl = root.querySelector('#mc-dash-label');
 
     this.skillBtnEl = root.querySelector('#mc-btn-skill');
     this.skillArcEl = root.querySelector('#mc-skill-ring-arc');
@@ -202,6 +248,7 @@ export class MobileControls {
     this.reloadStateEl = root.querySelector('#mc-reload-state');
     this.reloadLabelEl = root.querySelector('#mc-reload-label');
 
+    this.fullscreenBtnEl = fsBtn;
     this.portraitGuardEl = guard;
     this.portraitSkipBtn = guard.querySelector('#mc-portrait-skip');
   }
@@ -258,11 +305,67 @@ export class MobileControls {
       this._handleReloadPress();
     });
 
+    // 位移／閃避圓鈕（支援多指同時 pointerdown 與一般 click）
+    this.dashBtnEl?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+      this._lastDashPointerTs = performance.now();
+      this._handleDashPress();
+    });
+    this.dashBtnEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (performance.now() - this._lastDashPointerTs < 350) return;
+      this._handleDashPress();
+    });
+
+    // 右上角全螢幕切換鈕（僅觸控模式啟用）
+    this.fullscreenBtnEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._toggleFullscreen();
+    });
+    document.addEventListener('fullscreenchange', () => this._syncFullscreenButton());
+    document.addEventListener('webkitfullscreenchange', () => this._syncFullscreenButton());
+
     // 全域多指分流更新與釋放（嚴格依 pointerId 匹配，左右手完全獨立）
     window.addEventListener('pointermove', (e) => this._onPointerMove(e), { passive: true });
     window.addEventListener('pointerup', (e) => this._onPointerUp(e), { passive: true });
     window.addEventListener('pointercancel', (e) => this._onPointerUp(e), { passive: true });
     window.addEventListener('blur', () => this.resetActiveTouches());
+  }
+
+  _toggleFullscreen() {
+    const doc = document;
+    const el = doc.documentElement;
+    const isFs = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+    try {
+      if (isFs) {
+        const exitFn = doc.exitFullscreen || doc.webkitExitFullscreen;
+        if (typeof exitFn === 'function') {
+          const res = exitFn.call(doc);
+          if (res && typeof res.catch === 'function') res.catch(() => {});
+        }
+      } else {
+        const reqFn = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (typeof reqFn === 'function') {
+          const res = reqFn.call(el);
+          if (res && typeof res.catch === 'function') res.catch(() => {});
+        }
+      }
+    } catch {
+      // 不支援或遭瀏覽器拒絕時安全忽略，零報錯
+    }
+    this._syncFullscreenButton();
+  }
+
+  _syncFullscreenButton() {
+    if (!this.fullscreenBtnEl) return;
+    const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    this.fullscreenBtnEl.classList.toggle('is-fullscreen', isFs);
+    this.fullscreenBtnEl.setAttribute('aria-pressed', isFs ? 'true' : 'false');
+    const iconEl = this.fullscreenBtnEl.querySelector('.mc-fs-icon');
+    const textEl = this.fullscreenBtnEl.querySelector('.mc-fs-text');
+    if (iconEl) iconEl.textContent = isFs ? '⤢' : '⛶';
+    if (textEl) textEl.textContent = isFs ? 'EXIT' : 'FULL';
   }
 
   _syncOrientationGuard() {
@@ -384,6 +487,7 @@ export class MobileControls {
     this.rightStick.curX = e.clientX;
     this.rightStick.curY = e.clientY;
     this.rightStick.dragged = false;
+    this.rightStick.inManualZone = false;
     this.rightStick.active = true;
     this.rightStick.hammerMode = isHammer;
     this.rightStick.panshiRaisedOnDrag = false;
@@ -425,6 +529,7 @@ export class MobileControls {
 
     if (d > RIGHT_DEADZONE) {
       this.rightStick.dragged = true;
+      this.rightStick.inManualZone = true;
       this.aimAngle = Math.atan2(dy, dx);
       this.aimDist = 180;
       this._syncAimToInput(op);
@@ -439,6 +544,11 @@ export class MobileControls {
           this.rightStick.panshiRaisedOnDrag = true;
         }
       }
+    } else {
+      // 拉回中心死區內即無縫恢復自動鎖敵追蹤
+      this.rightStick.inManualZone = false;
+      const isHammer = Boolean(this.world?.isManualHammerWielder?.(op));
+      this._applyAutoAim(op, isHammer);
     }
   }
 
@@ -450,6 +560,7 @@ export class MobileControls {
     this.rightStick.pointerId = null;
     this.rightStick.active = false;
     this.rightStick.dragged = false;
+    this.rightStick.inManualZone = false;
     this.rightStick.hammerMode = false;
     this.rightStick.panshiRaisedOnDrag = false;
 
@@ -513,6 +624,18 @@ export class MobileControls {
     if (!this._canControl()) return;
     this.audio?.unlock?.();
     this.onReload();
+  }
+
+  _handleDashPress() {
+    if (!this._canControl()) return;
+    this.audio?.unlock?.();
+    const op = this.squad?.active;
+    if (!op || op.status !== 'alive') return;
+    // 優先依左手移動向量方向執行閃避；原地按則依當前 aimAngle
+    const hasMove = Math.hypot(this.leftStick.vx, this.leftStick.vy) > 0.08;
+    const dx = hasMove ? this.leftStick.vx : Math.cos(this.aimAngle);
+    const dy = hasMove ? this.leftStick.vy : Math.sin(this.aimAngle);
+    this.onDash(dx, dy);
   }
 
   findAutoAimTarget(op, preferAltar = false) {
@@ -658,8 +781,23 @@ export class MobileControls {
       this.aimLockHoldTimer = Math.max(0, this.aimLockHoldTimer - dt);
     }
 
+    if (this.rightStick.active) {
+      const isHammer = Boolean(this.world?.isManualHammerWielder?.(op));
+      this.rightStick.hammerMode = isHammer;
+      if (!this.rightStick.inManualZone) {
+        // 按住中心死區內每幀持續搜尋並追蹤最近有效威脅（持錘追祭壇；否則追脫困 Boss／小兵）
+        this._applyAutoAim(op, isHammer);
+      } else {
+        this._syncAimToInput(op);
+      }
+      if (this.input && (isHammer || op.archetype !== 'panshi')) {
+        this.input.mouseDown = true;
+      }
+      return;
+    }
+
     // 僅左手移動且未在右手瞄準／輔瞄保持期時，讓角色面朝移動方向（方便背對避視線）
-    if (!this.rightStick.active && this.aimLockHoldTimer <= 0) {
+    if (this.aimLockHoldTimer <= 0) {
       const moveMag = Math.hypot(this.leftStick.vx, this.leftStick.vy);
       if (moveMag > 0.15) {
         this.aimAngle = Math.atan2(this.leftStick.vy, this.leftStick.vx);
@@ -725,7 +863,30 @@ export class MobileControls {
       }
     }
 
-    // 2) 更新 E 技能暗金圓形冷卻鈕
+    // 2) 更新位移／閃避暗金圓形冷卻鈕
+    if (this.dashBtnEl) {
+      const dashMax = op.dashCooldown || DASH_CONFIG.cooldown || 1.45;
+      const dashReady = op.dashCd <= 0 && op.status === 'alive';
+      const dashActive = (op.dashTimer || 0) > 0;
+      const dashProgress = dashReady ? 1 : clamp(1 - op.dashCd / dashMax, 0, 1);
+      this.dashBtnEl.className =
+        'mc-circle-btn mc-btn-dash' +
+        (dashReady ? ' is-ready' : ' is-cooling') +
+        (dashActive ? ' is-active' : '') +
+        (op.status !== 'alive' ? ' is-disabled' : '');
+      this.dashBtnEl.dataset.mode = dashActive ? 'active' : dashReady ? 'ready' : 'cooldown';
+      if (this.dashStateEl) {
+        this.dashStateEl.textContent = dashActive ? 'GO' : dashReady ? 'RDY' : op.dashCd.toFixed(1);
+      }
+      if (this.dashLabelEl) {
+        this.dashLabelEl.textContent = dashActive ? 'SLIDE' : 'EVADE';
+      }
+      if (this.dashArcEl) {
+        this.dashArcEl.style.strokeDashoffset = (DASH_RING_CIRCUMFERENCE * (1 - dashProgress)).toFixed(2);
+      }
+    }
+
+    // 3) 更新 E 技能暗金圓形冷卻鈕
     if (this.skillBtnEl) {
       if (canPickupHammer) {
         this.skillBtnEl.className = 'mc-circle-btn mc-btn-skill is-ready is-pickup';
