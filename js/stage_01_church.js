@@ -1742,12 +1742,36 @@ export function createStage01Church() {
       }
     },
 
+    canPickupDroppedHammer(op) {
+      return Boolean(
+        this._phase === 2 &&
+        this.droppedHammer &&
+        op &&
+        op.status === 'alive' &&
+        dist(op.x, op.y, this.droppedHammer.x, this.droppedHammer.y) <= 88
+      );
+    },
+
     shouldInterceptSkillKey(op) {
       if (!op || this._phase !== 2) return false;
-      if (this.droppedHammer && op.status === 'alive' && dist(op.x, op.y, this.droppedHammer.x, this.droppedHammer.y) <= 88) {
+      if (this.canPickupDroppedHammer(op)) {
         return true;
       }
       return this.isManualHammerWielder(op) || this.isHammerHolderAI(op);
+    },
+
+    getHammerChargeProgress(op) {
+      if (!op || this._phase !== 2 || op.id !== this.hammerHolderId || !this.altars.some((a) => !a.destroyed)) {
+        return { charging: false, progress: 0, ready: false, full: false, duration: HAMMER_CHARGE_DURATION };
+      }
+      const progress = clamp(this.hammerChargeTimer / HAMMER_CHARGE_DURATION, 0, 1);
+      return {
+        charging: this.hammerChargeTimer > 0.01 || Boolean(this.hammerManualHolding),
+        progress,
+        ready: this.hammerChargeTimer >= HAMMER_MIN_RELEASE_CHARGE,
+        full: this.hammerChargeTimer >= HAMMER_CHARGE_DURATION - 0.005,
+        duration: HAMMER_CHARGE_DURATION,
+      };
     },
 
     isOperativeCharging(op) {
@@ -1856,7 +1880,7 @@ export function createStage01Church() {
           }
         }
 
-        if (this.droppedHammer && _hammerPickupQueued) {
+        if (this.droppedHammer && (_hammerPickupQueued || ctx.input.hammerPickupQueued)) {
           const activeOp = ctx.squad.active;
           if (activeOp && activeOp.status === 'alive' && dist(activeOp.x, activeOp.y, this.droppedHammer.x, this.droppedHammer.y) <= 88) {
             this.hammerHolderId = activeOp.id;
@@ -2022,6 +2046,7 @@ export function createStage01Church() {
         this.hammerInterruptStun = 0;
       }
       _hammerPickupQueued = false;
+      ctx.input.hammerPickupQueued = false;
 
       // === 祭壇密室封鎖線已關閉：動線暢通，但只要尚有任一祭壇未毀，墮天使仍嚴格維持束縛狀態 ===
       const anyAltarIntact = this.altars.some((a) => !a.destroyed);

@@ -382,9 +382,13 @@ export class SquadManager {
           if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) moveY += 1;
           if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) moveX -= 1;
           if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) moveX += 1;
+          if (input.touchMove && (input.touchMove.x || input.touchMove.y)) {
+            moveX += input.touchMove.x;
+            moveY += input.touchMove.y;
+          }
 
           const len = Math.hypot(moveX, moveY);
-          if (len > 0) {
+          if (len > 1) {
             moveX /= len;
             moveY /= len;
           }

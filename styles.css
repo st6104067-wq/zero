@@ -2359,3 +2359,602 @@ body {
   font-size: 10px;
   letter-spacing: 0.4px;
 }
+
+/* ================================================================
+   手機橫屏獨立觸控層（僅觸控裝置或 ?touch=1 掛載 body.touch-mode 時啟用）
+   低飽和暗金藍圖美學（暗底 + #C8A864 / 鐵灰 / 紙白細線，僅警示亮暗紅）
+   非觸控電腦版完全隱藏且零事件攔截
+   ================================================================ */
+.mobile-controls,
+.mobile-portrait-guard {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+html.touch-mode,
+body.touch-mode {
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+body.touch-mode #game-canvas,
+body.touch-mode #mobile-controls,
+body.touch-mode #mobile-controls * {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+body.touch-mode .mobile-controls {
+  display: block !important;
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none !important;
+}
+
+body.touch-mode .mobile-controls.hidden {
+  display: none !important;
+}
+
+/* 觸控模式：隱藏重複桌面版右下冷卻條與按鍵提示，保留純淨戰場與右搖桿空間 */
+body.touch-mode #cooldown-dock,
+body.touch-mode .hud-float-layer .sidebar-meters,
+body.touch-mode .hud-float-layer .keys-toggle-btn,
+body.touch-mode .hud-float-layer #key-hint-bar {
+  display: none !important;
+}
+
+/* 觸控橫屏版面重排：將 #squad-cards 改為緊湊版移至右上方，避免與左右搖桿及 E/R 圓鈕重疊 */
+body.touch-mode .rec-floating {
+  top: 8px;
+  left: 10px;
+  padding: 1px 6px;
+  font-size: 9px;
+}
+
+body.touch-mode .hud-float-layer .sidebar-mission {
+  top: 28px;
+  left: 10px;
+}
+
+body.touch-mode .hud-float-layer .sidebar-mission .mission-code {
+  font-size: 7.5px;
+}
+
+body.touch-mode .hud-float-layer .sidebar-mission .mission-title {
+  font-size: 9.5px;
+}
+
+body.touch-mode .hud-float-layer .sidebar-actions {
+  top: 8px;
+  right: 10px;
+  gap: 4px;
+}
+
+body.touch-mode .hud-float-layer .sidebar-actions .term-btn {
+  padding: 2px 6px;
+  font-size: 8.5px;
+}
+
+body.touch-mode .hud-float-layer #hud-top.sidebar-status {
+  top: 52px !important;
+  left: 10px;
+  right: auto;
+  width: min(228px, 30vw);
+  padding: 4px 7px;
+  gap: 2px;
+  overflow: hidden;
+}
+
+body.touch-mode .hud-float-layer .boss-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+body.touch-mode .hud-float-layer .sidebar-telemetry,
+body.touch-mode .hud-float-layer .alive-badge,
+body.touch-mode .hud-float-layer .phase-hint {
+  font-size: 8px !important;
+}
+
+body.touch-mode .stage-boss-hud {
+  top: 28px;
+  width: min(260px, 34vw);
+}
+
+body.touch-mode .monitor-bezel .tactical-toast {
+  top: 6px;
+  font-size: 9.5px;
+  padding: 2px 8px;
+}
+
+body.touch-mode .hud-float-layer .sidebar-squad-wrap {
+  position: fixed;
+  top: 34px;
+  right: 10px;
+  bottom: auto;
+  left: auto;
+  width: 148px;
+  pointer-events: auto;
+  z-index: 24;
+}
+
+body.touch-mode .hud-float-layer .squad-cards.vertical {
+  gap: 3px;
+}
+
+body.touch-mode .hud-float-layer .squad-cards.vertical .op-card {
+  padding: 3px 5px 3px 6px;
+  touch-action: manipulation;
+}
+
+body.touch-mode .hud-float-layer .op-card-head {
+  margin-bottom: 1px;
+}
+
+body.touch-mode .hud-float-layer .op-key {
+  width: 12px;
+  height: 12px;
+  font-size: 7.5px;
+}
+
+body.touch-mode .hud-float-layer .op-name {
+  font-size: 9.5px;
+}
+
+body.touch-mode .hud-float-layer .op-status-tag {
+  font-size: 7px;
+  padding: 0 3px;
+}
+
+body.touch-mode .hud-float-layer .bar-row {
+  gap: 3px;
+  margin-top: 1px;
+}
+
+body.touch-mode .hud-float-layer .bar-label {
+  font-size: 7px;
+  width: 11px;
+}
+
+body.touch-mode .hud-float-layer .bar-track {
+  height: 2.5px;
+}
+
+body.touch-mode .hud-float-layer .bar-val {
+  font-size: 7px;
+  width: 22px;
+}
+
+body.touch-mode .overlay {
+  overflow-y: auto;
+  align-items: flex-start;
+  padding: 10px 14px;
+  touch-action: pan-y;
+}
+
+body.touch-mode .terminal-panel {
+  margin: auto;
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
+}
+
+/* 左手浮動移動搖桿 */
+.mc-move-zone {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  pointer-events: auto;
+}
+
+.mc-move-base {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 104px;
+  height: 104px;
+  margin-left: -52px;
+  margin-top: -52px;
+  border-radius: 50%;
+  background: rgba(6, 9, 14, 0.42);
+  opacity: 0;
+  transition: opacity 0.08s ease;
+  pointer-events: none;
+}
+
+.mc-move-base.visible {
+  opacity: 1;
+}
+
+.mc-move-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mc-bp-outer {
+  fill: none;
+  stroke: rgba(200, 168, 100, 0.5);
+  stroke-width: 1.1;
+}
+
+.mc-bp-inner {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.22);
+  stroke-width: 0.9;
+  stroke-dasharray: 3 3;
+}
+
+.mc-bp-tick {
+  stroke: rgba(200, 168, 100, 0.55);
+  stroke-width: 1;
+}
+
+.mc-move-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -19px;
+  border-radius: 50%;
+  background: rgba(200, 168, 100, 0.22);
+  border: 1.2px solid rgba(200, 168, 100, 0.78);
+  pointer-events: none;
+}
+
+/* 右側群組容器 */
+.mc-right-cluster {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 右下主攻擊／瞄準／大錘蓄力搖桿 */
+.mc-attack-pad {
+  position: fixed;
+  right: 20px;
+  bottom: 18px;
+  width: 98px;
+  height: 98px;
+  border-radius: 50%;
+  background: rgba(6, 9, 14, 0.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.mc-attack-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mc-attack-frame {
+  fill: none;
+  stroke: rgba(200, 168, 100, 0.48);
+  stroke-width: 1.1;
+}
+
+.mc-attack-track {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.16);
+  stroke-width: 2.2;
+}
+
+.mc-attack-arc {
+  fill: none;
+  stroke: #C8A864;
+  stroke-width: 2.8;
+  stroke-linecap: butt;
+  transform: rotate(-90deg);
+  transform-origin: 49px 49px;
+}
+
+.mc-attack-pad.is-pressed .mc-attack-frame {
+  stroke: rgba(200, 168, 100, 0.8);
+}
+
+.mc-attack-pad.is-full-charge .mc-attack-frame {
+  stroke: rgba(229, 200, 120, 0.92);
+}
+
+.mc-attack-pad.is-full-charge .mc-attack-arc {
+  stroke: #E5C878;
+  stroke-width: 3.4;
+}
+
+.mc-attack-pad.is-shield-raised .mc-attack-arc {
+  stroke: #94A3B8;
+}
+
+.mc-attack-knob {
+  position: relative;
+  z-index: 2;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(12, 16, 23, 0.86);
+  border: 1.2px solid rgba(200, 168, 100, 0.68);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-family: "Consolas", "Microsoft JhengHei", monospace;
+  pointer-events: none;
+}
+
+.mc-attack-pad.is-full-charge .mc-attack-knob {
+  background: rgba(200, 168, 100, 0.28);
+  border-color: #E5C878;
+}
+
+.mc-attack-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #E2E8F0;
+  line-height: 1;
+}
+
+.mc-attack-pad.is-full-charge .mc-attack-label {
+  color: #F4E0A4;
+}
+
+.mc-attack-sub {
+  font-size: 7px;
+  letter-spacing: 0.6px;
+  color: #C8A864;
+  line-height: 1;
+}
+
+/* 暗金藍圖圓形冷卻鈕（E 技能 + R 換彈） */
+.mc-circle-btn {
+  position: fixed;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(6, 9, 14, 0.78);
+  color: #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: "Consolas", "Microsoft JhengHei", monospace;
+  outline: none;
+}
+
+.mc-circle-btn.hidden {
+  display: none !important;
+}
+
+.mc-btn-skill {
+  right: 130px;
+  bottom: 72px;
+  width: 58px;
+  height: 58px;
+}
+
+.mc-btn-reload {
+  right: 134px;
+  bottom: 14px;
+  width: 50px;
+  height: 50px;
+}
+
+.mc-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mc-ring-frame {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.28);
+  stroke-width: 1;
+}
+
+.mc-ring-tick {
+  stroke: rgba(200, 168, 100, 0.42);
+  stroke-width: 0.9;
+}
+
+.mc-ring-track {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.16);
+  stroke-width: 2;
+}
+
+.mc-ring-arc {
+  fill: none;
+  stroke: #C8A864;
+  stroke-width: 2.3;
+  stroke-linecap: butt;
+  transform: rotate(-90deg);
+}
+
+.mc-btn-skill .mc-ring-arc {
+  transform-origin: 29px 29px;
+}
+
+.mc-btn-reload .mc-ring-arc {
+  transform-origin: 25px 25px;
+}
+
+.mc-circle-btn.is-ready .mc-ring-frame {
+  stroke: rgba(200, 168, 100, 0.65);
+}
+
+.mc-circle-btn.is-cooling {
+  background: rgba(5, 7, 11, 0.86);
+}
+
+.mc-circle-btn.is-cooling .mc-ring-arc {
+  stroke: #7B8EA3;
+}
+
+.mc-circle-btn.is-active .mc-ring-arc,
+.mc-circle-btn.is-reloading .mc-ring-arc,
+.mc-circle-btn.is-pickup .mc-ring-arc {
+  stroke: #E2C275;
+}
+
+.mc-circle-btn.is-hammer .mc-ring-frame {
+  stroke: rgba(200, 168, 100, 0.72);
+}
+
+.mc-circle-btn.is-hammer .mc-ring-arc {
+  stroke: rgba(200, 168, 100, 0.55);
+}
+
+.mc-circle-btn.is-low .mc-ring-frame {
+  stroke: rgba(184, 66, 66, 0.78);
+}
+
+.mc-circle-btn.is-low .mc-ring-arc {
+  stroke: #B84242;
+}
+
+.mc-circle-btn.is-disabled {
+  opacity: 0.45;
+}
+
+.mc-btn-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  pointer-events: none;
+}
+
+.mc-btn-key {
+  font-size: 7.5px;
+  color: #C8A864;
+  letter-spacing: 0.5px;
+}
+
+.mc-btn-state {
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #E2E8F0;
+}
+
+.mc-btn-reload .mc-btn-state {
+  font-size: 9.5px;
+}
+
+.mc-circle-btn.is-low .mc-btn-state {
+  color: #E57A7A;
+}
+
+.mc-circle-btn.is-hammer .mc-btn-state {
+  font-size: 8.5px;
+  color: #DFC078;
+}
+
+.mc-btn-label {
+  font-size: 6.5px;
+  letter-spacing: 0.5px;
+  color: #8B97A8;
+}
+
+/* 直屏保護提示層（僅觸控模式且直屏顯示） */
+body.touch-mode .mobile-portrait-guard {
+  display: flex !important;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(5, 6, 8, 0.94);
+  backdrop-filter: blur(6px);
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: auto !important;
+}
+
+body.touch-mode .mobile-portrait-guard.hidden {
+  display: none !important;
+}
+
+.mc-portrait-card {
+  position: relative;
+  width: min(320px, 100%);
+  padding: 26px 20px 20px;
+  background: rgba(8, 11, 16, 0.92);
+  border: 1px solid rgba(200, 168, 100, 0.36);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.mc-portrait-corner {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-color: #C8A864;
+  border-style: solid;
+}
+
+.mc-portrait-corner.tl { top: -1px; left: -1px; border-width: 1.5px 0 0 1.5px; }
+.mc-portrait-corner.tr { top: -1px; right: -1px; border-width: 1.5px 1.5px 0 0; }
+.mc-portrait-corner.bl { bottom: -1px; left: -1px; border-width: 0 0 1.5px 1.5px; }
+.mc-portrait-corner.br { bottom: -1px; right: -1px; border-width: 0 1.5px 1.5px 0; }
+
+.mc-portrait-icon {
+  opacity: 0.92;
+}
+
+.mc-portrait-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #E2E8F0;
+}
+
+.mc-portrait-sub {
+  font-family: "Consolas", monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.9px;
+  color: #8B97A8;
+}
+
+.mc-portrait-skip {
+  margin-top: 6px;
+  padding: 5px 14px;
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  color: #94A3B8;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+}
+
+.mc-portrait-skip:active {
+  border-color: #C8A864;
+  color: #E2C275;
+}
+
