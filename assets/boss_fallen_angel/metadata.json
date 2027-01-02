@@ -1,14 +1,14 @@
 {
   "image": "spritesheet.webp",
-  "width": 2176,
-  "height": 1632,
+  "width": 1600,
+  "height": 1200,
   "cols": 8,
   "rows": 6,
-  "cellWidth": 272,
-  "cellHeight": 272,
+  "cellWidth": 200,
+  "cellHeight": 200,
   "totalFrames": 48,
   "anchorX": 0.5,
-  "anchorY": 0.4446,
+  "anchorY": 0.44,
   "states": {
     "bound": {
       "startIndex": 0,
@@ -32,11 +32,21 @@
       "sourceAnim": "ripple"
     },
     "sweep": {
-      "startIndex": 36,
-      "frames": 12,
-      "fps": 11.5,
+      "image": "sweep_spritesheet.webp",
+      "width": 1280,
+      "height": 1024,
+      "cols": 5,
+      "rows": 4,
+      "cellWidth": 256,
+      "cellHeight": 256,
+      "startIndex": 0,
+      "frames": 20,
+      "fps": 19.2,
       "loop": false,
-      "sourceAnim": "sweep"
+      "anchorX": 0.5,
+      "anchorY": 0.4733,
+      "drawSize": 622,
+      "sourceAnim": "sweep_20f_blender"
     }
   }
 }

@@ -20,11 +20,13 @@ const CATHEDRAL_WIDTH = 1280;
 const CATHEDRAL_HEIGHT = 1480;
 
 // 墮天使 3D 烘焙精靈圖非同步預載快取（載入完成前或失敗時自動退回 2D 造型，絕不隱形或報錯）
-const BOSS_SPRITE_META_URL = './assets/boss_fallen_angel/metadata.json';
-const BOSS_SPRITE_IMG_URL = './assets/boss_fallen_angel/spritesheet.webp';
+const BOSS_SPRITE_BASE_URL = './assets/boss_fallen_angel/';
+const BOSS_SPRITE_META_URL = `${BOSS_SPRITE_BASE_URL}metadata.json`;
+const BOSS_SPRITE_IMG_URL = `${BOSS_SPRITE_BASE_URL}spritesheet.webp`;
 export const bossSpriteAsset = {
   meta: null,
   img: null,
+  stateImgs: {},
   ready: false,
   failed: false,
   started: false,
@@ -41,17 +43,31 @@ export function ensureBossSpriteLoaded() {
       return res.json();
     })
     .then((meta) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => {
-        bossSpriteAsset.meta = meta;
-        bossSpriteAsset.img = img;
+      bossSpriteAsset.meta = meta;
+      const loadImg = (url) =>
+        new Promise((resolve, reject) => {
+          const im = new Image();
+          im.decoding = 'async';
+          im.onload = () => resolve(im);
+          im.onerror = () => reject(new Error(`Image load failed: ${url}`));
+          im.src = url;
+        });
+
+      const stateEntries = Object.entries(meta.states || {}).filter(([, st]) => st && st.image);
+      const stateLoads = stateEntries.map(([stateKey, st]) =>
+        loadImg(`${BOSS_SPRITE_BASE_URL}${st.image}`)
+          .then((im) => {
+            bossSpriteAsset.stateImgs[stateKey] = im;
+          })
+          .catch(() => {
+            // 次要精靈圖失敗時退回主圖，不中斷整體載入
+          })
+      );
+
+      return Promise.all([loadImg(BOSS_SPRITE_IMG_URL), ...stateLoads]).then(([mainImg]) => {
+        bossSpriteAsset.img = mainImg;
         bossSpriteAsset.ready = true;
-      };
-      img.onerror = () => {
-        bossSpriteAsset.failed = true;
-      };
-      img.src = BOSS_SPRITE_IMG_URL;
+      });
     })
     .catch(() => {
       bossSpriteAsset.failed = true;
@@ -76,7 +92,7 @@ export const FREED_ANGEL_CONFIG = {
   featherRadius: 10,
   featherDamage: 64,
 
-  // 3) 揮翅近戰（防貼臉；12 幀 11.5fps：F0-F4 蓄勢，F5 0.45s 最高潮出傷，F6-F11 貫穿收尾）
+  // 3) 揮翅近戰（防貼臉；20 幀 19.2fps：蓄勢→0.45s 最高潮出傷＋往前撲進 34px→平滑收回）
   wingSweepCooldown: 4.8,
   wingSweepChargeTime: 0.78,
   wingSweepHitTime: 0.45,
@@ -84,6 +100,9 @@ export const FREED_ANGEL_CONFIG = {
   wingSweepHalfFov: 1.05,
   wingSweepDamage: 32,
   wingSweepKnockback: 440,
+  wingSweepLungeDist: 34,
+  wingSweepLungeStart: 0.22,
+  wingSweepLungeEnd: 0.54,
 
   // 4) 地上紅圈範圍技（多發＋輕度預判封走位）
   aoeCooldown: 5.4,
@@ -2681,7 +2700,30 @@ export function createStage01Church() {
           const diff = Math.atan2(Math.sin(targetAng - act.angle), Math.cos(targetAng - act.angle));
           act.angle += diff * Math.min(1, dt * 3.2);
         }
-        // 揮翅出傷時機：精準對齊 12 幀 F5 暗紅揮翅弧線高潮幀（0.45s），起手 F0-F4 絕不提前扣血
+        if (act.type === 'sweep') {
+          // 揮翅主動揮擊區間：沿攻擊方向平滑往前撲進 34px（套用牆體滑動與場地邊界，不穿牆、不卡死）
+          const lungeStart = FREED_ANGEL_CONFIG.wingSweepLungeStart ?? 0.22;
+          const lungeEnd = FREED_ANGEL_CONFIG.wingSweepLungeEnd ?? 0.54;
+          const lungeSpan = Math.max(0.01, lungeEnd - lungeStart);
+          const prevT = Math.max(0, act.timer - dt);
+          const u0 = clamp((prevT - lungeStart) / lungeSpan, 0, 1);
+          const u1 = clamp((act.timer - lungeStart) / lungeSpan, 0, 1);
+          if (u1 > u0) {
+            const ease = (u) => u * u * (3 - 2 * u);
+            const stepDist = (FREED_ANGEL_CONFIG.wingSweepLungeDist ?? 34) * (ease(u1) - ease(u0));
+            if (stepDist > 0.0001) {
+              moveCircleAlongWalls(
+                boss,
+                Math.cos(act.angle) * stepDist,
+                Math.sin(act.angle) * stepDist,
+                boss.radius
+              );
+              boss.x = clamp(boss.x, 140 + boss.radius, 1140 - boss.radius);
+              boss.y = clamp(boss.y, 34 + boss.radius, 1444 - boss.radius);
+            }
+          }
+        }
+        // 揮翅出傷時機：精準對齊 0.45s 揮翅高潮幀（撲進後新座標直接對齊攻擊扇形與特效）
         if (act.type === 'sweep' && !act.hitTriggered && act.timer >= FREED_ANGEL_CONFIG.wingSweepHitTime) {
           act.hitTriggered = true;
           ctx.audio.playShieldBash();
@@ -3407,34 +3449,40 @@ export function createStage01Church() {
             animState = 'cast';
           }
           const stInfo = meta.states?.[animState] || meta.states?.idle || { startIndex: 12, frames: 12, fps: 6.5 };
-          const cols = meta.cols || 8;
-          const cw = meta.cellWidth || 200;
-          const ch = meta.cellHeight || 200;
-          const frameCount = Math.max(1, stInfo.frames || 1);
+          const stateImg = (stInfo.image && bossSpriteAsset.stateImgs?.[animState]) || bossSpriteAsset.img;
+          const useCustomSheet = Boolean(stInfo.image && bossSpriteAsset.stateImgs?.[animState]);
+          const cols = (useCustomSheet && stInfo.cols) || meta.cols || 8;
+          const cw = (useCustomSheet && stInfo.cellWidth) || meta.cellWidth || 200;
+          const ch = (useCustomSheet && stInfo.cellHeight) || meta.cellHeight || 200;
+          const frameCount = Math.max(1, (!useCustomSheet && animState === 'sweep' ? 12 : stInfo.frames) || 1);
+          const startIdx = !useCustomSheet && animState === 'sweep' ? 36 : stInfo.startIndex;
           let localFrame;
           if (animState === 'sweep') {
-            // 揮翅動畫每次觸發皆從第 0 幀完整播放至第 11 幀，避免全局時鐘取模導致跳幀
+            // 揮翅動畫每次觸發皆從第 0 幀完整播放至最後一幀（20 幀 F37–F56），避免全局時鐘取模導致跳幀
             const sweepElapsed =
               activeSkill === 'sweep'
                 ? this.freedSkillState?.active?.timer || 0
                 : FREED_ANGEL_CONFIG.wingSweepChargeTime + Math.max(0, (this._sweepHoldTotal || 0.26) - (this._sweepHoldTimer || 0));
-            localFrame = clamp(Math.floor(sweepElapsed * (stInfo.fps || 11.5)), 0, frameCount - 1);
+            const sweepFps = useCustomSheet ? stInfo.fps || 19.2 : 11.5;
+            localFrame = clamp(Math.floor(sweepElapsed * sweepFps), 0, frameCount - 1);
           } else {
             localFrame = Math.floor(time * (stInfo.fps || 6.5)) % frameCount;
           }
           let sx;
           let sy;
-          if (typeof stInfo.startIndex === 'number') {
-            const atlasIdx = stInfo.startIndex + localFrame;
+          if (typeof startIdx === 'number') {
+            const atlasIdx = startIdx + localFrame;
             sx = (atlasIdx % cols) * cw;
             sy = Math.floor(atlasIdx / cols) * ch;
           } else {
             sx = localFrame * cw;
             sy = (stInfo.row || 0) * ch;
           }
-          const drawSize = animState === 'bound' ? 274 : animState === 'sweep' ? 342 : 306;
-          const anchorX = meta.anchorX ?? 0.5;
-          const anchorY = meta.anchorY ?? 0.44;
+          const drawSize =
+            (useCustomSheet && stInfo.drawSize) ||
+            (animState === 'bound' ? 274 : animState === 'sweep' ? 342 : 306);
+          const anchorX = (useCustomSheet && stInfo.anchorX != null ? stInfo.anchorX : meta.anchorX) ?? 0.5;
+          const anchorY = (useCustomSheet && stInfo.anchorY != null ? stInfo.anchorY : meta.anchorY) ?? 0.44;
           const hoverY =
             animState === 'bound'
               ? Math.sin(time * 1.45) * 2.0
@@ -3503,23 +3551,33 @@ export function createStage01Church() {
           }
 
           // 繪製 3D 烘焙透明精靈圖
-          // 注意：sweep 原始精靈圖 F0-F4 右向蓄勢、F5(0.45s) 正前高潮、F6 左向貫穿揮擊（預設朝左揮出）
-          // 目標在右側（cos >= 0）時水平翻轉 flipX = -1 使揮翅弧線朝右貫穿，與扇形判定 100% 一致；收尾幀期間鎖定原揮擊角不跳向
+          // 新版 Blender 20 幀 sweep 由左側蓄勢向右貫穿（+X），目標在左側（aimCos < 0）時水平翻轉使揮擊與撲進方向 100% 一致；收尾幀鎖定原揮擊角不跳向
           const effectiveAim =
             animState === 'sweep'
               ? (activeSkill === 'sweep' ? (this.freedSkillState?.active?.angle ?? boss.aimAngle) : (this._lastSweepAngle ?? boss.aimAngle))
               : boss.aimAngle;
           const aimCos = Math.cos(effectiveAim ?? Math.PI / 2);
-          const flipX = animState === 'sweep' ? (aimCos >= 0 ? -1 : 1) : (aimCos < -0.15 ? -1 : 1);
+          const flipX =
+            animState === 'sweep'
+              ? useCustomSheet
+                ? aimCos < 0
+                  ? -1
+                  : 1
+                : aimCos >= 0
+                  ? -1
+                  : 1
+              : aimCos < -0.15
+                ? -1
+                : 1;
           ctx.save();
           if (flipX === -1) ctx.scale(-1, 1);
-          ctx.drawImage(bossSpriteAsset.img, sx, sy, cw, ch, dx, dy, drawSize, drawSize);
+          ctx.drawImage(stateImg, sx, sy, cw, ch, dx, dy, drawSize, drawSize);
 
           // 受擊回饋：克制的同輪廓微亮閃光
           if (boss.hurtFlash > 0) {
             ctx.globalCompositeOperation = 'lighter';
             ctx.globalAlpha = clamp(boss.hurtFlash * 2.8, 0.16, 0.34);
-            ctx.drawImage(bossSpriteAsset.img, sx, sy, cw, ch, dx, dy, drawSize, drawSize);
+            ctx.drawImage(stateImg, sx, sy, cw, ch, dx, dy, drawSize, drawSize);
           }
           ctx.restore();
           // 舊版頭頂浮動小血條已移除，改由畫面頂端中央極簡暗金橫條（#stage-boss-hud）顯示
